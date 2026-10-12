@@ -1,0 +1,10 @@
+stop_id,stop_name,stop_lat,stop_lon,location_type
+alta-cordoba,Alta Córdoba,-31.387,-64.182,0
+rodriguez-del-busto,Rodríguez del Busto,-31.355,-64.22,0
+la-calera,La Calera,-31.345,-64.335,0
+bialet-masse,Bialet Massé,-31.315,-64.462,0
+cosquin,Cosquín,-31.244,-64.466,0
+plaza-san-martin,Plaza San Martín,-31.4167,-64.1836,0
+patio-olmos,Patio Olmos,-31.4196,-64.1888,0
+ciudad-universitaria,Ciudad Universitaria,-31.4385,-64.1925,0
+terminal-de-omnibus,Terminal de Ómnibus,-31.4245,-64.1755,0

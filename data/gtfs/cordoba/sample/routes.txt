@@ -1,0 +1,4 @@
+route_id,agency_id,route_short_name,route_long_name,route_type,route_color,route_text_color
+SIERRAS,trenes-argentinos,Tren de las Sierras,Alta Córdoba - Cosquín,2,854d0e,ffffff
+TROLE-A,tamse,Trole A,Trolebús A (ejemplo),11,ca8a04,000000
+COL-10,urbano-cba,10,Centro - Alta Córdoba (ejemplo),3,2563eb,ffffff

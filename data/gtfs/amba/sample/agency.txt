@@ -1,0 +1,4 @@
+agency_id,agency_name,agency_url,agency_timezone,agency_lang
+emova,Emova (Subte),https://emova.com.ar,America/Argentina/Buenos_Aires,es
+trenes-argentinos,Trenes Argentinos,https://www.argentina.gob.ar/transporte/trenes-argentinos,America/Argentina/Buenos_Aires,es
+colectivos-caba,Colectivos CABA (ejemplo),https://www.buenosaires.gob.ar,America/Argentina/Buenos_Aires,es

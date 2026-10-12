@@ -1,0 +1,653 @@
+route_id,service_id,trip_id,trip_headsign,direction_id
+SIERRAS,LAB,SIERRAS-LAB-0-0,Cosquín,0
+SIERRAS,LAB,SIERRAS-LAB-0-1,Cosquín,0
+SIERRAS,LAB,SIERRAS-LAB-0-2,Cosquín,0
+SIERRAS,LAB,SIERRAS-LAB-0-3,Cosquín,0
+SIERRAS,LAB,SIERRAS-LAB-0-4,Cosquín,0
+SIERRAS,LAB,SIERRAS-LAB-1-0,Alta Córdoba,1
+SIERRAS,LAB,SIERRAS-LAB-1-1,Alta Córdoba,1
+SIERRAS,LAB,SIERRAS-LAB-1-2,Alta Córdoba,1
+SIERRAS,LAB,SIERRAS-LAB-1-3,Alta Córdoba,1
+SIERRAS,LAB,SIERRAS-LAB-1-4,Alta Córdoba,1
+SIERRAS,FDS,SIERRAS-FDS-0-0,Cosquín,0
+SIERRAS,FDS,SIERRAS-FDS-0-1,Cosquín,0
+SIERRAS,FDS,SIERRAS-FDS-0-2,Cosquín,0
+SIERRAS,FDS,SIERRAS-FDS-0-3,Cosquín,0
+SIERRAS,FDS,SIERRAS-FDS-1-0,Alta Córdoba,1
+SIERRAS,FDS,SIERRAS-FDS-1-1,Alta Córdoba,1
+SIERRAS,FDS,SIERRAS-FDS-1-2,Alta Córdoba,1
+SIERRAS,FDS,SIERRAS-FDS-1-3,Alta Córdoba,1
+TROLE-A,LAB,TROLE-A-LAB-0-0,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-1,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-2,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-3,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-4,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-5,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-6,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-7,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-8,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-9,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-10,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-11,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-12,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-13,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-14,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-15,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-16,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-17,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-18,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-19,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-20,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-21,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-22,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-23,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-24,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-25,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-26,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-27,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-28,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-29,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-30,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-31,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-32,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-33,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-34,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-35,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-36,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-37,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-38,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-39,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-40,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-41,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-42,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-43,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-44,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-45,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-46,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-47,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-48,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-49,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-50,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-51,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-52,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-53,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-54,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-55,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-56,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-57,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-58,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-59,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-60,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-61,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-62,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-63,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-64,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-65,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-66,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-67,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-68,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-69,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-70,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-71,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-72,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-73,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-74,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-75,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-76,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-77,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-78,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-79,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-80,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-81,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-82,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-83,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-84,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-85,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-86,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-87,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-88,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-89,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-0-90,Ciudad Universitaria,0
+TROLE-A,LAB,TROLE-A-LAB-1-0,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-1,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-2,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-3,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-4,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-5,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-6,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-7,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-8,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-9,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-10,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-11,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-12,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-13,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-14,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-15,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-16,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-17,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-18,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-19,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-20,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-21,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-22,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-23,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-24,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-25,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-26,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-27,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-28,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-29,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-30,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-31,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-32,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-33,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-34,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-35,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-36,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-37,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-38,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-39,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-40,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-41,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-42,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-43,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-44,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-45,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-46,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-47,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-48,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-49,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-50,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-51,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-52,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-53,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-54,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-55,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-56,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-57,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-58,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-59,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-60,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-61,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-62,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-63,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-64,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-65,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-66,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-67,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-68,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-69,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-70,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-71,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-72,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-73,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-74,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-75,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-76,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-77,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-78,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-79,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-80,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-81,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-82,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-83,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-84,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-85,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-86,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-87,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-88,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-89,Plaza San Martín,1
+TROLE-A,LAB,TROLE-A-LAB-1-90,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-0-0,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-1,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-2,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-3,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-4,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-5,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-6,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-7,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-8,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-9,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-10,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-11,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-12,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-13,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-14,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-15,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-16,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-17,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-18,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-19,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-20,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-21,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-22,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-23,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-24,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-25,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-26,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-27,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-28,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-29,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-30,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-31,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-32,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-33,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-34,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-35,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-36,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-37,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-38,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-39,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-40,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-41,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-42,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-43,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-44,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-45,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-46,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-47,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-48,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-49,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-50,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-51,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-52,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-53,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-0-54,Ciudad Universitaria,0
+TROLE-A,FDS,TROLE-A-FDS-1-0,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-1,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-2,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-3,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-4,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-5,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-6,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-7,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-8,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-9,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-10,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-11,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-12,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-13,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-14,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-15,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-16,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-17,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-18,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-19,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-20,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-21,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-22,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-23,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-24,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-25,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-26,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-27,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-28,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-29,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-30,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-31,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-32,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-33,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-34,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-35,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-36,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-37,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-38,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-39,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-40,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-41,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-42,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-43,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-44,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-45,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-46,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-47,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-48,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-49,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-50,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-51,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-52,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-53,Plaza San Martín,1
+TROLE-A,FDS,TROLE-A-FDS-1-54,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-0-0,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-1,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-2,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-3,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-4,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-5,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-6,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-7,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-8,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-9,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-10,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-11,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-12,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-13,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-14,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-15,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-16,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-17,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-18,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-19,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-20,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-21,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-22,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-23,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-24,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-25,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-26,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-27,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-28,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-29,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-30,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-31,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-32,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-33,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-34,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-35,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-36,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-37,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-38,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-39,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-40,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-41,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-42,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-43,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-44,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-45,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-46,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-47,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-48,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-49,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-50,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-51,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-52,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-53,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-54,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-55,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-56,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-57,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-58,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-59,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-60,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-61,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-62,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-63,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-64,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-65,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-66,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-67,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-68,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-69,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-70,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-71,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-72,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-73,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-74,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-75,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-76,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-77,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-78,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-79,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-80,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-81,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-82,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-83,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-84,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-85,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-86,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-87,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-88,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-89,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-90,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-91,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-92,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-93,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-94,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-95,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-96,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-97,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-98,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-99,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-100,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-101,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-102,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-103,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-104,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-105,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-106,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-107,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-108,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-109,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-110,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-111,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-112,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-0-113,Alta Córdoba,0
+COL-10,LAB,COL-10-LAB-1-0,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-1,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-2,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-3,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-4,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-5,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-6,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-7,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-8,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-9,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-10,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-11,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-12,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-13,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-14,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-15,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-16,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-17,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-18,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-19,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-20,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-21,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-22,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-23,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-24,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-25,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-26,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-27,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-28,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-29,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-30,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-31,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-32,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-33,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-34,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-35,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-36,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-37,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-38,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-39,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-40,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-41,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-42,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-43,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-44,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-45,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-46,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-47,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-48,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-49,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-50,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-51,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-52,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-53,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-54,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-55,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-56,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-57,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-58,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-59,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-60,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-61,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-62,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-63,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-64,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-65,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-66,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-67,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-68,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-69,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-70,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-71,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-72,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-73,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-74,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-75,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-76,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-77,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-78,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-79,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-80,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-81,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-82,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-83,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-84,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-85,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-86,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-87,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-88,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-89,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-90,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-91,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-92,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-93,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-94,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-95,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-96,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-97,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-98,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-99,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-100,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-101,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-102,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-103,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-104,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-105,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-106,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-107,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-108,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-109,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-110,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-111,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-112,Plaza San Martín,1
+COL-10,LAB,COL-10-LAB-1-113,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-0-0,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-1,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-2,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-3,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-4,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-5,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-6,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-7,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-8,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-9,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-10,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-11,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-12,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-13,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-14,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-15,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-16,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-17,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-18,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-19,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-20,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-21,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-22,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-23,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-24,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-25,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-26,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-27,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-28,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-29,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-30,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-31,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-32,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-33,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-34,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-35,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-36,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-37,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-38,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-39,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-40,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-41,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-42,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-43,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-44,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-45,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-46,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-47,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-48,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-49,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-50,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-51,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-52,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-53,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-54,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-55,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-0-56,Alta Córdoba,0
+COL-10,FDS,COL-10-FDS-1-0,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-1,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-2,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-3,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-4,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-5,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-6,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-7,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-8,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-9,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-10,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-11,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-12,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-13,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-14,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-15,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-16,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-17,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-18,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-19,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-20,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-21,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-22,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-23,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-24,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-25,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-26,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-27,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-28,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-29,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-30,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-31,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-32,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-33,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-34,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-35,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-36,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-37,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-38,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-39,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-40,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-41,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-42,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-43,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-44,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-45,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-46,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-47,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-48,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-49,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-50,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-51,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-52,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-53,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-54,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-55,Plaza San Martín,1
+COL-10,FDS,COL-10-FDS-1-56,Plaza San Martín,1

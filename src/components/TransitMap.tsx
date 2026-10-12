@@ -1,0 +1,153 @@
+"use client";
+
+import * as maplibregl from "maplibre-gl";
+import type { ExpressionSpecification, FilterSpecification, GeoJSONSource } from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
+import { useEffect, useRef, useState } from "react";
+import { CONNECTORS } from "@/lib/connectors";
+import type { NetworkBundle } from "@/lib/model/types";
+import { useAppStore } from "@/lib/state/store";
+
+// OpenFreeMap needs no API key; swap via env for MapTiler or self-hosted PMTiles.
+const MAP_STYLE = process.env.NEXT_PUBLIC_MAP_STYLE ?? "https://tiles.openfreemap.org/styles/positron";
+
+// Copied by scripts/copy-maplibre-worker.mjs; versioned so upgrades bust caches.
+maplibregl.setWorkerUrl(`/vendor/maplibre-gl-worker.mjs?v=${maplibregl.getVersion()}`);
+
+const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
+
+function routesGeoJson(bundle: NetworkBundle): GeoJSON.FeatureCollection {
+  const shapeById = new Map(bundle.shapes.map((s) => [s.id, s]));
+  return {
+    type: "FeatureCollection",
+    features: bundle.routes.flatMap((r) =>
+      r.shapeIds
+        .map((id) => shapeById.get(id))
+        .filter((s) => !!s)
+        .map((s) => ({
+          type: "Feature" as const,
+          properties: { id: r.id, mode: r.mode, color: r.color },
+          geometry: { type: "LineString" as const, coordinates: s.coordinates },
+        })),
+    ),
+  };
+}
+
+function stopsGeoJson(bundle: NetworkBundle): GeoJSON.FeatureCollection {
+  return {
+    type: "FeatureCollection",
+    features: bundle.stops.map((s) => ({
+      type: "Feature" as const,
+      // GeoJSON properties are flattened by MapLibre; keep modes as a delimited string.
+      properties: { id: s.id, name: s.name, modes: `|${s.modes.join("|")}|` },
+      geometry: { type: "Point" as const, coordinates: [s.lon, s.lat] },
+    })),
+  };
+}
+
+export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
+  const container = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const [ready, setReady] = useState(false);
+  const { region, modes, selection } = useAppStore();
+
+  useEffect(() => {
+    const c = CONNECTORS[useAppStore.getState().region];
+    const map = new maplibregl.Map({ container: container.current!, style: MAP_STYLE, center: c.center, zoom: c.zoom });
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+    map.on("load", () => {
+      map.addSource("routes", { type: "geojson", data: EMPTY });
+      map.addSource("stops", { type: "geojson", data: EMPTY });
+      map.addLayer({
+        id: "routes",
+        type: "line",
+        source: "routes",
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: { "line-color": ["get", "color"], "line-width": 4, "line-opacity": 0.85 },
+      });
+      map.addLayer({
+        id: "stops",
+        type: "circle",
+        source: "stops",
+        paint: {
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 3, 15, 7],
+          "circle-color": "#ffffff",
+          "circle-stroke-color": "#0f172a",
+          "circle-stroke-width": 2,
+        },
+      });
+      map.addLayer({
+        id: "stops-selected",
+        type: "circle",
+        source: "stops",
+        filter: ["==", ["get", "id"], ""],
+        paint: { "circle-radius": 10, "circle-color": "#f59e0b", "circle-stroke-color": "#0f172a", "circle-stroke-width": 2 },
+      });
+      map.on("click", "stops", (e) => {
+        const id = e.features?.[0]?.properties?.id;
+        if (id) useAppStore.getState().select({ kind: "stop", id });
+      });
+      map.on("mouseenter", "stops", () => (map.getCanvas().style.cursor = "pointer"));
+      map.on("mouseleave", "stops", () => (map.getCanvas().style.cursor = ""));
+      setReady(true);
+    });
+    mapRef.current = map;
+    return () => {
+      setReady(false);
+      map.remove();
+      mapRef.current = null;
+    };
+  }, []);
+
+  // Data: replace sources when the region bundle changes.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready || !bundle) return;
+    (map.getSource("routes") as GeoJSONSource).setData(routesGeoJson(bundle));
+    (map.getSource("stops") as GeoJSONSource).setData(stopsGeoJson(bundle));
+  }, [bundle, ready]);
+
+  useEffect(() => {
+    const c = CONNECTORS[region];
+    mapRef.current?.flyTo({ center: c.center, zoom: c.zoom, duration: 800 });
+  }, [region]);
+
+  // Mode tabs filter both layers.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    const routeFilter: FilterSpecification | null = modes.length ? ["in", ["get", "mode"], ["literal", modes]] : null;
+    const stopFilter: FilterSpecification | null = modes.length
+      ? ["any", ...modes.map((m) => ["in", `|${m}|`, ["get", "modes"]] as ExpressionSpecification)]
+      : null;
+    map.setFilter("routes", routeFilter);
+    map.setFilter("stops", stopFilter);
+  }, [modes, ready]);
+
+  // Highlight and focus the selected stop or route.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready || !bundle) return;
+    map.setFilter("stops-selected", ["==", ["get", "id"], selection?.kind === "stop" ? selection.id : ""]);
+    map.setPaintProperty("routes", "line-width",
+      selection?.kind === "route" ? ["case", ["==", ["get", "id"], selection.id], 7, 2] : 4);
+    if (selection?.kind === "stop") {
+      const stop = bundle.stops.find((s) => s.id === selection.id);
+      if (stop) map.flyTo({ center: [stop.lon, stop.lat], zoom: Math.max(map.getZoom(), 14), duration: 600 });
+    } else if (selection?.kind === "route") {
+      const route = bundle.routes.find((r) => r.id === selection.id);
+      const coords = route?.shapeIds.flatMap((id) => bundle.shapes.find((s) => s.id === id)?.coordinates ?? []);
+      if (coords?.length) {
+        const bounds = coords.reduce((b, c) => b.extend(c), new maplibregl.LngLatBounds(coords[0], coords[0]));
+        map.fitBounds(bounds, { padding: 60, duration: 600 });
+      }
+    }
+  }, [selection, bundle, ready]);
+
+  // MapLibre sets `position: relative` on its container, so position a wrapper instead.
+  return (
+    <div className="absolute inset-0">
+      <div ref={container} className="h-full w-full" />
+    </div>
+  );
+}

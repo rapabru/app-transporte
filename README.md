@@ -1,0 +1,52 @@
+# Tránsito
+
+App de transporte público multimodal para CABA/AMBA, La Plata y Córdoba:
+subte, tren, colectivo e interurbano, con prioridad en baja latencia, uso sin
+conexión y degradación a horarios programados cuando no hay datos en vivo.
+
+> **Estado:** Fase 1 en curso, con **datos de ejemplo**. Los horarios se
+> generan con frecuencias fijas y las coordenadas son aproximadas; no sirven
+> para viajar.
+
+## Puesta en marcha
+
+```bash
+npm install
+npm run gtfs:sample   # genera GTFS de ejemplo en data/gtfs/<región>/sample
+npm run dev           # copia el worker de MapLibre, ingesta el GTFS y levanta Next.js
+```
+
+Otros comandos: `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`.
+
+## Arquitectura
+
+```
+data/gtfs/<región>/<feed>/*.txt      GTFS estático (hoy: ejemplos generados)
+scripts/make-sample-gtfs.ts          generador de los feeds de ejemplo
+scripts/ingest.ts                    GTFS -> public/data/<región>/
+  network.json                       líneas, paradas, recorridos, calendarios
+  departures/<parada>.json           salidas programadas, un archivo por parada
+src/lib/model/types.ts               modelo normalizado (Agency, Route, Stop, Trip, ServiceAlert…)
+src/lib/gtfs/                        parser CSV y normalización
+src/lib/connectors/<región>/         qué feeds usa cada región y cómo clasificar sus líneas
+src/lib/schedule/departures.ts       calendarios, feriados y próximas salidas
+src/lib/search/                      índice MiniSearch, ejecutado en un Web Worker
+src/components/                      mapa (MapLibre), búsqueda, panel de detalle
+```
+
+Decisiones:
+
+- **IDs con prefijo** `región:feed:id`, porque los IDs crudos se repiten entre feeds.
+- **"Interurbano" lo decide cada región** (`classifyRoute`), ya que no es un `route_type` de GTFS.
+- **Las salidas se reparten por parada** para que el cliente baje solo lo que mira.
+  Con los datos reales del AMBA, `stop_times` pesa cientos de MB.
+- **Cada dato con horario lleva su origen** (`Freshness`: `live`, `stale` o `scheduled`).
+  Hoy todo es `scheduled` y se muestra "Horario programado (sin señal en vivo)".
+- **Mapa base:** OpenFreeMap (sin API key). Se cambia con `NEXT_PUBLIC_MAP_STYLE`.
+
+## Próximos pasos
+
+1. Fase 0: confirmar fuentes reales (API Transporte BA, GTFS de Trenes Argentinos,
+   La Plata, Córdoba) y reemplazar los feeds `sample` en cada conector.
+2. Fase 2: proxy de tiempo real con Redis (TTL 15 s) y conectores activables con
+   credenciales en `.env.local`.

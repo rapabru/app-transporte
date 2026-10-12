@@ -1,0 +1,18 @@
+stop_id,stop_name,stop_lat,stop_lon,location_type
+la-plata,La Plata,-34.9076,-57.9443,0
+tolosa,Tolosa,-34.899,-57.975,0
+city-bell,City Bell,-34.868,-58.05,0
+villa-elisa,Villa Elisa,-34.846,-58.079,0
+berazategui,Berazategui,-34.7646,-58.2108,0
+quilmes,Quilmes,-34.7243,-58.2585,0
+bernal,Bernal,-34.7091,-58.2802,0
+avellaneda,Avellaneda,-34.6618,-58.3675,0
+constitucion,Constitución,-34.6276,-58.3815,0
+diagonal-73,Diagonal 73,-34.9135,-57.9375,0
+policlinico,Policlínico,-34.92,-57.93,0
+facultades,Facultades,-34.9045,-57.9345,0
+terminal-la-plata,Terminal La Plata,-34.9086,-57.9523,0
+city-bell-camino-belgrano,City Bell (Camino Belgrano),-34.865,-58.06,0
+retiro,Retiro,-34.5916,-58.3745,0
+plaza-san-martin,Plaza San Martín,-34.9146,-57.9502,0
+plaza-moreno,Plaza Moreno,-34.9214,-57.9545,0

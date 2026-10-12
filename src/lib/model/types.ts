@@ -1,0 +1,128 @@
+// Normalized transit model shared by the ingest pipeline and the client.
+// Every id is namespaced by region (`amba:stop:123`) because raw GTFS ids
+// collide between feeds.
+
+export type RegionId = "amba" | "laplata" | "cordoba";
+
+export type Mode = "subte" | "tren" | "colectivo" | "interurbano";
+
+export const MODES: Mode[] = ["subte", "tren", "colectivo", "interurbano"];
+
+export interface Agency {
+  id: string;
+  region: RegionId;
+  name: string;
+  url?: string;
+  timezone: string;
+}
+
+export interface Route {
+  id: string;
+  region: RegionId;
+  agencyId: string;
+  shortName: string;
+  longName: string;
+  mode: Mode;
+  /** Raw GTFS route_type, kept for debugging and future mode rules. */
+  gtfsType: number;
+  color: string;
+  textColor: string;
+  /** Whether a live feed exists for this route (drives the "solo en vivo" filter). */
+  hasLiveFeed: boolean;
+  shapeIds: string[];
+}
+
+export interface Stop {
+  id: string;
+  region: RegionId;
+  name: string;
+  lat: number;
+  lon: number;
+  /** Modes served, derived from the trips that call here. */
+  modes: Mode[];
+  routeIds: string[];
+}
+
+export interface Trip {
+  id: string;
+  routeId: string;
+  serviceId: string;
+  headsign: string;
+  directionId: 0 | 1;
+  shapeId?: string;
+}
+
+export interface StopTime {
+  tripId: string;
+  stopId: string;
+  sequence: number;
+  /** Seconds since service-day midnight; may exceed 86400 (GTFS allows 25:10:00). */
+  departure: number;
+}
+
+export interface Calendar {
+  serviceId: string;
+  /** Monday..Sunday, GTFS order. */
+  days: [boolean, boolean, boolean, boolean, boolean, boolean, boolean];
+  start: string; // YYYYMMDD
+  end: string; // YYYYMMDD
+}
+
+export interface CalendarDate {
+  serviceId: string;
+  date: string; // YYYYMMDD
+  /** 1 = service added, 2 = service removed. */
+  exceptionType: 1 | 2;
+}
+
+export interface Shape {
+  id: string;
+  /** [lon, lat] pairs, ready for GeoJSON. */
+  coordinates: [number, number][];
+}
+
+export type AlertSeverity = "info" | "warning" | "severe";
+
+export interface ServiceAlert {
+  id: string;
+  region: RegionId;
+  routeIds: string[];
+  stopIds: string[];
+  severity: AlertSeverity;
+  header: string;
+  description?: string;
+  activeFrom?: string; // ISO
+  activeUntil?: string; // ISO
+}
+
+/**
+ * Where a piece of time-sensitive data came from. The UI must always be able
+ * to say whether it is showing live data, stale live data or the timetable.
+ */
+export type Freshness =
+  | { kind: "live"; updatedAt: number }
+  | { kind: "stale"; updatedAt: number }
+  | { kind: "scheduled" };
+
+/** Compact per-region bundle the client downloads. */
+export interface NetworkBundle {
+  region: RegionId;
+  generatedAt: string;
+  agencies: Agency[];
+  routes: Route[];
+  stops: Stop[];
+  shapes: Shape[];
+  calendars: Calendar[];
+  calendarDates: CalendarDate[];
+}
+
+export interface Departure {
+  routeId: string;
+  headsign: string;
+  serviceId: string;
+  /** Seconds since service-day midnight. */
+  time: number;
+}
+
+/** stopId -> departures sorted by time. Shipped separately so the map loads first. */
+export type DepartureIndex = Record<string, Departure[]>;

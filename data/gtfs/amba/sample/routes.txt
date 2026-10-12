@@ -1,0 +1,5 @@
+route_id,agency_id,route_short_name,route_long_name,route_type,route_color,route_text_color
+SUBTE-A,emova,A,Plaza de Mayo - San Pedrito,1,18cccc,ffffff
+SUBTE-C,emova,C,Constitución - Retiro,1,233aa8,ffffff
+ROCA-LP,trenes-argentinos,Roca,Constitución - La Plata,2,1e88e5,ffffff
+COL-EJEMPLO,colectivos-caba,Ejemplo,Retiro - Plaza Miserere (línea de ejemplo),3,16a34a,ffffff
