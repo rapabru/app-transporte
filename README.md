@@ -55,6 +55,18 @@ Decisiones:
   queda en `off`. Los conectores reales se agregan en `src/lib/realtime/` cuando haya
   credenciales de la API de Transporte BA.
 
+## Ruteo (Fase 3)
+
+- `scripts/ingest.ts` genera `public/data/<región>/routing.json` (patrones de recorrido y viajes).
+- `src/lib/routing/raptor.ts` implementa RAPTOR: devuelve el conjunto de viajes no dominados
+  entre hora de llegada y cantidad de combinaciones, con transbordos a pie de hasta 400 m
+  y 1 min para cambiar de vehículo.
+- La UI ("Salir de acá" / "Llegar acá" en una parada) muestra el viaje más rápido y el de menos
+  combinaciones, con filtro "solo líneas con monitoreo en vivo".
+- Limitaciones: se calcula en el hilo principal (con datos reales conviene un Web Worker), usa
+  solo los servicios del día (no sube a viajes de la noche anterior que pasan de las 24:00) y todavía
+  no incorpora tiempo real.
+
 ## Próximos pasos
 
 1. Fase 0: confirmar fuentes reales (API Transporte BA, GTFS de Trenes Argentinos,

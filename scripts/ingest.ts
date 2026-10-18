@@ -1,6 +1,7 @@
 // Static GTFS -> per-region bundles the client downloads:
 //   public/data/<region>/network.json     routes, stops, shapes, calendars
 //   public/data/<region>/departures/<stop>.json  scheduled departures, one file per stop
+//   public/data/<region>/routing.json     patterns and trips for the journey planner
 //
 //   npm run gtfs:ingest
 
@@ -9,6 +10,7 @@ import { join } from "node:path";
 import { CONNECTORS } from "../src/lib/connectors";
 import { parseCsv } from "../src/lib/gtfs/csv";
 import { GTFS_FILES, type GtfsTables, mergeFeeds, normalizeFeed } from "../src/lib/gtfs/normalize";
+import { buildRoutingBundle } from "../src/lib/routing/build";
 import { encodeStopDepartures, stopFileName } from "../src/lib/schedule/departures";
 
 const gtfsRoot = join(process.cwd(), "data", "gtfs");
@@ -26,12 +28,16 @@ for (const connector of Object.values(CONNECTORS)) {
     return normalizeFeed(connector, feed, tables);
   });
 
-  const { bundle, departures } = mergeFeeds(connector.id, feeds);
+  const { bundle, departures, trips, stopTimes } = mergeFeeds(connector.id, feeds);
   const outDir = join(outRoot, connector.id);
   rmSync(outDir, { recursive: true, force: true });
   mkdirSync(join(outDir, "departures"), { recursive: true });
   const networkPath = join(outDir, "network.json");
   writeFileSync(networkPath, JSON.stringify(bundle));
+  writeFileSync(
+    join(outDir, "routing.json"),
+    JSON.stringify(buildRoutingBundle(connector.id, bundle.stops, trips, stopTimes)),
+  );
 
   let largest = 0;
   for (const [stopId, list] of Object.entries(departures)) {

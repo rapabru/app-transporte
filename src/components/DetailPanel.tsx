@@ -32,7 +32,7 @@ function RouteChip({ route }: { route: Route }) {
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
 
 export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
-  const { region, selection, select } = useAppStore();
+  const { region, selection, select, setPlanStop } = useAppStore();
   const routeById = useMemo(() => new Map(bundle.routes.map((r) => [r.id, r])), [bundle]);
   const stop = selection?.kind === "stop" ? bundle.stops.find((s) => s.id === selection.id) : undefined;
   const route = selection?.kind === "route" ? routeById.get(selection.id) : undefined;
@@ -79,6 +79,20 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
 
       {stop && (
         <>
+          <div className="mb-3 flex gap-2">
+            <button
+              onClick={() => setPlanStop("from", stop.id)}
+              className="flex-1 rounded-lg bg-sky-600 px-2 py-1.5 text-xs font-medium text-white hover:bg-sky-700"
+            >
+              Salir de acá
+            </button>
+            <button
+              onClick={() => setPlanStop("to", stop.id)}
+              className="flex-1 rounded-lg bg-slate-100 px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-200"
+            >
+              Llegar acá
+            </button>
+          </div>
           <div className="mb-2 flex items-center justify-between">
             <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Próximas salidas</h3>
             <FreshnessBadge freshness={freshness} simulated={live ? arrivals.data!.simulated : false} />

@@ -225,7 +225,12 @@ export function mergeFeeds(region: NetworkBundle["region"], feeds: NormalizedFee
     feeds.flatMap((f) => f.trips),
     feeds.flatMap((f) => f.stopTimes),
   );
-  return { bundle, departures };
+  return {
+    bundle,
+    departures,
+    trips: feeds.flatMap((f) => f.trips),
+    stopTimes: feeds.flatMap((f) => f.stopTimes),
+  };
 }
 
 export function buildDepartureIndex(trips: Trip[], stopTimes: StopTime[]): DepartureIndex {

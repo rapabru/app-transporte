@@ -7,6 +7,7 @@ import { MODE_META } from "@/lib/model/modes";
 import { MODES, type RegionId } from "@/lib/model/types";
 import { useAppStore } from "@/lib/state/store";
 import DetailPanel from "./DetailPanel";
+import RoutePlanner from "./RoutePlanner";
 import SearchBox from "./SearchBox";
 
 // MapLibre touches `window` at import time.
@@ -65,6 +66,7 @@ export default function TransitApp() {
             No se pudo cargar la red de {CONNECTORS[region].label}.
           </p>
         )}
+        {network.data && <RoutePlanner bundle={network.data} />}
         {network.data && <DetailPanel bundle={network.data} />}
       </div>
 
