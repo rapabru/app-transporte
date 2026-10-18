@@ -2,7 +2,7 @@
 
 import { X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { useStopDepartures } from "@/lib/data/queries";
+import { useStopArrivals, useStopDepartures } from "@/lib/data/queries";
 import { MODE_META } from "@/lib/model/modes";
 import type { NetworkBundle, Route } from "@/lib/model/types";
 import { nextDepartures } from "@/lib/schedule/departures";
@@ -37,13 +37,20 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
   const stop = selection?.kind === "stop" ? bundle.stops.find((s) => s.id === selection.id) : undefined;
   const route = selection?.kind === "route" ? routeById.get(selection.id) : undefined;
   const departures = useStopDepartures(region, stop?.id ?? null);
+  const arrivals = useStopArrivals(region, stop?.id ?? null);
   const now = useNow();
 
   if (!stop && !route) return null;
 
-  const upcoming = departures.data
-    ? nextDepartures(departures.data, now, bundle.calendars, bundle.calendarDates)
-    : [];
+  // Live arrivals win while the signal is fresh; otherwise (no source, failed
+  // poll, signal lost) fall back to the timetable.
+  const live = arrivals.data && arrivals.data.freshness.kind !== "scheduled" && arrivals.data.arrivals.length > 0;
+  const freshness = live ? arrivals.data!.freshness : ({ kind: "scheduled" } as const);
+  const upcoming = live
+    ? arrivals.data!.arrivals.filter((a) => a.at >= now.getTime())
+    : departures.data
+      ? nextDepartures(departures.data, now, bundle.calendars, bundle.calendarDates)
+      : [];
 
   return (
     <section className="pointer-events-auto rounded-2xl bg-white p-4 shadow-lg ring-1 ring-slate-200">
@@ -74,8 +81,7 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
         <>
           <div className="mb-2 flex items-center justify-between">
             <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Próximas salidas</h3>
-            {/* Real-time arrives in Phase 2; until then everything is timetable data. */}
-            <FreshnessBadge freshness={{ kind: "scheduled" }} />
+            <FreshnessBadge freshness={freshness} simulated={live ? arrivals.data!.simulated : false} />
           </div>
           {departures.isPending ? (
             <p className="text-sm text-slate-500">Cargando…</p>

@@ -44,9 +44,20 @@ Decisiones:
   Hoy todo es `scheduled` y se muestra "Horario programado (sin señal en vivo)".
 - **Mapa base:** OpenFreeMap (sin API key). Se cambia con `NEXT_PUBLIC_MAP_STYLE`.
 
+## Tiempo real (Fase 2, sin credenciales)
+
+- `GET /api/realtime/<región>/arrivals?stop=<id>` devuelve las llegadas y su estado
+  (`live`, `stale` o `scheduled`). El servidor consulta la fuente como máximo una vez
+  cada 15 s por parada (caché con coalescencia), sin importar cuántos clientes consulten.
+- El panel consulta cada 20 s. Si no hay señal, muestra el horario programado.
+- `REALTIME_SOURCE=mock|off`: en desarrollo usa por defecto una fuente simulada
+  (horario más una demora inventada, marcada "simulado" en la UI); en producción
+  queda en `off`. Los conectores reales se agregan en `src/lib/realtime/` cuando haya
+  credenciales de la API de Transporte BA.
+
 ## Próximos pasos
 
 1. Fase 0: confirmar fuentes reales (API Transporte BA, GTFS de Trenes Argentinos,
    La Plata, Córdoba) y reemplazar los feeds `sample` en cada conector.
-2. Fase 2: proxy de tiempo real con Redis (TTL 15 s) y conectores activables con
-   credenciales en `.env.local`.
+2. Fase 2: conectores reales y caché en Redis (Upstash) con la misma interfaz que
+   `createTtlCache`; activables con credenciales en `.env.local`.

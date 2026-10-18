@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { NetworkBundle, RegionId } from "@/lib/model/types";
+import type { ArrivalsResponse } from "@/lib/realtime/types";
 import { decodeStopDepartures, stopFileName, type StopDeparturesFile } from "@/lib/schedule/departures";
 
 async function getJson<T>(url: string): Promise<T> {
@@ -26,5 +27,17 @@ export function useStopDepartures(region: RegionId, stopId: string | null) {
       ),
     enabled: !!stopId,
     staleTime: Infinity,
+  });
+}
+
+/** Live arrivals for a stop. Polls every 20 s; the server coalesces upstream calls. */
+export function useStopArrivals(region: RegionId, stopId: string | null) {
+  return useQuery({
+    queryKey: ["arrivals", region, stopId],
+    queryFn: () => getJson<ArrivalsResponse>(`/api/realtime/${region}/arrivals?stop=${encodeURIComponent(stopId!)}`),
+    enabled: !!stopId,
+    refetchInterval: 20_000,
+    // A failed poll must not clear the screen; the panel falls back to the timetable.
+    retry: 0,
   });
 }
