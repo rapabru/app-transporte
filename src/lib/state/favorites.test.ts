@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isFavorite, useFavorites } from "./favorites";
+import { hasTrip, isFavorite, useFavorites } from "./favorites";
 
 describe("favorites", () => {
   it("toggles a stop on and off, scoped by region", () => {
@@ -9,5 +9,14 @@ describe("favorites", () => {
     expect(isFavorite(useFavorites.getState().items, { ...fav, region: "cordoba" })).toBe(false);
     useFavorites.getState().toggle(fav);
     expect(useFavorites.getState().items).toHaveLength(0);
+  });
+
+  it("saves and removes a trip", () => {
+    const trip = { region: "laplata", from: "a", to: "b" } as const;
+    useFavorites.getState().toggleTrip(trip);
+    expect(hasTrip(useFavorites.getState().trips, trip)).toBe(true);
+    expect(hasTrip(useFavorites.getState().trips, { ...trip, to: "c" })).toBe(false);
+    useFavorites.getState().toggleTrip(trip);
+    expect(useFavorites.getState().trips).toHaveLength(0);
   });
 });

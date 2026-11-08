@@ -20,6 +20,8 @@ export default function TransitApp() {
   const network = useNetwork(region);
   const favorites = useFavorites((s) => s.items).filter((f) => f.region === region);
   const select = useAppStore((s) => s.select);
+  const setPlanStop = useAppStore((s) => s.setPlanStop);
+  const trips = useFavorites((s) => s.trips).filter((t) => t.region === region);
 
   // Hydrate after mount so server and client markup match.
   useEffect(() => {
@@ -86,6 +88,27 @@ export default function TransitApp() {
                   className="rounded-lg bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100"
                 >
                   ★ {stop.name}
+                </button>
+              ) : null;
+            })}
+          </div>
+        )}
+        {network.data && trips.length > 0 && (
+          <div className="pointer-events-auto flex flex-wrap gap-1 rounded-2xl bg-white/90 p-2 shadow backdrop-blur">
+            {trips.map((t) => {
+              const name = (id: string) => network.data!.stops.find((s) => s.id === id)?.name;
+              const [a, b] = [name(t.from), name(t.to)];
+              return a && b ? (
+                <button
+                  key={`${t.from}>${t.to}`}
+                  onClick={() => {
+                    select(null);
+                    setPlanStop("from", t.from);
+                    setPlanStop("to", t.to);
+                  }}
+                  className="rounded-lg bg-sky-50 px-2 py-1 text-xs font-medium text-sky-900 hover:bg-sky-100"
+                >
+                  {a} → {b}
                 </button>
               ) : null;
             })}

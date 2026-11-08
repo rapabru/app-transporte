@@ -1,11 +1,12 @@
 "use client";
 
-import { ArrowUpDown, Footprints, X } from "lucide-react";
+import { ArrowUpDown, Footprints, Star, X } from "lucide-react";
 import { useMemo } from "react";
 import { useRouting } from "@/lib/data/queries";
 import type { NetworkBundle } from "@/lib/model/types";
 import { activeServices } from "@/lib/schedule/departures";
 import { createRouter } from "@/lib/routing/raptor";
+import { hasTrip, useFavorites } from "@/lib/state/favorites";
 import { useAppStore } from "@/lib/state/store";
 
 const hhmm = (secs: number) =>
@@ -15,6 +16,7 @@ const secondsOfDay = (d: Date) => d.getHours() * 3600 + d.getMinutes() * 60 + d.
 
 export default function RoutePlanner({ bundle }: { bundle: NetworkBundle }) {
   const { region, plan, swapPlan, setLiveOnly, clearPlan } = useAppStore();
+  const trips = useFavorites();
   const active = !!(plan.from || plan.to);
   const ready = !!(plan.from && plan.to);
   const routing = useRouting(region, ready);
@@ -66,7 +68,17 @@ export default function RoutePlanner({ bundle }: { bundle: NetworkBundle }) {
         <p className="mt-3 text-sm text-slate-500">Elegí {plan.from ? "el destino" : "el origen"} tocando una parada del mapa.</p>
       ) : (
         <>
-          <label className="mt-3 flex items-center gap-2 text-sm text-slate-700">
+          <button
+            onClick={() => trips.toggleTrip({ region, from: plan.from!, to: plan.to! })}
+            aria-pressed={hasTrip(trips.trips, { region, from: plan.from!, to: plan.to! })}
+            className="mt-3 flex items-center gap-1 text-sm text-slate-700 hover:text-amber-600"
+          >
+            <Star
+              className={`size-4 ${hasTrip(trips.trips, { region, from: plan.from!, to: plan.to! }) ? "fill-amber-400 text-amber-500" : ""}`}
+            />
+            {hasTrip(trips.trips, { region, from: plan.from!, to: plan.to! }) ? "Viaje guardado" : "Guardar como viaje diario"}
+          </button>
+          <label className="mt-2 flex items-center gap-2 text-sm text-slate-700">
             <input type="checkbox" checked={plan.liveOnly} onChange={(e) => setLiveOnly(e.target.checked)} />
             Solo líneas con monitoreo en vivo
           </label>
