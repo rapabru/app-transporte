@@ -1,10 +1,12 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { useEffect } from "react";
 import { CONNECTORS, REGION_IDS } from "@/lib/connectors";
 import { useNetwork } from "@/lib/data/queries";
 import { MODE_META } from "@/lib/model/modes";
 import { MODES, type RegionId } from "@/lib/model/types";
+import { useFavorites } from "@/lib/state/favorites";
 import { useAppStore } from "@/lib/state/store";
 import DetailPanel from "./DetailPanel";
 import RoutePlanner from "./RoutePlanner";
@@ -16,6 +18,13 @@ const TransitMap = dynamic(() => import("./TransitMap"), { ssr: false });
 export default function TransitApp() {
   const { region, setRegion, modes, toggleMode } = useAppStore();
   const network = useNetwork(region);
+  const favorites = useFavorites((s) => s.items).filter((f) => f.region === region);
+  const select = useAppStore((s) => s.select);
+
+  // Hydrate after mount so server and client markup match.
+  useEffect(() => {
+    void useFavorites.persist.rehydrate();
+  }, []);
 
   return (
     <main className="relative h-dvh w-full overflow-hidden bg-slate-100 text-slate-900">
@@ -65,6 +74,22 @@ export default function TransitApp() {
           <p className="pointer-events-auto rounded-xl bg-red-50 p-3 text-sm text-red-700">
             No se pudo cargar la red de {CONNECTORS[region].label}.
           </p>
+        )}
+        {network.data && favorites.length > 0 && (
+          <div className="pointer-events-auto flex flex-wrap gap-1 rounded-2xl bg-white/90 p-2 shadow backdrop-blur">
+            {favorites.map((f) => {
+              const stop = network.data!.stops.find((s) => s.id === f.stopId);
+              return stop ? (
+                <button
+                  key={f.stopId}
+                  onClick={() => select({ kind: "stop", id: stop.id })}
+                  className="rounded-lg bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100"
+                >
+                  ★ {stop.name}
+                </button>
+              ) : null;
+            })}
+          </div>
         )}
         {network.data && <RoutePlanner bundle={network.data} />}
         {network.data && <DetailPanel bundle={network.data} />}

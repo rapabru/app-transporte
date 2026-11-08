@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist } from "next/font/google";
 import Providers from "@/components/Providers";
+import ServiceWorker from "@/components/ServiceWorker";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -11,6 +12,8 @@ const geistSans = Geist({
 export const metadata: Metadata = {
   title: "Tránsito: subte, tren y colectivos",
   description: "Transporte público multimodal en AMBA, La Plata y Córdoba.",
+  manifest: "/manifest.webmanifest",
+  icons: { icon: "/icon.svg" },
 };
 
 export const viewport: Viewport = {
@@ -28,6 +31,7 @@ export default function RootLayout({
     <html lang="es-AR">
       <body className={`${geistSans.variable} antialiased`}>
         <Providers>{children}</Providers>
+        <ServiceWorker />
       </body>
     </html>
   );

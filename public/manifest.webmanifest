@@ -1,0 +1,11 @@
+{
+  "name": "Tránsito",
+  "short_name": "Tránsito",
+  "description": "Transporte público multimodal en AMBA, La Plata y Córdoba.",
+  "lang": "es-AR",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f1f5f9",
+  "theme_color": "#0284c7",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

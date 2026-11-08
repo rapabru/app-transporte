@@ -1,11 +1,12 @@
 "use client";
 
-import { X } from "lucide-react";
+import { Star, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useStopArrivals, useStopDepartures } from "@/lib/data/queries";
 import { MODE_META } from "@/lib/model/modes";
 import type { NetworkBundle, Route } from "@/lib/model/types";
 import { nextDepartures } from "@/lib/schedule/departures";
+import { isFavorite, useFavorites } from "@/lib/state/favorites";
 import { useAppStore } from "@/lib/state/store";
 import FreshnessBadge from "./FreshnessBadge";
 
@@ -39,6 +40,7 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
   const departures = useStopDepartures(region, stop?.id ?? null);
   const arrivals = useStopArrivals(region, stop?.id ?? null);
   const now = useNow();
+  const favorites = useFavorites();
 
   if (!stop && !route) return null;
 
@@ -65,9 +67,23 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
             ))}
           </div>
         </div>
-        <button onClick={() => select(null)} aria-label="Cerrar" className="text-slate-400 hover:text-slate-600">
-          <X className="size-5" />
-        </button>
+        <div className="flex items-center gap-2">
+          {stop && (
+            <button
+              onClick={() => favorites.toggle({ region, stopId: stop.id })}
+              aria-label={isFavorite(favorites.items, { region, stopId: stop.id }) ? "Quitar de favoritos" : "Agregar a favoritos"}
+              aria-pressed={isFavorite(favorites.items, { region, stopId: stop.id })}
+              className="text-slate-400 hover:text-amber-500"
+            >
+              <Star
+                className={`size-5 ${isFavorite(favorites.items, { region, stopId: stop.id }) ? "fill-amber-400 text-amber-500" : ""}`}
+              />
+            </button>
+          )}
+          <button onClick={() => select(null)} aria-label="Cerrar" className="text-slate-400 hover:text-slate-600">
+            <X className="size-5" />
+          </button>
+        </div>
       </header>
 
       {route && (
