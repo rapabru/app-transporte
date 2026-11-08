@@ -9,6 +9,7 @@ import { nextDepartures } from "@/lib/schedule/departures";
 import { isFavorite, useFavorites } from "@/lib/state/favorites";
 import { useAppStore } from "@/lib/state/store";
 import FreshnessBadge from "./FreshnessBadge";
+import StopReports from "./StopReports";
 
 function useNow(intervalMs = 30_000) {
   const [now, setNow] = useState(() => new Date());
@@ -138,6 +139,7 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
               })}
             </ul>
           )}
+          <StopReports key={stop.id} region={region} stopId={stop.id} />
         </>
       )}
     </section>

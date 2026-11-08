@@ -67,6 +67,17 @@ Decisiones:
   solo los servicios del día (no sube a viajes de la noche anterior que pasan de las 24:00) y todavía
   no incorpora tiempo real.
 
+## Reportes de la comunidad (Fase 4)
+
+- Cualquiera puede reportar sobre una parada (demora, sin servicio, parada dañada, otro), sin cuenta.
+  Límite de 5 por hora por cliente; la IP se guarda solo como hash con sal.
+- Los reportes entran como `pending` y no se ven hasta que se aprueban en `/admin/reports`
+  (token en `ADMIN_TOKEN`; sin esa variable, la administración queda cerrada).
+- Almacenamiento: con `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` usa Supabase (esquema en
+  `supabase/migrations/`, con RLS y sin políticas: solo accede el servidor). En desarrollo, sin
+  esas variables, usa memoria. En producción sin configurar, los reportes quedan deshabilitados.
+- Limitación: el límite por cliente es en memoria, por instancia; con varias instancias conviene Redis.
+
 ## Próximos pasos
 
 1. Fase 0: confirmar fuentes reales (API Transporte BA, GTFS de Trenes Argentinos,

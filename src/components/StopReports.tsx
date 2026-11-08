@@ -1,0 +1,100 @@
+"use client";
+
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import type { RegionId } from "@/lib/model/types";
+import { NOTE_MAX, REPORT_KINDS, REPORT_KIND_LABEL, type PublicReport, type ReportKind } from "@/lib/reports/types";
+
+export default function StopReports({ region, stopId }: { region: RegionId; stopId: string }) {
+  const [open, setOpen] = useState(false);
+  const [kind, setKind] = useState<ReportKind>("demora");
+  const [note, setNote] = useState("");
+
+  const reports = useQuery({
+    queryKey: ["reports", region, stopId],
+    queryFn: async () => {
+      const res = await fetch(`/api/reports?region=${region}&stop=${encodeURIComponent(stopId)}`);
+      if (!res.ok) throw new Error(String(res.status));
+      return ((await res.json()) as { reports: PublicReport[] }).reports;
+    },
+    staleTime: 60_000,
+    retry: 0,
+  });
+
+  const send = useMutation({
+    mutationFn: async () => {
+      const res = await fetch("/api/reports", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ region, stopId, kind, note }),
+      });
+      if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? "Error");
+    },
+    onSuccess: () => setNote(""),
+  });
+
+  return (
+    <div className="mt-4 border-t border-slate-100 pt-3">
+      <div className="flex items-center justify-between">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Reportes de la comunidad</h3>
+        <button onClick={() => { setOpen(!open); send.reset(); }} className="text-xs font-medium text-sky-700 hover:underline">
+          {open ? "Cancelar" : "Reportar"}
+        </button>
+      </div>
+
+      {reports.data && reports.data.length > 0 && (
+        <ul className="mt-2 space-y-1">
+          {reports.data.map((r) => (
+            <li key={r.id} className="text-sm">
+              <span className="font-medium">{REPORT_KIND_LABEL[r.kind]}</span>
+              {r.note && <span className="text-slate-600"> · {r.note}</span>}
+              <span className="ml-1 text-xs text-slate-400">{new Date(r.createdAt).toLocaleDateString("es-AR")}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {reports.data?.length === 0 && !open && <p className="mt-2 text-sm text-slate-500">Sin reportes.</p>}
+
+      {open &&
+        (send.isSuccess ? (
+          <p className="mt-2 text-sm text-emerald-700">Gracias. Tu reporte se publica cuando lo revisemos.</p>
+        ) : (
+          <form
+            className="mt-2 space-y-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              send.mutate();
+            }}
+          >
+            <select
+              value={kind}
+              onChange={(e) => setKind(e.target.value as ReportKind)}
+              className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm"
+              aria-label="Tipo de reporte"
+            >
+              {REPORT_KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {REPORT_KIND_LABEL[k]}
+                </option>
+              ))}
+            </select>
+            <textarea
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              maxLength={NOTE_MAX}
+              rows={2}
+              placeholder="Detalle (opcional)"
+              className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm"
+            />
+            {send.isError && <p className="text-sm text-red-600">{send.error.message}</p>}
+            <button
+              disabled={send.isPending}
+              className="w-full rounded-lg bg-sky-600 px-2 py-1.5 text-xs font-medium text-white hover:bg-sky-700 disabled:opacity-60"
+            >
+              {send.isPending ? "Enviando…" : "Enviar reporte"}
+            </button>
+          </form>
+        ))}
+    </div>
+  );
+}
