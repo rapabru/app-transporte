@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isAdmin } from "./index";
+import { isAdmin, MIN_ADMIN_TOKEN_LENGTH } from "./index";
 import { createRateLimiter } from "./ratelimit";
 import { createMemoryStore, createSupabaseStore } from "./store";
 import { parseNewReport } from "./validate";
@@ -57,13 +57,14 @@ describe("supabase store", () => {
 });
 
 describe("isAdmin", () => {
+  const TOKEN = "t".repeat(MIN_ADMIN_TOKEN_LENGTH);
   const req = (auth?: string) => new Request("http://x", { headers: auth ? { authorization: auth } : {} });
   it("is closed without a configured token", () => {
     expect(isAdmin(req("Bearer anything"), {})).toBe(false);
   });
   it("accepts only the exact token", () => {
-    expect(isAdmin(req("Bearer secret"), { ADMIN_TOKEN: "secret" })).toBe(true);
-    expect(isAdmin(req("Bearer wrong"), { ADMIN_TOKEN: "secret" })).toBe(false);
-    expect(isAdmin(req(), { ADMIN_TOKEN: "secret" })).toBe(false);
+    expect(isAdmin(req(`Bearer ${TOKEN}`), { ADMIN_TOKEN: TOKEN })).toBe(true);
+    expect(isAdmin(req(`Bearer ${TOKEN}x`), { ADMIN_TOKEN: TOKEN })).toBe(false);
+    expect(isAdmin(req(), { ADMIN_TOKEN: TOKEN })).toBe(false);
   });
 });

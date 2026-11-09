@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { REGION_IDS } from "@/lib/connectors";
 import type { RegionId } from "@/lib/model/types";
-import { clientIpHash, reportLimiter, reportStore } from "@/lib/reports";
+import { hashIp, publicReportStore, reportLimiterFor } from "@/lib/reports";
 import { parseNewReport } from "@/lib/reports/validate";
+import { clientIp } from "@/lib/server/client-ip";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,8 @@ export async function GET(req: Request) {
   if (!region || !REGION_IDS.includes(region as RegionId) || !stop) {
     return NextResponse.json({ error: "region o stop inválidos" }, { status: 400 });
   }
-  const store = reportStore();
+  // Reports off (no store, or no valid IP salt in production): nothing to show.
+  const store = publicReportStore();
   if (!store) return NextResponse.json({ reports: [] });
   try {
     return NextResponse.json({ reports: await store.listApproved(region as RegionId, stop) });
@@ -25,14 +27,21 @@ export async function GET(req: Request) {
 
 /** New reports enter as pending and are invisible until a moderator approves them. */
 export async function POST(req: Request) {
-  const store = reportStore();
+  const store = publicReportStore();
   if (!store) return NextResponse.json({ error: "Los reportes no están habilitados" }, { status: 503 });
   const body: unknown = await req.json().catch(() => null);
   const parsed = parseNewReport(body);
   if ("error" in parsed) return NextResponse.json(parsed, { status: 400 });
-  const ipHash = clientIpHash(req);
-  if (!reportLimiter(ipHash)) {
-    return NextResponse.json({ error: "Llegaste al límite de reportes por hora" }, { status: 429 });
+
+  const ip = clientIp(req);
+  const ipHash = hashIp(ip);
+  const limiter = reportLimiterFor(ip);
+  if (!limiter(ipHash)) {
+    const retryAfterSec = limiter.retryAfterSec(ipHash);
+    return NextResponse.json(
+      { error: "Llegaste al límite de reportes por hora", retryAfterSec },
+      { status: 429, headers: { "Retry-After": String(retryAfterSec) } },
+    );
   }
   try {
     await store.create(parsed, ipHash);
