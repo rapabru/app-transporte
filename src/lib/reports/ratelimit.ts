@@ -17,7 +17,8 @@ const systemClock = () => Date.now();
 
 function createWindowCounter(windowMs: number, clock: () => number, maxKeys: number) {
   const hits = new Map<string, Hit>();
-  const cap = Math.max(1, Math.floor(maxKeys));
+  // NaN or Infinity would turn every `size >= cap` check false, i.e. no cap at all.
+  const cap = Number.isFinite(maxKeys) ? Math.max(1, Math.floor(maxKeys)) : DEFAULT_MAX_KEYS;
 
   /** The unexpired window for a key; an expired one is dropped on the way. */
   function live(key: string, now: number): Hit | undefined {

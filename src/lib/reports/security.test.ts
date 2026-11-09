@@ -167,6 +167,22 @@ describe("rate limiter", () => {
     expect(allow("c")).toBe(false); // still counted
   });
 
+  it("never runs unbounded, whatever the cap it is given", () => {
+    // A cap of 0 acts as 1: only the newest key is remembered.
+    const tiny = createRateLimiter(1, 10_000, () => 0, 0);
+    tiny("a");
+    tiny("b");
+    expect(tiny("a")).toBe(true); // forgotten when "b" arrived
+
+    // NaN and Infinity fall back to the default cap (10 000) instead of switching the bound off.
+    for (const cap of [Number.NaN, Number.POSITIVE_INFINITY]) {
+      const allow = createRateLimiter(1, 10_000, () => 0, cap);
+      for (let i = 0; i < 10_050; i++) allow(`k${i}`);
+      expect(allow("k10049")).toBe(false); // the newest is still counted
+      expect(allow("k0")).toBe(true); // the oldest was dropped to stay within the cap
+    }
+  });
+
   it("drops expired keys before live ones when it is full", () => {
     let t = 0;
     const allow = createRateLimiter(1, 1_000, () => t, 2);
