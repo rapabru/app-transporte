@@ -105,9 +105,13 @@ export type Freshness =
   | { kind: "scheduled" };
 
 /** Compact per-region bundle the client downloads. */
-/** Dates the timetable covers, so the UI can warn about expired or unverifiable feeds. */
+/**
+ * Dates the timetable covers, so the UI can warn about expired or unverifiable feeds.
+ * For a region with several feeds this is the intersection of their ranges (latest
+ * start, earliest end): "valid today" means every feed is valid today.
+ */
 export interface NetworkValidity {
-  /** First service date covered, as YYYYMMDD; null when the feed carries no calendar information. */
+  /** First service date covered, as YYYYMMDD; null when no feed carries calendar information. */
   start: string | null;
   /** Last service date covered, as YYYYMMDD; null when unknown. */
   end: string | null;
