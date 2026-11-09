@@ -13,7 +13,14 @@ export const metadata: Metadata = {
   title: "Tránsito: subte, tren y colectivos",
   description: "Transporte público multimodal en AMBA, La Plata y Córdoba.",
   manifest: "/manifest.webmanifest",
-  icons: { icon: "/icon.svg" },
+  icons: {
+    icon: [
+      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+    ],
+    // iOS ignores SVG icons and uses this PNG for the home-screen shortcut.
+    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
 };
 
 export const viewport: Viewport = {
