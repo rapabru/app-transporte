@@ -83,3 +83,33 @@ export function createRateLimiter(
   };
   return allow;
 }
+
+export interface FailureLimiter {
+  /** Seconds `key` stays blocked; 0 while it has attempts left. Consumes nothing. */
+  retryAfterSec(key: string): number;
+  /** Records one failed attempt. Successful ones are simply never recorded. */
+  fail(key: string): void;
+}
+
+/**
+ * Counts only FAILED attempts (a wrong token), so legitimate use never eats
+ * into the budget. Once a key reaches `limit` failures it is blocked until its
+ * window ends; failures made while blocked do not extend the window.
+ */
+export function createFailureLimiter(
+  limit: number,
+  windowMs: number,
+  clock: () => number = systemClock,
+  maxKeys: number = DEFAULT_MAX_KEYS,
+): FailureLimiter {
+  const counter = createWindowCounter(windowMs, clock, maxKeys);
+  return {
+    retryAfterSec(key) {
+      const hit = counter.live(key);
+      return hit && hit.count >= limit ? counter.secondsLeft(hit) : 0;
+    },
+    fail(key) {
+      counter.add(key);
+    },
+  };
+}

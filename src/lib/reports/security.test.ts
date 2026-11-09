@@ -13,7 +13,7 @@ import {
   reportLimiter,
   unknownIpLimiter,
 } from "./index";
-import { createRateLimiter } from "./ratelimit";
+import { createFailureLimiter, createRateLimiter } from "./ratelimit";
 
 const SALT = "s".repeat(MIN_SALT_LENGTH);
 const TOKEN = "t".repeat(MIN_ADMIN_TOKEN_LENGTH);
@@ -164,5 +164,48 @@ describe("rate limiter", () => {
   it("uses a separate, looser limiter for clients without an address", () => {
     expect(reportLimiterFor("203.0.113.7")).toBe(reportLimiter);
     expect(reportLimiterFor("unknown")).toBe(unknownIpLimiter);
+  });
+});
+
+describe("failure limiter", () => {
+  it("blocks a key once it reaches the number of failures, and only that key", () => {
+    const limiter = createFailureLimiter(3, 60_000, () => 0);
+    for (let i = 0; i < 2; i++) limiter.fail("a");
+    expect(limiter.retryAfterSec("a")).toBe(0);
+    limiter.fail("a");
+    expect(limiter.retryAfterSec("a")).toBe(60);
+    expect(limiter.retryAfterSec("b")).toBe(0);
+  });
+
+  it("consumes nothing when asked, however often", () => {
+    const limiter = createFailureLimiter(2, 60_000, () => 0);
+    limiter.fail("a");
+    for (let i = 0; i < 50; i++) expect(limiter.retryAfterSec("a")).toBe(0);
+    limiter.fail("a");
+    expect(limiter.retryAfterSec("a")).toBe(60);
+  });
+
+  it("frees the key when the window ends, without letting later failures extend it", () => {
+    let t = 0;
+    const limiter = createFailureLimiter(2, 60_000, () => t);
+    limiter.fail("a");
+    limiter.fail("a");
+    t = 30_000;
+    limiter.fail("a"); // made while blocked
+    expect(limiter.retryAfterSec("a")).toBe(30);
+    t = 60_000;
+    expect(limiter.retryAfterSec("a")).toBe(0);
+    limiter.fail("a");
+    expect(limiter.retryAfterSec("a")).toBe(0); // a fresh window starts from one failure
+  });
+
+  it("keeps a bounded number of keys", () => {
+    const limiter = createFailureLimiter(1, 60_000, () => 0, 2);
+    limiter.fail("a");
+    expect(limiter.retryAfterSec("a")).toBe(60);
+    limiter.fail("b");
+    limiter.fail("c"); // full: "a", the oldest, is forgotten
+    expect(limiter.retryAfterSec("a")).toBe(0);
+    expect(limiter.retryAfterSec("c")).toBe(60);
   });
 });
