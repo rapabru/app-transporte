@@ -16,6 +16,9 @@ import SearchBox from "./SearchBox";
 // MapLibre touches `window` at import time.
 const TransitMap = dynamic(() => import("./TransitMap"), { ssr: false });
 
+// Visible keyboard focus for every control in the floating panels (the map behind is busy).
+const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-1";
+
 export default function TransitApp() {
   const { region, setRegion, modes, toggleMode } = useAppStore();
   const network = useNetwork(region);
@@ -46,7 +49,7 @@ export default function TransitApp() {
             <select
               value={region}
               onChange={(e) => setRegion(e.target.value as RegionId)}
-              className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm font-medium"
+              className={`rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm font-medium ${FOCUS}`}
               aria-label="Región"
             >
               {REGION_IDS.map((id) => (
@@ -68,8 +71,8 @@ export default function TransitApp() {
                   key={mode}
                   onClick={() => toggleMode(mode)}
                   aria-pressed={active}
-                  className={`flex flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition ${
-                    active ? "bg-sky-600 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                  className={`flex flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition ${FOCUS} ${
+                    active ? "bg-sky-700 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                   }`}
                 >
                   <Icon className="size-4" aria-hidden />
@@ -81,7 +84,7 @@ export default function TransitApp() {
         </div>
 
         {network.isError && (
-          <p className="pointer-events-auto rounded-xl bg-red-50 p-3 text-sm text-red-700">
+          <p role="alert" className="pointer-events-auto rounded-xl bg-red-50 p-3 text-sm text-red-700">
             No se pudo cargar la red de {CONNECTORS[region].label}.
           </p>
         )}
@@ -93,7 +96,7 @@ export default function TransitApp() {
                 <button
                   key={f.stopId}
                   onClick={() => select({ kind: "stop", id: stop.id })}
-                  className="rounded-lg bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100"
+                  className={`rounded-lg bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100 ${FOCUS}`}
                 >
                   ★ {stop.name}
                 </button>
@@ -114,7 +117,7 @@ export default function TransitApp() {
                     setPlanStop("from", t.from);
                     setPlanStop("to", t.to);
                   }}
-                  className="rounded-lg bg-sky-50 px-2 py-1 text-xs font-medium text-sky-900 hover:bg-sky-100"
+                  className={`rounded-lg bg-sky-50 px-2 py-1 text-xs font-medium text-sky-900 hover:bg-sky-100 ${FOCUS}`}
                 >
                   {a} → {b}
                 </button>
@@ -126,7 +129,7 @@ export default function TransitApp() {
         {network.data && <DetailPanel bundle={network.data} />}
       </div>
 
-      <p className="absolute bottom-1 left-2 z-10 rounded bg-white/80 px-1.5 text-[10px] text-slate-500">
+      <p className="absolute bottom-1 left-2 z-10 rounded bg-white/80 px-1.5 text-xs text-slate-600">
         Datos de ejemplo · no usar para viajar
       </p>
     </main>
