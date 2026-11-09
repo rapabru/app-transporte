@@ -6,7 +6,8 @@ import { useEffect } from "react";
 export default function ServiceWorker() {
   useEffect(() => {
     if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
+      // "none": always revalidate sw.js itself, so a new cache policy reaches users on their next visit.
+      navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" }).catch(() => {});
     }
   }, []);
   return null;

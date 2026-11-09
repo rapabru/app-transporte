@@ -1,0 +1,421 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import vm from "node:vm";
+import { describe, expect, it, vi } from "vitest";
+
+// Loads the real public/sw.js in a vm with a fake service worker scope: self, caches and fetch are
+// fakes; Response and URL are the platform classes so cloning and Response.error() behave for real.
+
+const ORIGIN = "https://transito.test";
+const SW_SOURCE = readFileSync(join(process.cwd(), "public/sw.js"), "utf8");
+
+const V1 = "2026-11-01T10:00:00.000Z";
+const V2 = "2026-11-09T04:44:13.123Z";
+const versioned = (path: string, version: string) => `${path}?v=${encodeURIComponent(version)}`;
+const departures = (stop: string, region = "amba") => `/data/${region}/departures/${stop}.json`;
+
+type CacheKey = string | { url: string };
+const hrefOf = (key: CacheKey) => new URL(typeof key === "string" ? key : key.url, ORIGIN).href;
+
+/** In-memory Cache. Like the real one it lists keys in insertion order and put() re-appends a key. */
+class FakeCache {
+  readonly entries = new Map<string, Response>();
+  async match(key: CacheKey) {
+    return this.entries.get(hrefOf(key))?.clone();
+  }
+  async put(key: CacheKey, response: Response) {
+    this.entries.delete(hrefOf(key));
+    this.entries.set(hrefOf(key), response);
+  }
+  async delete(key: CacheKey) {
+    return this.entries.delete(hrefOf(key));
+  }
+  async keys() {
+    return [...this.entries.keys()].map((url) => ({ url }));
+  }
+  /** Stored entries as path + query, oldest first. */
+  paths() {
+    return [...this.entries.keys()].map((href) => href.slice(ORIGIN.length));
+  }
+}
+
+class FakeCaches {
+  readonly stores = new Map<string, FakeCache>();
+  async open(name: string) {
+    let cache = this.stores.get(name);
+    if (!cache) this.stores.set(name, (cache = new FakeCache()));
+    return cache;
+  }
+  async keys() {
+    return [...this.stores.keys()];
+  }
+  async delete(name: string) {
+    return this.stores.delete(name);
+  }
+}
+
+/** Static file server: the query string is ignored, like Next does for public/. */
+function createServer() {
+  const files = new Map<string, { body: string; status: number }>();
+  const calls: string[] = [];
+  let online = true;
+  return {
+    calls,
+    setOnline: (value: boolean) => void (online = value),
+    serve: (path: string, body: string, status = 200) => void files.set(path, { body, status }),
+    async fetch(input: { url: string }) {
+      const url = new URL(input.url);
+      calls.push(url.pathname + url.search);
+      if (!online) throw new TypeError("Failed to fetch");
+      const file = files.get(url.pathname);
+      return file ? new Response(file.body, { status: file.status }) : new Response("not found", { status: 404 });
+    },
+  };
+}
+
+interface FetchInit {
+  mode?: string;
+  method?: string;
+  headers?: Record<string, string>;
+}
+
+function boot() {
+  const server = createServer();
+  const caches = new FakeCaches();
+  const listeners = new Map<string, Array<(event: unknown) => void>>();
+  const self = {
+    location: { origin: ORIGIN },
+    addEventListener: (type: string, fn: (event: unknown) => void) => void listeners.set(type, [...(listeners.get(type) ?? []), fn]),
+    skipWaiting: vi.fn(async () => {}),
+    clients: { claim: vi.fn(async () => {}) },
+  };
+  const fetchSpy = vi.fn((input: { url: string }) => server.fetch(input));
+  const context = vm.createContext({ self, caches, fetch: fetchSpy, Response, URL });
+  vm.runInContext(SW_SOURCE, context, { filename: "public/sw.js" });
+
+  /** Runs every listener for an event, then lets the lifetime promises (background writes) settle. */
+  async function dispatch(type: string, event: Record<string, unknown>) {
+    const lifetime: Promise<unknown>[] = [];
+    const full = { ...event, waitUntil: (p: Promise<unknown>) => void lifetime.push(p) };
+    for (const fn of listeners.get(type) ?? []) fn(full);
+    for (let i = 0; i < lifetime.length; i++) await lifetime[i];
+  }
+
+  /** Simulates the browser asking for a URL. `handled` is false when the worker stays out of it. */
+  async function request(path: string, init: FetchInit = {}) {
+    const req = {
+      url: new URL(path, ORIGIN).href,
+      method: init.method ?? "GET",
+      mode: init.mode ?? "cors",
+      headers: new Headers(init.headers),
+    };
+    let answer: Promise<Response> | undefined;
+    const lifetime: Promise<unknown>[] = [];
+    const event = {
+      request: req,
+      respondWith: (p: Promise<Response>) => void (answer = p),
+      waitUntil: (p: Promise<unknown>) => void lifetime.push(p),
+    };
+    for (const fn of listeners.get("fetch") ?? []) fn(event);
+    const response = answer ? await answer : undefined;
+    for (let i = 0; i < lifetime.length; i++) await lifetime[i];
+    return { handled: answer !== undefined, response };
+  }
+
+  const constant = <T>(name: string) => vm.runInContext(name, context) as T;
+  const cacheNamed = (name: string) => caches.open(name);
+  return {
+    server,
+    caches,
+    request,
+    fetchSpy,
+    self,
+    constant,
+    install: () => dispatch("install", {}),
+    activate: () => dispatch("activate", {}),
+    message: (data: unknown) => dispatch("message", { data }),
+    data: () => cacheNamed(constant<string>("DATA")),
+    shell: () => cacheNamed(constant<string>("STATIC")),
+  };
+}
+
+const text = async (answer: { response?: Response }) => answer.response!.text();
+
+describe("service worker: versioned data is cache-first", () => {
+  it("serves a ?v= URL from the cache without asking the network again", async () => {
+    const sw = boot();
+    sw.server.serve(departures("a"), "A1");
+    const url = versioned(departures("a"), V1);
+
+    expect(await text(await sw.request(url))).toBe("A1");
+    sw.server.serve(departures("a"), "changed on the server");
+    expect(await text(await sw.request(url))).toBe("A1");
+    expect(sw.server.calls).toHaveLength(1);
+
+    sw.server.setOnline(false);
+    expect(await text(await sw.request(url))).toBe("A1");
+  });
+
+  it("treats a new version as a new URL", async () => {
+    const sw = boot();
+    sw.server.serve(departures("a"), "A1");
+    await sw.request(versioned(departures("a"), V1));
+    sw.server.serve(departures("a"), "A2");
+
+    expect(await text(await sw.request(versioned(departures("a"), V2)))).toBe("A2");
+    expect(await text(await sw.request(versioned(departures("a"), V1)))).toBe("A1");
+    expect(sw.server.calls).toHaveLength(2);
+  });
+
+  it("does not cache failed responses", async () => {
+    const sw = boot();
+    sw.server.serve(departures("gone"), "nope", 404);
+    const answer = await sw.request(versioned(departures("gone"), V1));
+    expect(answer.response!.status).toBe(404);
+    expect((await sw.data()).paths()).toEqual([]);
+  });
+});
+
+describe("service worker: network-first for network.json and unversioned data", () => {
+  it("prefers the network, refreshes the cache and falls back to it offline", async () => {
+    const sw = boot();
+    const url = "/data/amba/network.json";
+    sw.server.serve(url, "N1");
+    expect(await text(await sw.request(url))).toBe("N1");
+
+    sw.server.serve(url, "N2");
+    expect(await text(await sw.request(url))).toBe("N2");
+
+    sw.server.setOnline(false);
+    expect(await text(await sw.request(url))).toBe("N2");
+  });
+
+  it("treats unversioned per-stop files as network-first too", async () => {
+    const sw = boot();
+    sw.server.serve(departures("a"), "D1");
+    await sw.request(departures("a"));
+    sw.server.serve(departures("a"), "D2");
+    expect(await text(await sw.request(departures("a")))).toBe("D2");
+  });
+
+  it("falls back to the cache when the origin answers 5xx", async () => {
+    const sw = boot();
+    const url = "/data/amba/network.json";
+    sw.server.serve(url, "N1");
+    await sw.request(url);
+    sw.server.serve(url, "bad gateway", 502);
+    expect(await text(await sw.request(url))).toBe("N1");
+  });
+
+  it("returns the 5xx itself when there is nothing cached", async () => {
+    const sw = boot();
+    sw.server.serve("/data/amba/network.json", "bad gateway", 502);
+    const answer = await sw.request("/data/amba/network.json");
+    expect(answer.response!.status).toBe(502);
+  });
+});
+
+describe("service worker: never answers with undefined", () => {
+  const cases: Array<[string, string, FetchInit?]> = [
+    ["versioned data", versioned(departures("nope"), V1)],
+    ["network.json", "/data/amba/network.json"],
+    ["unversioned data", departures("nope")],
+    ["static chunk", "/_next/static/chunks/main.js"],
+    ["vendor file", "/vendor/maplibre-gl-worker.mjs?v=6.14.0"],
+    ["navigation", "/", { mode: "navigate" }],
+  ];
+
+  it.each(cases)("%s offline with an empty cache is a network error Response", async (_name, path, init) => {
+    const sw = boot();
+    sw.server.setOnline(false);
+    const answer = await sw.request(path, init);
+    expect(answer.handled).toBe(true);
+    expect(answer.response).toBeInstanceOf(Response);
+    expect(answer.response!.type).toBe("error");
+  });
+
+  it("falls back to the plain network when the Cache API is unusable", async () => {
+    const sw = boot();
+    sw.caches.open = async () => {
+      throw new Error("storage disabled");
+    };
+    sw.server.serve("/data/amba/network.json", "N1");
+    expect(await text(await sw.request("/data/amba/network.json"))).toBe("N1");
+
+    sw.server.setOnline(false);
+    expect((await sw.request("/data/amba/network.json")).response!.type).toBe("error");
+  });
+});
+
+describe("service worker: shell and static assets", () => {
+  it("keeps one shell entry per path and serves it offline for any query or unknown path", async () => {
+    const sw = boot();
+    sw.server.serve("/", "<html>shell</html>");
+    expect(await text(await sw.request("/?utm_source=a", { mode: "navigate" }))).toBe("<html>shell</html>");
+    await sw.request("/?utm_source=b", { mode: "navigate" });
+    expect((await sw.shell()).paths()).toEqual(["/"]);
+
+    sw.server.setOnline(false);
+    expect(await text(await sw.request("/?utm_source=c", { mode: "navigate" }))).toBe("<html>shell</html>");
+    expect(await text(await sw.request("/lineas", { mode: "navigate" }))).toBe("<html>shell</html>");
+  });
+
+  it("serves static assets from the cache and refreshes them in the background", async () => {
+    const sw = boot();
+    const url = "/_next/static/chunks/app.js";
+    sw.server.serve(url, "js1");
+    expect(await text(await sw.request(url))).toBe("js1");
+
+    sw.server.serve(url, "js2");
+    expect(await text(await sw.request(url))).toBe("js1");
+    expect(await text(await sw.request(url))).toBe("js2");
+
+    sw.server.setOnline(false);
+    expect(await text(await sw.request(url))).toBe("js2");
+  });
+
+  it("leaves other same-origin paths to the browser", async () => {
+    const sw = boot();
+    for (const path of ["/manifest.webmanifest", "/icons/icon-192.png", "/favicon.ico"]) {
+      expect((await sw.request(path)).handled).toBe(false);
+    }
+  });
+});
+
+describe("service worker: purge by data version", () => {
+  it("drops the files of that region stored under any other version", async () => {
+    const sw = boot();
+    const serve = async (path: string, version?: string) => {
+      sw.server.serve(path.split("?")[0], path);
+      await sw.request(version ? versioned(path, version) : path);
+    };
+    await serve("/data/amba/network.json");
+    await serve(departures("a"), V1);
+    await serve(departures("b"), V1);
+    await serve("/data/amba/routing.json", V1);
+    await serve(departures("u"));
+    await serve(departures("c"), V2);
+    await serve(departures("x", "laplata"), V1);
+    await serve("/data/laplata/network.json");
+
+    await sw.message({ type: "data-version", region: "amba", version: V2 });
+
+    expect((await sw.data()).paths()).toEqual([
+      "/data/amba/network.json",
+      `${versioned(departures("c"), V2)}`,
+      `${versioned(departures("x", "laplata"), V1)}`,
+      "/data/laplata/network.json",
+    ]);
+  });
+
+  it("ignores malformed messages", async () => {
+    const sw = boot();
+    sw.server.serve(departures("a"), "A1");
+    await sw.request(versioned(departures("a"), V1));
+    const before = (await sw.data()).paths();
+
+    for (const data of [
+      null,
+      "data-version",
+      { type: "other", region: "amba", version: V2 },
+      { type: "data-version", region: "amba" },
+      { type: "data-version", region: "amba", version: "" },
+      { type: "data-version", region: "amba", version: 42 },
+      { type: "data-version", region: "../amba", version: V2 },
+      { type: "data-version", region: { toString: () => "amba" }, version: V2 },
+    ]) {
+      await sw.message(data);
+    }
+    expect((await sw.data()).paths()).toEqual(before);
+  });
+});
+
+describe("service worker: size caps", () => {
+  it("evicts the oldest data entries past the cap but never network.json", async () => {
+    const sw = boot();
+    const max = sw.constant<number>("MAX_DATA_ENTRIES");
+    const cache = await sw.data();
+    await cache.put("/data/amba/network.json", new Response("N"));
+    for (let i = 0; i < max - 1; i++) await cache.put(versioned(departures(`s${i}`), V1), new Response("x"));
+    expect(cache.entries.size).toBe(max);
+
+    for (const stop of ["new1", "new2", "new3"]) {
+      sw.server.serve(departures(stop), stop);
+      await sw.request(versioned(departures(stop), V1));
+    }
+
+    const paths = cache.paths();
+    expect(paths).toHaveLength(max);
+    expect(paths).toContain("/data/amba/network.json");
+    expect(paths).not.toContain(versioned(departures("s0"), V1));
+    expect(paths).not.toContain(versioned(departures("s2"), V1));
+    expect(paths).toContain(versioned(departures("s3"), V1));
+    expect(paths.slice(-3)).toEqual(["new1", "new2", "new3"].map((s) => versioned(departures(s), V1)));
+  });
+
+  it("caps the static cache and keeps the shell", async () => {
+    const sw = boot();
+    const max = sw.constant<number>("MAX_STATIC_ENTRIES");
+    const cache = await sw.shell();
+    await cache.put("/", new Response("shell"));
+    for (let i = 0; i < max - 1; i++) await cache.put(`/_next/static/chunks/old${i}.js`, new Response("x"));
+
+    sw.server.serve("/_next/static/chunks/fresh.js", "fresh");
+    await sw.request("/_next/static/chunks/fresh.js");
+
+    const paths = cache.paths();
+    expect(paths).toHaveLength(max);
+    expect(paths).toContain("/");
+    expect(paths).not.toContain("/_next/static/chunks/old0.js");
+    expect(paths.at(-1)).toBe("/_next/static/chunks/fresh.js");
+  });
+});
+
+describe("service worker: requests it must not touch", () => {
+  const untouched: Array<[string, string, FetchInit?]> = [
+    ["live arrivals", "/api/realtime/amba/arrivals?stop=amba:x:1"],
+    ["reports api", "/api/reports?region=amba&stop=x"],
+    ["admin navigation", "/admin/reports", { mode: "navigate" }],
+    ["bare admin navigation", "/admin", { mode: "navigate" }],
+    ["admin subresource", "/admin/reports?token=1"],
+    ["range request", versioned(departures("a"), V1), { headers: { Range: "bytes=0-99" } }],
+    ["non-GET", "/data/amba/network.json", { method: "POST" }],
+    ["cross-origin", "https://tiles.example.org/data/amba/network.json"],
+  ];
+
+  it.each(untouched)("%s is never intercepted nor cached", async (_name, path, init) => {
+    const sw = boot();
+    sw.server.serve("/admin/reports", "<html>admin</html>");
+    const answer = await sw.request(path, init);
+    expect(answer.handled).toBe(false);
+    expect(sw.fetchSpy).not.toHaveBeenCalled();
+    expect(sw.caches.stores.size).toBe(0);
+  });
+
+  it("still handles look-alike paths such as /administrator assets", async () => {
+    const sw = boot();
+    sw.server.serve("/data/x/administrator/a.json", "ok");
+    expect((await sw.request("/data/x/administrator/a.json")).handled).toBe(true);
+  });
+});
+
+describe("service worker: lifecycle", () => {
+  it("activates immediately and drops caches from older versions", async () => {
+    const sw = boot();
+    const DATA = sw.constant<string>("DATA");
+    const STATIC = sw.constant<string>("STATIC");
+    expect(sw.constant<string>("VERSION")).not.toBe("v1");
+    for (const name of ["static-v1", "data-v1", "legacy", STATIC, DATA]) await sw.caches.open(name);
+
+    await sw.activate();
+
+    expect(await sw.caches.keys()).toEqual([STATIC, DATA]);
+    expect(sw.self.clients.claim).toHaveBeenCalledOnce();
+  });
+
+  it("skips waiting on install", async () => {
+    const sw = boot();
+    await sw.install();
+    expect(sw.self.skipWaiting).toHaveBeenCalledOnce();
+  });
+});

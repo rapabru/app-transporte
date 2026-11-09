@@ -6,6 +6,7 @@ import { CONNECTORS, REGION_IDS } from "@/lib/connectors";
 import { useNetwork } from "@/lib/data/queries";
 import { MODE_META } from "@/lib/model/modes";
 import { MODES, type RegionId } from "@/lib/model/types";
+import { announceDataVersion } from "@/lib/pwa/dataVersion";
 import { useFavorites } from "@/lib/state/favorites";
 import { useAppStore } from "@/lib/state/store";
 import DetailPanel from "./DetailPanel";
@@ -27,6 +28,13 @@ export default function TransitApp() {
   useEffect(() => {
     void useFavorites.persist.rehydrate();
   }, []);
+
+  // Let the service worker drop cached files of this region that belong to an older ingest.
+  const loadedRegion = network.data?.region;
+  const dataVersion = network.data?.generatedAt;
+  useEffect(() => {
+    if (loadedRegion && dataVersion) void announceDataVersion(loadedRegion, dataVersion);
+  }, [loadedRegion, dataVersion]);
 
   return (
     <main className="relative h-dvh w-full overflow-hidden bg-slate-100 text-slate-900">
