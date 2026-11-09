@@ -12,6 +12,7 @@ import {
   toGtfsDate,
   zonedCivilDate,
   zonedDateParts,
+  zonedInstantOn,
   zonedSecondsOfDay,
   zonedTimeToMs,
 } from "./time";
@@ -115,6 +116,30 @@ describe("zonedTimeToMs", () => {
     // Mar 8: 02:30 does not exist; stay within an hour of 03:30 EDT.
     const skipped = zonedTimeToMs({ year: 2026, month: 3, day: 8, hour: 2, minute: 30 }, NY);
     expect(Math.abs(skipped - utc(2026, 3, 8, 7, 30))).toBeLessThanOrEqual(HOUR);
+  });
+});
+
+describe("zonedInstantOn", () => {
+  // Monday 02:30 UTC is Sunday 23:30 in Buenos Aires and Monday 11:30 in Tokyo.
+  const now = utc(2026, 10, 12, 2, 30);
+
+  it("counts today and tomorrow in the zone, not in the host's", () => {
+    expect(zonedInstantOn(now, 0, 8 * 3600, BA)).toBe(utc(2026, 10, 11, 11)); // Sunday 08:00 BA
+    expect(zonedInstantOn(now, 1, 8 * 3600 + 30 * 60, BA)).toBe(utc(2026, 10, 12, 11, 30)); // Monday 08:30 BA
+    expect(zonedInstantOn(now, 0, 8 * 3600, "Asia/Tokyo")).toBe(utc(2026, 10, 11, 23)); // Monday 08:00 JST
+    expect(zonedInstantOn(now, 1, 8 * 3600, "Asia/Tokyo")).toBe(utc(2026, 10, 12, 23)); // Tuesday 08:00 JST
+  });
+
+  it("defaults to Buenos Aires, takes seconds, and accepts a Date, a negative offset and a month change", () => {
+    expect(zonedInstantOn(new Date(now), 0, 8 * 3600 + 30 * 60 + 15)).toBe(utc(2026, 10, 11, 11, 30, 15));
+    expect(zonedInstantOn(now, -1, 0, BA)).toBe(utc(2026, 10, 10, 3));
+    expect(zonedInstantOn(utc(2026, 11, 1, 2), 1, 0, BA)).toBe(utc(2026, 11, 1, 3)); // Oct 31 23:00 BA -> Nov 1 00:00
+  });
+
+  it("lands on the wall clock across a DST change", () => {
+    const saturday = utc(2026, 3, 7, 20); // Mar 7 15:00 EST
+    expect(zonedInstantOn(saturday, 0, 8 * 3600, NY)).toBe(utc(2026, 3, 7, 13)); // 08:00 EST
+    expect(zonedInstantOn(saturday, 1, 8 * 3600, NY)).toBe(utc(2026, 3, 8, 12)); // 08:00 EDT
   });
 });
 

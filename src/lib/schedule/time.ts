@@ -129,6 +129,24 @@ export function zonedTimeToMs(
 }
 
 /**
+ * Instant (ms) at which the clocks in `timeZone` read `secondsOfDay` (seconds since midnight)
+ * on the date `dayOffset` days after the date of `now` in that zone: 0 is "today" and 1 is
+ * "tomorrow", as the agency's passengers count them.
+ */
+export function zonedInstantOn(
+  now: Date | number,
+  dayOffset: number,
+  secondsOfDay: number,
+  timeZone: string = DEFAULT_TIME_ZONE,
+): number {
+  const day = addDays(zonedCivilDate(now, timeZone), dayOffset);
+  return zonedTimeToMs(
+    { ...day, hour: Math.floor(secondsOfDay / 3600), minute: Math.floor((secondsOfDay % 3600) / 60), second: secondsOfDay % 60 },
+    timeZone,
+  );
+}
+
+/**
  * Instant (ms) that GTFS time 00:00:00 of the service day `day` falls on. The spec
  * measures service-day times from "noon minus 12 hours", which is local midnight except
  * on the days the clocks change; adding `seconds * 1000` to this gives the true instant
