@@ -6,6 +6,7 @@ import { useStopArrivals, useStopDepartures } from "@/lib/data/queries";
 import { MODE_META } from "@/lib/model/modes";
 import type { NetworkBundle, Route } from "@/lib/model/types";
 import { nextDepartures } from "@/lib/schedule/departures";
+import { formatClock, resolveTimeZone } from "@/lib/schedule/time";
 import { isFavorite, useFavorites } from "@/lib/state/favorites";
 import { useAppStore } from "@/lib/state/store";
 import FreshnessBadge from "./FreshnessBadge";
@@ -31,8 +32,6 @@ function RouteChip({ route }: { route: Route }) {
   );
 }
 
-const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
-
 export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
   const { region, selection, select, setPlanStop } = useAppStore();
   const routeById = useMemo(() => new Map(bundle.routes.map((r) => [r.id, r])), [bundle]);
@@ -42,6 +41,8 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
   const arrivals = useStopArrivals(region, stop?.id ?? null);
   const now = useNow();
   const favorites = useFavorites();
+  // Days and clock times are the agency's, not the browser's: a visitor abroad still sees the local timetable.
+  const timeZone = resolveTimeZone(bundle.agencies[0]?.timezone);
 
   if (!stop && !route) return null;
 
@@ -52,7 +53,7 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
   const upcoming = live
     ? arrivals.data!.arrivals.filter((a) => a.at >= now.getTime())
     : departures.data
-      ? nextDepartures(departures.data, now, bundle.calendars, bundle.calendarDates)
+      ? nextDepartures(departures.data, now, bundle.calendars, bundle.calendarDates, 8, timeZone)
       : [];
 
   return (
@@ -132,7 +133,9 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
                     <span className="text-right text-sm tabular-nums">
                       {/* Beyond an hour the clock time reads better than a countdown. */}
                       {min < 60 && <span className="font-semibold">{min <= 0 ? "ahora" : `${min} min`}</span>}
-                      <span className={min < 60 ? "ml-2 text-xs text-slate-400" : "font-semibold"}>{hhmm(d.at)}</span>
+                      <span className={min < 60 ? "ml-2 text-xs text-slate-400" : "font-semibold"}>
+                        {formatClock(d.at, timeZone)}
+                      </span>
                     </span>
                   </li>
                 );
