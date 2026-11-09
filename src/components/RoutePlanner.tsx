@@ -1,43 +1,154 @@
 "use client";
 
 import { ArrowUpDown, Footprints, Star, X } from "lucide-react";
-import { useMemo } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useRouting } from "@/lib/data/queries";
 import type { NetworkBundle } from "@/lib/model/types";
-import { activeServices } from "@/lib/schedule/departures";
+import { planJourneysAt } from "@/lib/routing/plan-day";
 import { createRouter } from "@/lib/routing/raptor";
+import type { Router } from "@/lib/routing/types";
+import { dayDifference, formatClock, parseClock, resolveTimeZone, zonedInstantOn } from "@/lib/schedule/time";
 import { hasTrip, useFavorites } from "@/lib/state/favorites";
 import { useAppStore } from "@/lib/state/store";
 
-const hhmm = (secs: number) =>
-  `${String(Math.floor(secs / 3600) % 24).padStart(2, "0")}:${String(Math.floor((secs % 3600) / 60)).padStart(2, "0")}`;
+/** When the traveller leaves: right now (kept current) or at a chosen time of today or tomorrow. */
+type DepartureChoice = { kind: "now" } | { kind: "at"; day: "today" | "tomorrow"; time: string };
 
-const secondsOfDay = (d: Date) => d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds();
+/** A chosen time further back than this is flagged: the traveller probably meant tomorrow. */
+const PAST_TOLERANCE_MS = 5 * 60_000;
+
+/**
+ * `Date.now()` refreshed on every minute boundary, and right away when the tab comes back to
+ * the foreground (browsers throttle timers in background tabs, so it could be stale by minutes).
+ */
+function useMinuteClock(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const schedule = () => {
+      // The small margin makes sure the timer lands inside the new minute, never just before it.
+      timer = setTimeout(() => {
+        setNow(Date.now());
+        schedule();
+      }, 60_000 - (Date.now() % 60_000) + 50);
+    };
+    schedule();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") setNow(Date.now());
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, []);
+  return now;
+}
+
+/**
+ * Clock time of an instant in the agency's zone, flagged when it falls on a later day than
+ * `from` (the moment of departure): "+1", or in full "(día siguiente)" when `verbose`.
+ */
+function Clock({ ms, from, timeZone, verbose = false }: { ms: number; from: number; timeZone: string; verbose?: boolean }) {
+  const days = dayDifference(from, ms, timeZone);
+  const label = days === 1 ? "día siguiente" : `${days} días después`;
+  return (
+    <>
+      {formatClock(ms, timeZone)}
+      {days > 0 &&
+        (verbose ? (
+          ` (${label})`
+        ) : (
+          <>
+            <span aria-hidden="true"> +{days}</span>
+            <span className="sr-only"> ({label})</span>
+          </>
+        ))}
+    </>
+  );
+}
 
 export default function RoutePlanner({ bundle }: { bundle: NetworkBundle }) {
-  const { region, plan, swapPlan, setLiveOnly, clearPlan } = useAppStore();
-  const trips = useFavorites();
-  const active = !!(plan.from || plan.to);
+  const region = useAppStore((s) => s.region);
+  const plan = useAppStore((s) => s.plan);
   const ready = !!(plan.from && plan.to);
   const routing = useRouting(region, ready);
+  const router = useMemo(() => (routing.data ? createRouter(routing.data) : null), [routing.data]);
+
+  if (!plan.from && !plan.to) return null;
+  // The card exists only while a plan is open, so its departure choice and clock start over with each plan.
+  return (
+    <PlannerCard
+      bundle={bundle}
+      router={router}
+      routingState={routing.isPending ? "pending" : routing.isError ? "error" : "ready"}
+    />
+  );
+}
+
+function PlannerCard({
+  bundle,
+  router,
+  routingState,
+}: {
+  bundle: NetworkBundle;
+  router: Router | null;
+  routingState: "pending" | "error" | "ready";
+}) {
+  const { region, plan, swapPlan, setLiveOnly, clearPlan } = useAppStore();
+  const trips = useFavorites();
+  const ready = !!(plan.from && plan.to);
+  const departureId = useId();
+  // Days and clock times are the agency's, not the browser's: a visitor abroad still plans on local time.
+  const timeZone = resolveTimeZone(bundle.agencies[0]?.timezone);
+  const nowMs = useMinuteClock();
+  const [departure, setDeparture] = useState<DepartureChoice>({ kind: "now" });
 
   const stopName = (id: string | null) => (id ? (bundle.stops.find((s) => s.id === id)?.name ?? id) : "Elegí una parada");
   const routeById = useMemo(() => new Map(bundle.routes.map((r) => [r.id, r])), [bundle]);
-  const router = useMemo(() => (routing.data ? createRouter(routing.data) : null), [routing.data]);
 
-  const journeys = useMemo(() => {
-    if (!router || !plan.from || !plan.to) return [];
-    const now = new Date();
-    return router.plan({
-      from: plan.from,
-      to: plan.to,
-      departAt: secondsOfDay(now),
-      services: activeServices(now, bundle.calendars, bundle.calendarDates),
-      allowedRoutes: plan.liveOnly ? new Set(bundle.routes.filter((r) => r.hasLiveFeed).map((r) => r.id)) : undefined,
-    });
-  }, [router, plan.from, plan.to, plan.liveOnly, bundle]);
+  // Instant the traveller is ready to leave; null while a chosen time is empty or invalid.
+  const departureMs = useMemo(() => {
+    if (departure.kind === "now") return nowMs;
+    const seconds = parseClock(departure.time);
+    return seconds === null ? null : zonedInstantOn(nowMs, departure.day === "tomorrow" ? 1 : 0, seconds, timeZone);
+  }, [departure, nowMs, timeZone]);
 
-  if (!active) return null;
+  // Recomputed in place whenever the minute ticks over in "Ahora" mode: no loading state in between, so no flicker.
+  const result = useMemo(() => {
+    if (!router || !plan.from || !plan.to || departureMs === null) return null;
+    return planJourneysAt(
+      router,
+      bundle,
+      {
+        from: plan.from,
+        to: plan.to,
+        allowedRoutes: plan.liveOnly ? new Set(bundle.routes.filter((r) => r.hasLiveFeed).map((r) => r.id)) : undefined,
+      },
+      departureMs,
+      timeZone,
+    );
+  }, [router, plan.from, plan.to, plan.liveOnly, bundle, departureMs, timeZone]);
+
+  const chooseDay = (value: string) => {
+    if (value === "now") {
+      setDeparture({ kind: "now" });
+      return;
+    }
+    setDeparture((prev) => ({
+      kind: "at",
+      day: value === "tomorrow" ? "tomorrow" : "today",
+      // Coming from "Ahora" the field starts at the current time; afterwards it keeps what was typed.
+      time: prev.kind === "at" ? prev.time : formatClock(nowMs, timeZone),
+    }));
+  };
+
+  const journeys = result?.journeys ?? [];
+  const clock = (seconds: number, verbose = false) =>
+    result && departureMs !== null ? (
+      <Clock ms={result.dayStart + seconds * 1000} from={departureMs} timeZone={timeZone} verbose={verbose} />
+    ) : null;
+  const pastTime = departure.kind === "at" && departureMs !== null && departureMs < nowMs - PAST_TOLERANCE_MS;
 
   return (
     <section className="pointer-events-auto rounded-2xl bg-white p-4 shadow-lg ring-1 ring-slate-200">
@@ -68,6 +179,43 @@ export default function RoutePlanner({ bundle }: { bundle: NetworkBundle }) {
         <p className="mt-3 text-sm text-slate-500">Elegí {plan.from ? "el destino" : "el origen"} tocando una parada del mapa.</p>
       ) : (
         <>
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+            <label htmlFor={departureId} className="w-12 text-slate-500">
+              Salida
+            </label>
+            <select
+              id={departureId}
+              value={departure.kind === "now" ? "now" : departure.day}
+              onChange={(e) => chooseDay(e.target.value)}
+              className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-sm"
+            >
+              <option value="now">Ahora</option>
+              <option value="today">Hoy</option>
+              <option value="tomorrow">Mañana</option>
+            </select>
+            {departure.kind === "at" ? (
+              <input
+                type="time"
+                aria-label="Hora de salida"
+                value={departure.time}
+                onChange={(e) => setDeparture({ ...departure, time: e.target.value })}
+                className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-sm tabular-nums"
+              />
+            ) : (
+              <span className="text-xs tabular-nums text-slate-500">{formatClock(nowMs, timeZone)}</span>
+            )}
+          </div>
+          {departure.kind === "at" && departureMs === null && (
+            <p role="status" className="mt-1 text-xs text-slate-500">
+              Elegí una hora de salida válida.
+            </p>
+          )}
+          {pastTime && (
+            <p role="status" className="mt-1 text-xs text-amber-700">
+              Esa hora ya pasó. Elegí una hora posterior o «Mañana».
+            </p>
+          )}
+
           <button
             onClick={() => trips.toggleTrip({ region, from: plan.from!, to: plan.to! })}
             aria-pressed={hasTrip(trips.trips, { region, from: plan.from!, to: plan.to! })}
@@ -83,18 +231,21 @@ export default function RoutePlanner({ bundle }: { bundle: NetworkBundle }) {
             Solo líneas con monitoreo en vivo
           </label>
 
-          {routing.isPending ? (
+          {routingState === "pending" ? (
             <p className="mt-3 text-sm text-slate-500">Calculando…</p>
-          ) : routing.isError ? (
+          ) : routingState === "error" ? (
             <p className="mt-3 text-sm text-red-600">No se pudieron cargar los datos de ruteo.</p>
-          ) : journeys.length === 0 ? (
-            <p className="mt-3 text-sm text-slate-500">No hay viajes para hoy entre estas paradas.</p>
+          ) : departureMs === null ? null : journeys.length === 0 ? (
+            <p className="mt-3 text-sm text-slate-500">
+              No hay viajes para {departure.kind === "at" && departure.day === "tomorrow" ? "mañana" : "hoy"} entre estas paradas.
+            </p>
           ) : (
             <ul className="mt-3 space-y-3">
               {journeys.map((j, i) => (
-                <li key={i} className="rounded-xl bg-slate-50 p-3">
+                // Each journey in the Pareto set has its own number of transfers, so it is a stable key between refreshes.
+                <li key={j.transfers} className="rounded-xl bg-slate-50 p-3">
                   <p className="text-sm font-semibold">
-                    Llegás a las {hhmm(j.arrive)} · {j.transfers === 0 ? "directo" : `${j.transfers} combinación${j.transfers > 1 ? "es" : ""}`}
+                    Llegás a las {clock(j.arrive, true)} · {j.transfers === 0 ? "directo" : `${j.transfers} combinación${j.transfers > 1 ? "es" : ""}`}
                     {i === journeys.length - 1 && journeys.length > 1 ? " · más rápido" : i === 0 && journeys.length > 1 ? " · menos combinaciones" : ""}
                   </p>
                   <ol className="mt-2 space-y-1 text-sm">
@@ -115,7 +266,7 @@ export default function RoutePlanner({ bundle }: { bundle: NetworkBundle }) {
                             {stopName(leg.fromStop)} → {stopName(leg.toStop)}
                           </span>
                           <span className="tabular-nums text-xs text-slate-500">
-                            {hhmm(leg.depart)}–{hhmm(leg.arrive)}
+                            {clock(leg.depart)}–{clock(leg.arrive)}
                           </span>
                         </li>
                       ),
