@@ -4,6 +4,7 @@ import type { RegionId } from "@/lib/model/types";
 import { hashIp, maxPending, publicReportStore, reportLimiterFor } from "@/lib/reports";
 import { parseNewReport } from "@/lib/reports/validate";
 import { clientIp } from "@/lib/server/client-ip";
+import { getKnownStopIds, isStopIdShape } from "@/lib/server/known-stops";
 
 export const dynamic = "force-dynamic";
 
@@ -12,12 +13,15 @@ export async function GET(req: Request) {
   const params = new URL(req.url).searchParams;
   const region = params.get("region");
   const stop = params.get("stop");
-  if (!region || !REGION_IDS.includes(region as RegionId) || !stop) {
+  if (!region || !REGION_IDS.includes(region as RegionId) || !stop || !isStopIdShape(stop)) {
     return NextResponse.json({ error: "region o stop inválidos" }, { status: 400 });
   }
   // Reports off (no store, or no valid IP salt in production): nothing to show.
   const store = publicReportStore();
   if (!store) return NextResponse.json({ reports: [] });
+  // An unknown stop, or no stop list to check against, has nothing to show either; storage is not queried for it.
+  const known = await getKnownStopIds(region as RegionId);
+  if (!known?.has(stop)) return NextResponse.json({ reports: [] });
   try {
     return NextResponse.json({ reports: await store.listApproved(region as RegionId, stop) });
   } catch {
@@ -32,6 +36,16 @@ export async function POST(req: Request) {
   const body: unknown = await req.json().catch(() => null);
   const parsed = parseNewReport(body);
   if ("error" in parsed) return NextResponse.json(parsed, { status: 400 });
+
+  // Only real stops: free-form ids would let anyone fill the queue with junk.
+  const known = await getKnownStopIds(parsed.region);
+  if (!known) {
+    return NextResponse.json(
+      { error: "No pudimos verificar la parada en este momento; probá de nuevo más tarde" },
+      { status: 503 },
+    );
+  }
+  if (!known.has(parsed.stopId)) return NextResponse.json({ error: "Parada inexistente" }, { status: 400 });
 
   const ip = clientIp(req);
   const ipHash = hashIp(ip);

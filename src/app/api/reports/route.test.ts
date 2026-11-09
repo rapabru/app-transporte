@@ -5,6 +5,13 @@ import { resetWarnOnce } from "@/lib/server/warn-once";
 
 const g = globalThis as { __reportStore?: unknown };
 
+// The stop list is the unit under test elsewhere; here it is whatever the test says.
+const stops = vi.hoisted(() => ({ ids: null as Set<string> | null }));
+vi.mock("@/lib/server/known-stops", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/server/known-stops")>()),
+  getKnownStopIds: async () => stops.ids,
+}));
+
 const SALT = "s".repeat(16);
 const payload = { region: "amba", stopId: "amba:s:1", kind: "demora", note: "Pasa tarde" };
 
@@ -34,6 +41,7 @@ let warn: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   delete g.__reportStore;
   resetWarnOnce();
+  stops.ids = new Set(["amba:s:1"]);
   warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 afterEach(() => {
@@ -211,6 +219,77 @@ describe("POST /api/reports, pending queue cap", () => {
     expect((await POST(post({ "x-real-ip": "192.0.2.27" }))).status).toBe(201);
     expect((await POST(post({ "x-real-ip": "192.0.2.28" }))).status).toBe(201);
     expect(warn.mock.calls.filter((c: unknown[]) => String(c[0]).includes("REPORTS_MAX_PENDING"))).toHaveLength(1);
+  });
+});
+
+describe("POST /api/reports, stop validation", () => {
+  it('rejects a stop that does not exist with 400 "Parada inexistente", without saving or spending quota', async () => {
+    const create = vi.fn(async () => {});
+    g.__reportStore = fakeStore({ create });
+    const { POST } = await load();
+    for (let i = 0; i < 10; i++) {
+      const res = await POST(post({ "x-real-ip": "192.0.2.30" }, { ...payload, stopId: "amba:made-up" }));
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "Parada inexistente" });
+    }
+    expect(create).not.toHaveBeenCalled();
+    expect((await POST(post({ "x-real-ip": "192.0.2.30" }))).status).toBe(201);
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers 503 when there is no stop list to check against, without saving", async () => {
+    stops.ids = null;
+    const create = vi.fn(async () => {});
+    g.__reportStore = fakeStore({ create });
+    const { POST } = await load();
+    const res = await POST(post({ "x-real-ip": "192.0.2.31" }));
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: "No pudimos verificar la parada en este momento; probá de nuevo más tarde" });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("rejects an over-long stop id", async () => {
+    const { POST } = await load();
+    const res = await POST(post({ "x-real-ip": "192.0.2.32" }, { ...payload, stopId: "a".repeat(201) }));
+    expect(res.status).toBe(400);
+  });
+});
+
+describe("GET /api/reports, stop validation", () => {
+  it("lists approved reports for a real stop", async () => {
+    const listApproved = vi.fn(async () => [
+      { id: "1", region: "amba" as const, stopId: "amba:s:1", kind: "demora" as const, note: "", createdAt: "2026-11-01T00:00:00Z" },
+    ]);
+    g.__reportStore = fakeStore({ listApproved });
+    const { GET } = await load();
+    const body = (await (await GET(get())).json()) as { reports: unknown[] };
+    expect(body.reports).toHaveLength(1);
+    expect(listApproved).toHaveBeenCalledWith("amba", "amba:s:1");
+  });
+
+  it("answers an empty list for an unknown stop, without querying storage", async () => {
+    const listApproved = vi.fn(async () => []);
+    g.__reportStore = fakeStore({ listApproved });
+    const { GET } = await load();
+    const res = await GET(get("region=amba&stop=amba:made-up"));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ reports: [] });
+    expect(listApproved).not.toHaveBeenCalled();
+  });
+
+  it("answers an empty list, without querying storage, when there is no stop list", async () => {
+    stops.ids = null;
+    const listApproved = vi.fn(async () => []);
+    g.__reportStore = fakeStore({ listApproved });
+    const { GET } = await load();
+    expect(await (await GET(get())).json()).toEqual({ reports: [] });
+    expect(listApproved).not.toHaveBeenCalled();
+  });
+
+  it("rejects a stop id longer than 200 characters", async () => {
+    const { GET } = await load();
+    expect((await GET(get(`region=amba&stop=${"a".repeat(201)}`))).status).toBe(400);
+    expect((await GET(get(`region=amba&stop=${"a".repeat(200)}`))).status).toBe(200);
   });
 });
 
