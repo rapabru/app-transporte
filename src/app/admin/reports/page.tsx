@@ -1,7 +1,20 @@
 "use client";
 
 import { useState } from "react";
+import { describeFailure, OFFLINE_MESSAGE, readApiFailure, type FailureTexts } from "@/lib/reports/errors";
 import { REPORT_KIND_LABEL, type PublicReport } from "@/lib/reports/types";
+
+// What each failure says on screen: our own words (see errors.ts), never raw server text.
+const LOAD_TEXTS: FailureTexts = {
+  fallback: "No se pudieron cargar los reportes. Probá de nuevo más tarde.",
+  limited: "Demasiados intentos fallidos",
+  unauthorized: "Token incorrecto",
+};
+const MODERATE_TEXTS: FailureTexts = {
+  fallback: "No se pudo actualizar el reporte. Probá de nuevo.",
+  limited: "Demasiados intentos fallidos",
+  unauthorized: "Token incorrecto",
+};
 
 // The token lives only in this component's memory: it is never stored or put in a URL.
 export default function AdminReports() {
@@ -11,24 +24,50 @@ export default function AdminReports() {
   const auth = { Authorization: `Bearer ${token}` };
 
   async function load() {
+    // An empty token can only fail, and every failure counts against the attempt limit.
+    if (!token) return;
     setError(null);
-    const res = await fetch("/api/admin/reports", { headers: auth });
+    let res: Response;
+    try {
+      res = await fetch("/api/admin/reports", { headers: auth });
+    } catch {
+      setReports(null);
+      setError(OFFLINE_MESSAGE);
+      return;
+    }
     if (!res.ok) {
       setReports(null);
-      setError(res.status === 401 ? "Token incorrecto" : "No se pudo cargar");
+      setError(describeFailure(await readApiFailure(res), LOAD_TEXTS));
       return;
     }
     setReports(((await res.json()) as { reports: PublicReport[] }).reports);
   }
 
   async function moderate(id: string, status: "approved" | "rejected") {
-    const res = await fetch("/api/admin/reports", {
-      method: "PATCH",
-      headers: { ...auth, "Content-Type": "application/json" },
-      body: JSON.stringify({ id, status }),
-    });
-    if (res.ok) setReports((rs) => rs?.filter((r) => r.id !== id) ?? null);
-    else setError("No se pudo actualizar");
+    setError(null);
+    let res: Response;
+    try {
+      res = await fetch("/api/admin/reports", {
+        method: "PATCH",
+        headers: { ...auth, "Content-Type": "application/json" },
+        body: JSON.stringify({ id, status }),
+      });
+    } catch {
+      setError(OFFLINE_MESSAGE);
+      return;
+    }
+    if (res.ok) {
+      setReports((rs) => rs?.filter((r) => r.id !== id) ?? null);
+      return;
+    }
+    const failure = await readApiFailure(res);
+    if (failure.status === 404) {
+      // Someone else already handled it: drop it from the list instead of leaving a dead button.
+      setReports((rs) => rs?.filter((r) => r.id !== id) ?? null);
+      setError("Ese reporte ya no existe; lo sacamos de la lista.");
+      return;
+    }
+    setError(describeFailure(failure, MODERATE_TEXTS));
   }
 
   return (
@@ -49,9 +88,18 @@ export default function AdminReports() {
           autoComplete="off"
           className="flex-1 rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
         />
-        <button className="rounded-lg bg-sky-600 px-3 py-1.5 text-sm font-medium text-white">Entrar</button>
+        <button
+          disabled={!token}
+          className="rounded-lg bg-sky-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-60"
+        >
+          Entrar
+        </button>
       </form>
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-red-600">
+          {error}
+        </p>
+      )}
       {reports?.length === 0 && <p className="text-sm text-slate-500">No hay reportes pendientes.</p>}
       <ul className="space-y-2">
         {reports?.map((r) => (
