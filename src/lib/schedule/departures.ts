@@ -1,4 +1,16 @@
 import type { Calendar, CalendarDate, Departure } from "@/lib/model/types";
+import { type CivilDate, DEFAULT_TIME_ZONE, addDays, serviceDayStart, toGtfsDate, weekdayOf, zonedCivilDate } from "./time";
+
+// The time zone helpers live in ./time; they are re-exported here because this is the module
+// the rest of the app imports its schedule logic from.
+export {
+  DEFAULT_TIME_ZONE,
+  formatClock,
+  resolveTimeZone,
+  serviceDayStart,
+  zonedDateParts,
+  zonedSecondsOfDay,
+} from "./time";
 
 /**
  * Per-stop departures file. Route ids, headsigns and service ids are
@@ -52,13 +64,10 @@ export function stopFileName(stopId: string): string {
   return `${stopId.replace(/:/g, "__").replace(/[^A-Za-z0-9._-]/g, "_")}.json`;
 }
 
-const ymd = (d: Date) =>
-  `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
-
-/** Service ids running on the given local date, applying calendar_dates exceptions. */
-export function activeServices(date: Date, calendars: Calendar[], exceptions: CalendarDate[]): Set<string> {
-  const key = ymd(date);
-  const weekday = (date.getDay() + 6) % 7; // JS Sunday=0 -> GTFS Monday=0
+/** Service ids running on a calendar date, applying calendar_dates exceptions. */
+export function activeServicesOn(day: CivilDate, calendars: Calendar[], exceptions: CalendarDate[]): Set<string> {
+  const key = toGtfsDate(day);
+  const weekday = (weekdayOf(day) + 6) % 7; // JS Sunday=0 -> GTFS Monday=0
   const active = new Set(
     calendars.filter((c) => c.days[weekday] && c.start <= key && key <= c.end).map((c) => c.serviceId),
   );
@@ -70,6 +79,19 @@ export function activeServices(date: Date, calendars: Calendar[], exceptions: Ca
   return active;
 }
 
+/**
+ * Service ids running on the date that `date` falls on in `timeZone` (the agency's zone,
+ * not the host's), applying calendar_dates exceptions.
+ */
+export function activeServices(
+  date: Date,
+  calendars: Calendar[],
+  exceptions: CalendarDate[],
+  timeZone: string = DEFAULT_TIME_ZONE,
+): Set<string> {
+  return activeServicesOn(zonedCivilDate(date, timeZone), calendars, exceptions);
+}
+
 export interface UpcomingDeparture extends Departure {
   /** Absolute time of the departure in ms. */
   at: number;
@@ -78,6 +100,10 @@ export interface UpcomingDeparture extends Departure {
 /**
  * Next scheduled departures after `now`. Also looks at yesterday's service day,
  * since GTFS trips after midnight are stored as 24:xx/25:xx of the previous day.
+ *
+ * Days are the agency's (`timeZone`), and each stop time is placed from the start of its
+ * own service day (see serviceDayStart), so the result is right wherever the code runs and
+ * on the days the clocks change.
  */
 export function nextDepartures(
   departures: Departure[],
@@ -85,15 +111,20 @@ export function nextDepartures(
   calendars: Calendar[],
   exceptions: CalendarDate[],
   limit = 8,
+  timeZone: string = DEFAULT_TIME_ZONE,
 ): UpcomingDeparture[] {
+  const nowMs = now.getTime();
+  const today = zonedCivilDate(now, timeZone);
   const out: UpcomingDeparture[] = [];
   for (const offset of [-1, 0, 1]) {
-    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
-    const services = activeServices(day, calendars, exceptions);
+    const day = addDays(today, offset);
+    const services = activeServicesOn(day, calendars, exceptions);
+    if (services.size === 0) continue;
+    const start = serviceDayStart(day, timeZone);
     for (const d of departures) {
       if (!services.has(d.serviceId)) continue;
-      const at = day.getTime() + d.time * 1000;
-      if (at >= now.getTime()) out.push({ ...d, at });
+      const at = start + d.time * 1000;
+      if (at >= nowMs) out.push({ ...d, at });
     }
   }
   return out.sort((a, b) => a.at - b.at).slice(0, limit);
