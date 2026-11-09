@@ -105,9 +105,21 @@ export type Freshness =
   | { kind: "scheduled" };
 
 /** Compact per-region bundle the client downloads. */
+/** Dates the timetable covers, so the UI can warn about expired or unverifiable feeds. */
+export interface NetworkValidity {
+  /** First service date covered, as YYYYMMDD; null when the feed carries no calendar information. */
+  start: string | null;
+  /** Last service date covered, as YYYYMMDD; null when unknown. */
+  end: string | null;
+  /** True when the calendar was synthesized because the feed shipped none, so the dates are a guess. */
+  assumed: boolean;
+}
+
 export interface NetworkBundle {
   region: RegionId;
   generatedAt: string;
+  /** Absent in bundles generated before validity tracking existed. */
+  validity?: NetworkValidity;
   agencies: Agency[];
   routes: Route[];
   stops: Stop[];
