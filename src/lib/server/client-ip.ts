@@ -34,11 +34,14 @@ function normalize(raw: string | null | undefined): string | null {
  *   per-client limit nor goes unbounded, and we warn once so the deployment
  *   gets fixed.
  *
- * Limits: with no trusted proxy in front, both headers are client-controlled
- * and nothing here can tell (route handlers do not expose the socket address);
- * the pending-queue cap and moderation are the backstop. Behind several
- * proxies the last entry is the previous hop, not the client: have the edge
- * set `x-real-ip`.
+ * Limits: Next itself only fills `x-forwarded-for` from the socket address
+ * when the header is absent (`??=`); it never appends to one the client sent.
+ * So with no trusted proxy in front, a client-supplied `x-real-ip` or
+ * `x-forwarded-for` wins and nothing here can tell; the pending-queue cap and
+ * moderation are the backstop. That fill-in is also why "unknown" is rare under
+ * Next: it needs a request with no proxy header and no socket address. Behind
+ * several proxies the last entry is the previous hop, not the client: have the
+ * edge set `x-real-ip`.
  */
 export function clientIp(req: Request): string {
   const real = normalize(req.headers.get("x-real-ip"));
