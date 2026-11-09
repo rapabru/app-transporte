@@ -1,5 +1,6 @@
 "use client";
 
+import { WifiOff } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useEffect } from "react";
 import { CONNECTORS, REGION_IDS } from "@/lib/connectors";
@@ -7,9 +8,11 @@ import { useNetwork } from "@/lib/data/queries";
 import { MODE_META } from "@/lib/model/modes";
 import { MODES, type RegionId } from "@/lib/model/types";
 import { announceDataVersion } from "@/lib/pwa/dataVersion";
+import { useOnline } from "@/lib/pwa/useOnline";
 import { useFavorites } from "@/lib/state/favorites";
 import { useAppStore } from "@/lib/state/store";
 import DetailPanel from "./DetailPanel";
+import FeedValidityBanner from "./FeedValidityBanner";
 import RoutePlanner from "./RoutePlanner";
 import SearchBox from "./SearchBox";
 
@@ -26,6 +29,7 @@ export default function TransitApp() {
   const select = useAppStore((s) => s.select);
   const setPlanStop = useAppStore((s) => s.setPlanStop);
   const trips = useFavorites((s) => s.trips).filter((t) => t.region === region);
+  const online = useOnline();
 
   // Hydrate after mount so server and client markup match.
   useEffect(() => {
@@ -82,6 +86,17 @@ export default function TransitApp() {
             })}
           </nav>
         </div>
+
+        {!online && (
+          <p
+            role="status"
+            className="pointer-events-auto flex w-fit items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-900 shadow ring-1 ring-amber-300"
+          >
+            <WifiOff className="size-3.5 shrink-0" aria-hidden />
+            Sin conexión: se muestran horarios programados
+          </p>
+        )}
+        <FeedValidityBanner bundle={network.data} />
 
         {network.isError && (
           <p role="alert" className="pointer-events-auto rounded-xl bg-red-50 p-3 text-sm text-red-700">
