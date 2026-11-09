@@ -6,13 +6,16 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint",
+    "lint": "eslint . --max-warnings 0",
     "gtfs:sample": "node --import tsx scripts/make-sample-gtfs.ts",
     "gtfs:ingest": "node --import tsx scripts/ingest.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
+    "check": "npm run typecheck && npm run lint && npm test",
+    "audit:prod": "npm audit --omit=dev",
     "predev": "npm run prepare:assets",
     "prebuild": "npm run prepare:assets",
+    "pretest": "npm run prepare:assets",
     "prepare:assets": "node scripts/copy-maplibre-worker.mjs && npm run gtfs:ingest"
   },
   "dependencies": {
