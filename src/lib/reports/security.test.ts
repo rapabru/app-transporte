@@ -3,9 +3,11 @@ import { resetWarnOnce } from "@/lib/server/warn-once";
 import {
   adminToken,
   clientIpHash,
+  DEFAULT_MAX_PENDING,
   hashIp,
   ipSalt,
   isAdmin,
+  maxPending,
   MIN_ADMIN_TOKEN_LENGTH,
   MIN_SALT_LENGTH,
   publicReportStore,
@@ -93,6 +95,21 @@ describe("publicReportStore", () => {
   it("stays closed in production without storage, and works in memory in development", () => {
     expect(publicReportStore({ ...prod, REPORTS_IP_SALT: SALT })).toBeNull();
     expect(publicReportStore(dev)).not.toBeNull();
+  });
+});
+
+describe("maxPending", () => {
+  it("defaults to 500 and reads REPORTS_MAX_PENDING", () => {
+    expect(maxPending({})).toBe(DEFAULT_MAX_PENDING);
+    expect(DEFAULT_MAX_PENDING).toBe(500);
+    expect(maxPending({ REPORTS_MAX_PENDING: "" })).toBe(500);
+    expect(maxPending({ REPORTS_MAX_PENDING: " 120 " })).toBe(120);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("ignores values that are not positive integers, warning once", () => {
+    for (const bad of ["0", "-5", "1.5", "50abc", "lots"]) expect(maxPending({ REPORTS_MAX_PENDING: bad })).toBe(500);
+    expect(warn).toHaveBeenCalledTimes(1);
   });
 });
 

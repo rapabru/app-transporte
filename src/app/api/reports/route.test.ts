@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { hashIp } from "@/lib/reports";
+import type { ReportStore } from "@/lib/reports/types";
 import { resetWarnOnce } from "@/lib/server/warn-once";
 
 const g = globalThis as { __reportStore?: unknown };
@@ -69,14 +70,20 @@ describe("POST /api/reports, fail closed", () => {
   });
 
   it("stores the hash made with the real salt and the trusted address in production", async () => {
-    const fetchMock = vi.fn(async () => new Response(null, { status: 201 }));
+    // The queue is counted first (HEAD with a total), then the report is inserted.
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) =>
+      init?.method === "HEAD"
+        ? new Response(null, { status: 200, headers: { "content-range": "*/0" } })
+        : new Response(null, { status: 201 }),
+    );
     vi.stubGlobal("fetch", fetchMock);
     productionWithSupabase({ REPORTS_IP_SALT: SALT });
     const { POST } = await load();
 
     const res = await POST(post({ "x-forwarded-for": "6.6.6.6, 192.0.2.9" }));
     expect(res.status).toBe(201);
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const calls = fetchMock.mock.calls as unknown as [string, RequestInit][];
+    const [url, init] = calls.find(([, i]) => i.method === "POST")!;
     expect(url).toBe("https://x.supabase.co/rest/v1/reports");
     const stored = JSON.parse(String(init.body)) as { ip_hash: string };
     expect(stored.ip_hash).toBe(hashIp("192.0.2.9", { NODE_ENV: "production", REPORTS_IP_SALT: SALT }));
@@ -131,6 +138,79 @@ describe("POST /api/reports, client address", () => {
       expect((await POST(post({ "x-real-ip": "192.0.2.13" }, { ...payload, kind: "nope" }))).status).toBe(400);
     }
     expect((await POST(post({ "x-real-ip": "192.0.2.13" }))).status).toBe(201);
+  });
+});
+
+function fakeStore(over: Partial<ReportStore> = {}): ReportStore {
+  const unused = async () => {
+    throw new Error("unexpected call");
+  };
+  return {
+    create: async () => {},
+    listApproved: async () => [],
+    listPending: unused,
+    countPending: async () => 0,
+    setStatus: unused,
+    purge: unused,
+    ...over,
+  } as ReportStore;
+}
+
+describe("POST /api/reports, pending queue cap", () => {
+  const FULL = "Hay demasiados reportes pendientes de revisión; probá de nuevo más tarde";
+
+  it("refuses new reports once REPORTS_MAX_PENDING are waiting, and accepts again after moderation", async () => {
+    vi.stubEnv("REPORTS_MAX_PENDING", "2");
+    const { POST } = await load();
+    expect((await POST(post({ "x-real-ip": "192.0.2.20" }))).status).toBe(201);
+    expect((await POST(post({ "x-real-ip": "192.0.2.21" }))).status).toBe(201);
+    const full = await POST(post({ "x-real-ip": "192.0.2.22" }));
+    expect(full.status).toBe(503);
+    expect(await full.json()).toEqual({ error: FULL });
+
+    const { reportStore } = await import("@/lib/reports");
+    const store = reportStore()!;
+    const [first] = await store.listPending();
+    await store.setStatus(first.id, "approved");
+    expect((await POST(post({ "x-real-ip": "192.0.2.23" }))).status).toBe(201);
+  });
+
+  it("defaults to 500 pending and never saves past it", async () => {
+    const create = vi.fn(async () => {});
+    const countPending = vi.fn(async () => 499);
+    g.__reportStore = fakeStore({ create, countPending });
+    const { POST } = await load();
+    expect((await POST(post({ "x-real-ip": "192.0.2.24" }))).status).toBe(201);
+    countPending.mockResolvedValue(500);
+    const res = await POST(post({ "x-real-ip": "192.0.2.25" }));
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: FULL });
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers a generic 502, without saving, when the queue cannot be counted", async () => {
+    const create = vi.fn(async () => {});
+    g.__reportStore = fakeStore({
+      create,
+      countPending: async () => {
+        throw new Error("supabase 500 internal-detail");
+      },
+    });
+    const { POST } = await load();
+    const res = await POST(post({ "x-real-ip": "192.0.2.26" }));
+    expect(res.status).toBe(502);
+    expect(await res.text()).not.toContain("internal-detail");
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("falls back to 500 and warns once when REPORTS_MAX_PENDING is not a positive integer", async () => {
+    const countPending = vi.fn(async () => 499);
+    g.__reportStore = fakeStore({ countPending });
+    vi.stubEnv("REPORTS_MAX_PENDING", "lots");
+    const { POST } = await load();
+    expect((await POST(post({ "x-real-ip": "192.0.2.27" }))).status).toBe(201);
+    expect((await POST(post({ "x-real-ip": "192.0.2.28" }))).status).toBe(201);
+    expect(warn.mock.calls.filter((c: unknown[]) => String(c[0]).includes("REPORTS_MAX_PENDING"))).toHaveLength(1);
   });
 });
 

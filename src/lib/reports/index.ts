@@ -85,6 +85,22 @@ export function reportLimiterFor(ip: string): RateLimiter {
   return ip === UNKNOWN_IP ? unknownIpLimiter : reportLimiter;
 }
 
+/** Reports waiting for moderation beyond which new ones are refused. */
+export const DEFAULT_MAX_PENDING = 500;
+
+/** `REPORTS_MAX_PENDING`, or the default when it is unset or not a positive integer. */
+export function maxPending(env: Env = process.env): number {
+  const raw = env.REPORTS_MAX_PENDING?.trim();
+  if (!raw) return DEFAULT_MAX_PENDING;
+  const n = Number(raw);
+  if (Number.isInteger(n) && n >= 1) return n;
+  warnOnce(
+    "reports-max-pending",
+    `[reports] REPORTS_MAX_PENDING="${raw}" is not a positive integer: using ${DEFAULT_MAX_PENDING}.`,
+  );
+  return DEFAULT_MAX_PENDING;
+}
+
 /** `ADMIN_TOKEN` when it is long enough to resist guessing; null keeps the admin closed. */
 export function adminToken(env: Env = process.env): string | null {
   const token = env.ADMIN_TOKEN;

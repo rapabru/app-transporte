@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { REGION_IDS } from "@/lib/connectors";
 import type { RegionId } from "@/lib/model/types";
-import { hashIp, publicReportStore, reportLimiterFor } from "@/lib/reports";
+import { hashIp, maxPending, publicReportStore, reportLimiterFor } from "@/lib/reports";
 import { parseNewReport } from "@/lib/reports/validate";
 import { clientIp } from "@/lib/server/client-ip";
 
@@ -44,6 +44,15 @@ export async function POST(req: Request) {
     );
   }
   try {
+    // Soft cap: the count and the insert are not one atomic step, so a burst
+    // can overshoot it slightly. After the rate limit on purpose, so refused
+    // clients cannot make us query storage without bound.
+    if ((await store.countPending()) >= maxPending()) {
+      return NextResponse.json(
+        { error: "Hay demasiados reportes pendientes de revisión; probá de nuevo más tarde" },
+        { status: 503 },
+      );
+    }
     await store.create(parsed, ipHash);
   } catch {
     return NextResponse.json({ error: "No se pudo guardar el reporte" }, { status: 502 });
