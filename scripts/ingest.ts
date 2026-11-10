@@ -1,54 +1,76 @@
 // Static GTFS -> per-region bundles the client downloads:
-//   public/data/<region>/network.json     routes, stops, shapes, calendars
+//   public/data/<region>/network.json     routes, stops, shapes, calendars, validity
 //   public/data/<region>/departures/<stop>.json  scheduled departures, one file per stop
 //   public/data/<region>/routing.json     patterns and trips for the journey planner
 //
 //   npm run gtfs:ingest
+//
+// Files are streamed, so a multi-gigabyte stop_times.txt is fine. Stale or unverifiable
+// calendars are reported, never fatal: the app still ships the timetable and warns the rider.
 
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CONNECTORS } from "../src/lib/connectors";
-import { parseCsv } from "../src/lib/gtfs/csv";
-import { GTFS_FILES, type GtfsTables, mergeFeeds, normalizeFeed } from "../src/lib/gtfs/normalize";
-import { buildRoutingBundle } from "../src/lib/routing/build";
-import { encodeStopDepartures, stopFileName } from "../src/lib/schedule/departures";
+import { ingestRegion } from "../src/lib/gtfs/pipeline";
+import { classifyValidity, describeValidity, formatGtfsDate, todayInBuenosAires } from "../src/lib/gtfs/validity";
 
 const gtfsRoot = join(process.cwd(), "data", "gtfs");
 const outRoot = join(process.cwd(), "public", "data");
+const today = todayInBuenosAires();
 
-for (const connector of Object.values(CONNECTORS)) {
-  const feeds = connector.feeds.map((feed) => {
-    const dir = join(gtfsRoot, feed.dir);
-    if (!existsSync(dir)) throw new Error(`[${connector.id}/${feed.id}] ${dir} not found; run npm run gtfs:sample`);
-    const tables: GtfsTables = {};
-    for (const file of GTFS_FILES) {
-      const path = join(dir, `${file}.txt`);
-      if (existsSync(path)) tables[file] = parseCsv(readFileSync(path, "utf8"));
+/** Only files this big are worth a progress line; the samples read in milliseconds. */
+const PROGRESS_MIN_ROWS = 500_000;
+
+const tally = { regions: 0, feeds: 0, valid: 0, expired: 0, upcoming: 0, assumed: 0, warnings: 0 };
+const flagged: string[] = [];
+const kb = (bytes: number) => (bytes / 1024).toFixed(0);
+
+async function main() {
+  console.log(`Ingesta GTFS. Fecha de hoy en Buenos Aires: ${formatGtfsDate(today)}.`);
+
+  for (const connector of Object.values(CONNECTORS)) {
+    const report = await ingestRegion(connector, {
+      gtfsRoot,
+      outRoot,
+      onProgress: (message, rows) => {
+        if (rows >= PROGRESS_MIN_ROWS) console.log(`  ${message}`);
+      },
+    });
+
+    for (const feed of report.feeds) {
+      const label = `${connector.id}/${feed.id}`;
+      const flags = classifyValidity(feed.validity, today);
+      console.log(`[${label}] vigencia: ${describeValidity(feed.validity, today)}`);
+      for (const warning of feed.warnings) console.warn(`[${label}] ADVERTENCIA: ${warning}`);
+      tally.feeds++;
+      tally.warnings += feed.warnings.length;
+      if (flags.expired) tally.expired++;
+      if (flags.upcoming) tally.upcoming++;
+      if (flags.assumed) tally.assumed++;
+      if (flags.expired || flags.upcoming || flags.assumed) flagged.push(label);
+      else tally.valid++;
     }
-    return normalizeFeed(connector, feed, tables);
-  });
+    if (report.feeds.length > 1) {
+      console.log(`[${connector.id}] vigencia combinada: ${describeValidity(report.validity, today)}`);
+    }
+    tally.regions++;
 
-  const { bundle, departures, trips, stopTimes } = mergeFeeds(connector.id, feeds);
-  const outDir = join(outRoot, connector.id);
-  rmSync(outDir, { recursive: true, force: true });
-  mkdirSync(join(outDir, "departures"), { recursive: true });
-  const networkPath = join(outDir, "network.json");
-  writeFileSync(networkPath, JSON.stringify(bundle));
-  writeFileSync(
-    join(outDir, "routing.json"),
-    JSON.stringify(buildRoutingBundle(connector.id, bundle.stops, trips, stopTimes)),
-  );
-
-  let largest = 0;
-  for (const [stopId, list] of Object.entries(departures)) {
-    const path = join(outDir, "departures", stopFileName(stopId));
-    writeFileSync(path, JSON.stringify(encodeStopDepartures(list)));
-    largest = Math.max(largest, statSync(path).size);
+    console.log(
+      `${connector.id}: ${report.routes} rutas, ${report.stops} paradas ` +
+        `(network.json ${kb(report.networkBytes)} KB, archivo de parada más grande ${kb(report.largestStopFile)} KB)`,
+    );
   }
 
-  const kb = (bytes: number) => (bytes / 1024).toFixed(0);
   console.log(
-    `${connector.id}: ${bundle.routes.length} routes, ${bundle.stops.length} stops ` +
-      `(network ${kb(statSync(networkPath).size)} KB, largest stop file ${kb(largest)} KB)`,
+    `Resumen: ${tally.regions} región(es), ${tally.feeds} feed(s): ${tally.valid} vigente(s), ` +
+      `${tally.expired} vencido(s), ${tally.upcoming} aún no vigente(s), ${tally.assumed} con calendario supuesto; ` +
+      `${tally.warnings} advertencia(s).`,
   );
+  if (flagged.length > 0) {
+    console.warn(`Revisar la vigencia de: ${flagged.join(", ")}. La ingesta terminó igual.`);
+  }
 }
+
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
