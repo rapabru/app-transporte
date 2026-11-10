@@ -1,4 +1,4 @@
-import type { Journey, Leg, PlanQuery, RoutingBundle } from "./types";
+import type { Journey, Leg, PlanQuery, Router, RoutingBundle } from "./types";
 
 const INF = Number.POSITIVE_INFINITY;
 const WALK_SPEED_MS = 1.2; // metres per second
@@ -49,10 +49,15 @@ type Parent =
 /**
  * RAPTOR (Round-bAsed Public Transit Optimized Router). Each round adds one
  * vehicle, so the result is the Pareto set of (arrival time, transfers).
- * Limitation: only trips of the given service day are considered, so trips that
- * started the previous evening (24:xx times) are not boarded.
+ *
+ * A `plan` call works on a single timeline, the seconds since the start of one service
+ * day (times may run past 86400), and only boards trips of `q.services`. On its own it
+ * therefore misses trips of the previous evening that run past 24:00. Callers that want
+ * them use `planAcrossServiceDays` (plan-day.ts), which plans once more on the previous
+ * day's services and merges the two result sets. Even then, an itinerary that rides one of
+ * yesterday's trips and transfers to one of today's is not found: each run sees one day.
  */
-export function createRouter(bundle: RoutingBundle) {
+export function createRouter(bundle: RoutingBundle): Router {
   const stopIndex = new Map(bundle.stopIds.map((id, i) => [id, i]));
   const footpaths = buildFootpaths(bundle.stopCoords);
   const patternsAt: { pattern: number; pos: number }[][] = bundle.stopIds.map(() => []);

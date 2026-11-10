@@ -1,0 +1,335 @@
+import { describe, expect, it } from "vitest";
+import type { Calendar, CalendarDate } from "@/lib/model/types";
+import { formatClock } from "@/lib/schedule/time";
+import { paretoJourneys, planAcrossServiceDays, planJourneysAt, shiftJourney } from "./plan-day";
+import { createRouter } from "./raptor";
+import type { Journey, Router, RoutingBundle } from "./types";
+
+const t = (h: number, m = 0) => h * 3600 + m * 60;
+const DAY = 86_400;
+const BA = "America/Argentina/Buenos_Aires";
+const NY = "America/New_York";
+// Instants are spelled in UTC (or through `ba`, a fixed UTC-3), so the suite does not depend on the host TZ.
+const utc = (y: number, mo: number, d: number, h = 0, mi = 0, s = 0) => Date.UTC(y, mo - 1, d, h, mi, s);
+const ba = (y: number, mo: number, d: number, h = 0, mi = 0) => utc(y, mo, d, h + 3, mi);
+
+// Stops 1.1 km apart on a line, so no walking links form between them.
+const coords: Record<string, [number, number]> = { A: [-58, -34.5], B: [-58, -34.51], C: [-58, -34.52] };
+const ids = Object.keys(coords);
+const ix = (id: string) => ids.indexOf(id);
+
+// "Y" is yesterday's service and "T" today's. Times past 24:00 are the small hours of the next day.
+const bundle: RoutingBundle = {
+  region: "amba",
+  stopIds: ids,
+  stopCoords: ids.map((id) => coords[id]),
+  patterns: [
+    // Night bus of yesterday's service, A -> B at 00:30 and 01:10 after midnight.
+    { routeId: "NIGHT1", stops: [ix("A"), ix("B")], trips: [
+      { serviceId: "Y", times: [t(24, 30), t(24, 40)] },
+      { serviceId: "Y", times: [t(25, 10), t(25, 20)] },
+    ] },
+    // Connects at B: leaves 24:45, five minutes after NIGHT1's first trip gets in.
+    { routeId: "NIGHT2", stops: [ix("B"), ix("C")], trips: [{ serviceId: "Y", times: [t(24, 45), t(24, 55)] }] },
+    // Direct morning service of today.
+    { routeId: "MORNING", stops: [ix("A"), ix("C")], trips: [{ serviceId: "T", times: [t(5, 30), t(6, 0)] }] },
+    // Services that only some tests switch on.
+    { routeId: "EARLY", stops: [ix("A"), ix("C")], trips: [{ serviceId: "T2", times: [t(0, 20), t(0, 50)] }] },
+    { routeId: "TODAYX", stops: [ix("A"), ix("C")], trips: [{ serviceId: "T3", times: [t(0, 15), t(0, 50)] }] },
+    { routeId: "NIGHTX", stops: [ix("A"), ix("C")], trips: [{ serviceId: "Y3", times: [t(24, 30), t(24, 50)] }] },
+  ],
+};
+
+const router = createRouter(bundle);
+const base = { from: "A", to: "B", departAt: t(0, 10) };
+const toC = { ...base, to: "C" };
+const days = { today: new Set(["T"]), yesterday: new Set(["Y"]) };
+const summary = (journeys: Journey[]) => journeys.map((j) => [j.transfers, j.arrive]);
+
+describe("planAcrossServiceDays", () => {
+  it("finds a night trip of yesterday's service that today's services alone miss", () => {
+    expect(router.plan({ ...base, services: days.today })).toEqual([]);
+    const journeys = planAcrossServiceDays(router, base, days);
+    expect(journeys).toHaveLength(1);
+    expect(journeys[0]).toMatchObject({ transfers: 0, arrive: t(0, 40) });
+  });
+
+  it("moves every time of yesterday's journey back by a day", () => {
+    const [journey] = planAcrossServiceDays(router, base, days);
+    expect(journey.depart).toBe(t(0, 10));
+    expect(journey.legs).toEqual([
+      { type: "ride", routeId: "NIGHT1", fromStop: "A", toStop: "B", depart: t(0, 30), arrive: t(0, 40) },
+    ]);
+  });
+
+  it("boards the next night trip once the first has left", () => {
+    const [journey] = planAcrossServiceDays(router, { ...base, departAt: t(0, 35) }, days);
+    expect(journey.legs[0]).toMatchObject({ depart: t(1, 10), arrive: t(1, 20) });
+  });
+
+  it("offers nothing when every night trip has already left", () => {
+    expect(planAcrossServiceDays(router, { ...base, departAt: t(1, 30) }, days)).toEqual([]);
+  });
+
+  it("keeps a night journey with a transfer next to a slower direct one", () => {
+    const journeys = planAcrossServiceDays(router, toC, days);
+    expect(summary(journeys)).toEqual([
+      [0, t(6, 0)], // MORNING, direct
+      [1, t(0, 55)], // NIGHT1 then NIGHT2, shifted from 24:55
+    ]);
+    expect(journeys[1].legs).toEqual([
+      { type: "ride", routeId: "NIGHT1", fromStop: "A", toStop: "B", depart: t(0, 30), arrive: t(0, 40) },
+      { type: "ride", routeId: "NIGHT2", fromStop: "B", toStop: "C", depart: t(0, 45), arrive: t(0, 55) },
+    ]);
+  });
+
+  it("drops a night journey that one of today's trips beats on both counts", () => {
+    const journeys = planAcrossServiceDays(router, toC, { today: new Set(["T", "T2"]), yesterday: days.yesterday });
+    expect(summary(journeys)).toEqual([[0, t(0, 50)]]);
+    expect(journeys[0].legs[0]).toMatchObject({ routeId: "EARLY" });
+  });
+
+  it("keeps a single journey when both days tie, the one that boards later", () => {
+    // TODAYX boards at 00:15, NIGHTX (yesterday's, shifted) at 00:30; both arrive at 00:50 direct.
+    const journeys = planAcrossServiceDays(router, toC, { today: new Set(["T3"]), yesterday: new Set(["Y3"]) });
+    expect(journeys).toHaveLength(1);
+    expect(journeys[0].legs[0]).toMatchObject({ routeId: "NIGHTX", depart: t(0, 30), arrive: t(0, 50) });
+  });
+
+  it("applies allowedRoutes to both runs", () => {
+    const night = planAcrossServiceDays(router, { ...toC, allowedRoutes: new Set(["NIGHT1", "NIGHT2"]) }, days);
+    expect(summary(night)).toEqual([[1, t(0, 55)]]);
+    const morning = planAcrossServiceDays(router, { ...toC, allowedRoutes: new Set(["MORNING"]) }, days);
+    expect(summary(morning)).toEqual([[0, t(6, 0)]]);
+    expect(planAcrossServiceDays(router, { ...toC, allowedRoutes: new Set(["NIGHT1"]) }, days)).toEqual([]);
+    expect(planAcrossServiceDays(router, { ...toC, allowedRoutes: new Set() }, days)).toEqual([]);
+  });
+
+  it("applies maxTransfers to both runs", () => {
+    expect(summary(planAcrossServiceDays(router, { ...toC, maxTransfers: 0 }, days))).toEqual([[0, t(6, 0)]]);
+    expect(planAcrossServiceDays(router, { ...toC, maxTransfers: 1 }, days).map((j) => j.transfers)).toEqual([0, 1]);
+  });
+
+  it("measures yesterday with the length it is given, for a day of 23 or 25 hours", () => {
+    const stops: [number, number][] = [[-58, -34.5], [-58, -34.51]];
+    const long = createRouter({
+      region: "amba",
+      stopIds: ["A", "B"],
+      stopCoords: stops,
+      patterns: [{ routeId: "N", stops: [0, 1], trips: [
+        { serviceId: "Y", times: [t(25, 5), t(25, 15)] },
+        { serviceId: "Y", times: [t(25, 30), t(25, 40)] },
+      ] }],
+    });
+    const only = { today: new Set<string>(), yesterday: new Set(["Y"]) };
+    const leg = (length?: number) => planAcrossServiceDays(long, base, only, length)[0].legs[0];
+    // 24 h: 00:10 is 24:10 on yesterday's clock, so the 25:05 trip is next; shifted back by 24 h it is 01:05.
+    expect(leg()).toMatchObject({ depart: t(1, 5), arrive: t(1, 15) });
+    // 25 h: 00:10 is 25:10, the 25:05 trip has left and 25:30 is next; shifted back by 25 h it is 00:30.
+    expect(leg(DAY + 3600)).toMatchObject({ depart: t(0, 30), arrive: t(0, 40) });
+    // 23 h: 00:10 is 23:10 on yesterday's clock, so 25:05 is next; shifted back by 23 h it is 02:05.
+    expect(leg(DAY - 3600)).toMatchObject({ depart: t(2, 5), arrive: t(2, 15) });
+  });
+
+  it("runs only the queries it needs, on the right clocks and services", () => {
+    const calls: { departAt: number; services: Set<string> }[] = [];
+    const spy: Router = {
+      plan: (q) => {
+        calls.push({ departAt: q.departAt, services: q.services });
+        return router.plan(q);
+      },
+    };
+    planAcrossServiceDays(spy, toC, days);
+    expect(calls).toEqual([
+      { departAt: t(0, 10), services: days.today },
+      { departAt: t(0, 10) + DAY, services: days.yesterday },
+    ]);
+
+    calls.length = 0;
+    planAcrossServiceDays(spy, toC, { today: days.today, yesterday: new Set() });
+    expect(calls.map((c) => c.departAt)).toEqual([t(0, 10)]);
+
+    calls.length = 0;
+    planAcrossServiceDays(spy, toC, { today: new Set(), yesterday: days.yesterday });
+    expect(calls.map((c) => c.departAt)).toEqual([t(0, 10) + DAY]);
+
+    calls.length = 0;
+    expect(planAcrossServiceDays(spy, toC, { today: new Set(), yesterday: new Set() })).toEqual([]);
+    expect(calls).toEqual([]);
+  });
+
+  it("ignores query.services and does not touch the query it is given", () => {
+    const query = { ...toC, services: new Set(["nothing"]) };
+    const copy = { ...query };
+    expect(summary(planAcrossServiceDays(router, query, days))).toEqual([[0, t(6, 0)], [1, t(0, 55)]]);
+    expect(query).toEqual(copy);
+  });
+
+  it("returns nothing for unknown or identical stops", () => {
+    expect(planAcrossServiceDays(router, { ...base, to: "nope" }, days)).toEqual([]);
+    expect(planAcrossServiceDays(router, { ...base, to: "A" }, days)).toEqual([]);
+  });
+});
+
+describe("shiftJourney", () => {
+  const journey: Journey = {
+    depart: 10,
+    arrive: 100,
+    transfers: 1,
+    legs: [
+      { type: "walk", fromStop: "A", toStop: "B", depart: 10, arrive: 20 },
+      { type: "ride", routeId: "R", fromStop: "B", toStop: "C", depart: 30, arrive: 100 },
+    ],
+  };
+
+  it("moves the journey and every leg, keeping everything else", () => {
+    expect(shiftJourney(journey, -DAY)).toEqual({
+      depart: 10 - DAY,
+      arrive: 100 - DAY,
+      transfers: 1,
+      legs: [
+        { type: "walk", fromStop: "A", toStop: "B", depart: 10 - DAY, arrive: 20 - DAY },
+        { type: "ride", routeId: "R", fromStop: "B", toStop: "C", depart: 30 - DAY, arrive: 100 - DAY },
+      ],
+    });
+  });
+
+  it("leaves the original untouched", () => {
+    const before = structuredClone(journey);
+    shiftJourney(journey, 500);
+    expect(journey).toEqual(before);
+  });
+});
+
+describe("paretoJourneys", () => {
+  const journey = (arrive: number, transfers: number, boardsAt = 0, routeId = "R"): Journey => ({
+    depart: 0,
+    arrive,
+    transfers,
+    legs: [{ type: "ride", routeId, fromStop: "A", toStop: "B", depart: boardsAt, arrive }],
+  });
+
+  it("handles an empty input", () => {
+    expect(paretoJourneys([])).toEqual([]);
+  });
+
+  it("keeps the journeys nobody beats, fewest transfers first whatever the input order", () => {
+    const front = paretoJourneys([journey(100, 3), journey(300, 0), journey(250, 1), journey(150, 2), journey(200, 1)]);
+    expect(summary(front)).toEqual([[0, 300], [1, 200], [2, 150], [3, 100]]);
+  });
+
+  it("drops a journey that arrives later with the same or more transfers", () => {
+    expect(summary(paretoJourneys([journey(100, 1), journey(200, 1), journey(200, 2)]))).toEqual([[1, 100]]);
+  });
+
+  it("prefers fewer transfers at the same arrival, and an earlier arrival at the same transfers", () => {
+    expect(summary(paretoJourneys([journey(100, 2), journey(100, 1)]))).toEqual([[1, 100]]);
+    expect(summary(paretoJourneys([journey(200, 1), journey(100, 1)]))).toEqual([[1, 100]]);
+  });
+
+  it("breaks a full tie by the later boarding, then by input order", () => {
+    const early = journey(100, 1, 5, "early");
+    const late = journey(100, 1, 9, "late");
+    expect(paretoJourneys([early, late])).toEqual([late]);
+    expect(paretoJourneys([late, early])).toEqual([late]);
+    const first = journey(100, 1, 5, "first");
+    const second = journey(100, 1, 5, "second");
+    expect(paretoJourneys([first, second])).toEqual([first]);
+    expect(paretoJourneys([second, first])).toEqual([second]);
+  });
+
+  it("does not modify its input", () => {
+    const input = [journey(200, 0), journey(100, 1)];
+    const copy = [...input];
+    paretoJourneys(input);
+    expect(input).toEqual(copy);
+  });
+});
+
+describe("planJourneysAt", () => {
+  // Monday to Friday service. Its night bus leaves A at 24:30 (00:30 the next morning) and the
+  // morning bus at 05:30; both reach B ten minutes later.
+  const lab: Calendar = {
+    serviceId: "LAB",
+    days: [true, true, true, true, true, false, false],
+    start: "20260101",
+    end: "20261231",
+  };
+  const stops: [number, number][] = [[-58, -34.5], [-58, -34.51]];
+  const weekdayRouter = createRouter({
+    region: "amba",
+    stopIds: ["A", "B"],
+    stopCoords: stops,
+    patterns: [
+      { routeId: "NIGHT", stops: [0, 1], trips: [{ serviceId: "LAB", times: [t(24, 30), t(24, 40)] }] },
+      { routeId: "MORNING", stops: [0, 1], trips: [{ serviceId: "LAB", times: [t(5, 30), t(5, 40)] }] },
+    ],
+  });
+  const request = { from: "A", to: "B" };
+  const schedule = (calendarDates: CalendarDate[] = []) => ({ calendars: [lab], calendarDates });
+
+  it("takes the night trip of yesterday's service after midnight", () => {
+    const tuesday = ba(2026, 10, 13, 0, 10);
+    const { journeys, dayStart } = planJourneysAt(weekdayRouter, schedule(), request, tuesday);
+    expect(dayStart).toBe(ba(2026, 10, 13));
+    expect(summary(journeys)).toEqual([[0, t(0, 40)]]);
+    expect(formatClock(dayStart + journeys[0].arrive * 1000, BA)).toBe("00:40");
+  });
+
+  it("uses the exceptions of the previous day", () => {
+    // Monday the 12th is a holiday with no LAB service, so there is no night bus on Tuesday's small hours.
+    const holiday: CalendarDate[] = [{ serviceId: "LAB", date: "20261012", exceptionType: 2 }];
+    const { journeys } = planJourneysAt(weekdayRouter, schedule(holiday), request, ba(2026, 10, 13, 0, 10), BA);
+    expect(summary(journeys)).toEqual([[0, t(5, 40)]]);
+  });
+
+  it("does not take a night trip from a day whose service did not run", () => {
+    // Monday 00:10: the previous day is Sunday, when LAB does not run.
+    const { journeys } = planJourneysAt(weekdayRouter, schedule(), request, ba(2026, 10, 12, 0, 10), BA);
+    expect(summary(journeys)).toEqual([[0, t(5, 40)]]);
+  });
+
+  it("works out the day in the zone it is given", () => {
+    // Monday 02:30 UTC: Sunday 23:30 in Buenos Aires (no service Sunday or Saturday)...
+    const instant = utc(2026, 10, 12, 2, 30);
+    expect(planJourneysAt(weekdayRouter, schedule(), request, instant, BA).journeys).toEqual([]);
+    // ...and Monday 11:30 in Tokyo, where today's night bus is the next trip, after midnight (+1).
+    const tokyo = planJourneysAt(weekdayRouter, schedule(), request, instant, "Asia/Tokyo");
+    expect(tokyo.dayStart).toBe(utc(2026, 10, 11, 15));
+    expect(summary(tokyo.journeys)).toEqual([[0, t(24, 40)]]);
+    expect(formatClock(tokyo.dayStart + tokyo.journeys[0].arrive * 1000, "Asia/Tokyo")).toBe("00:40");
+  });
+
+  describe("days the clocks change", () => {
+    const every: Calendar = { ...lab, serviceId: "ALL", days: [true, true, true, true, true, true, true] };
+    const nightRouter = createRouter({
+      region: "amba",
+      stopIds: ["A", "B"],
+      stopCoords: stops,
+      patterns: [{ routeId: "NIGHT", stops: [0, 1], trips: [{ serviceId: "ALL", times: [t(24, 45), t(24, 55)] }] }],
+    });
+    const nightSchedule = { calendars: [every], calendarDates: [] };
+
+    it("keeps yesterday's night trip on a 23-hour day (spring forward)", () => {
+      // New York, Mar 8 2026, 00:30 EST. The service day began at 23:00 EST on the 7th and the
+      // previous one lasted 23 hours, so 24:45 of Mar 7 is 00:45 on the wall, still ahead.
+      const { journeys, dayStart } = planJourneysAt(nightRouter, nightSchedule, request, utc(2026, 3, 8, 5, 30), NY);
+      expect(dayStart).toBe(utc(2026, 3, 8, 4));
+      expect(journeys).toHaveLength(1);
+      expect(journeys[0].legs[0]).toMatchObject({ depart: t(1, 45), arrive: t(1, 55) });
+      expect(formatClock(dayStart + journeys[0].legs[0].depart * 1000, NY)).toBe("00:45");
+      expect(formatClock(dayStart + journeys[0].arrive * 1000, NY)).toBe("00:55");
+    });
+
+    it("handles a service day that starts after local midnight on a 25-hour day (fall back)", () => {
+      // New York, Nov 1 2026, 00:30 EDT. The service day starts at 01:00 EDT, so "now" is 30
+      // minutes before its start (departAt is negative) and the previous day lasted 25 hours.
+      const { journeys, dayStart } = planJourneysAt(nightRouter, nightSchedule, request, utc(2026, 11, 1, 4, 30), NY);
+      expect(dayStart).toBe(utc(2026, 11, 1, 5));
+      expect(journeys).toHaveLength(1);
+      expect(journeys[0].legs[0]).toMatchObject({ depart: -t(0, 15), arrive: -t(0, 5) });
+      expect(formatClock(dayStart + journeys[0].legs[0].depart * 1000, NY)).toBe("00:45");
+      expect(formatClock(dayStart + journeys[0].arrive * 1000, NY)).toBe("00:55");
+    });
+  });
+});

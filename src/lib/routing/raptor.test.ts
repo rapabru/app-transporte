@@ -96,4 +96,34 @@ describe("RAPTOR", () => {
     const js = createRouter(tight).plan({ from: "X", to: "Z", departAt: t(7, 55), services: new Set(["S"]) });
     expect(js[0].arrive).toBe(t(8, 40));
   });
+
+  describe("timeline past midnight", () => {
+    // planAcrossServiceDays relies on the router working with times beyond 24:00, and with a
+    // departAt before the start of the day (a service day can begin after local midnight).
+    const night: RoutingBundle = {
+      region: "amba",
+      stopIds: ["X", "Y"],
+      stopCoords: [[-58, -34.5], [-58, -34.6]],
+      patterns: [
+        { routeId: "N", stops: [0, 1], trips: [
+          { serviceId: "S", times: [t(0, 10), t(0, 30)] },
+          { serviceId: "S", times: [t(24, 30), t(24, 50)] },
+          { serviceId: "S", times: [t(25, 10), t(25, 30)] },
+        ] },
+      ],
+    };
+    const services = new Set(["S"]);
+
+    it("boards trips that run past 24:00 when the query clock is also past 24:00", () => {
+      const js = createRouter(night).plan({ from: "X", to: "Y", departAt: t(24, 40), services });
+      expect(js).toHaveLength(1);
+      expect(js[0]).toMatchObject({ depart: t(24, 40), arrive: t(25, 30) });
+      expect(js[0].legs[0]).toMatchObject({ depart: t(25, 10), arrive: t(25, 30) });
+    });
+
+    it("lets a query that starts before the day's first second board its first trip", () => {
+      const js = createRouter(night).plan({ from: "X", to: "Y", departAt: -t(0, 30), services });
+      expect(js[0].legs[0]).toMatchObject({ depart: t(0, 10), arrive: t(0, 30) });
+    });
+  });
 });
