@@ -54,6 +54,9 @@ t2,08:10:00,08:10:00,c,3`),
 const feedOf = (overrides: GtfsTables, tablesBase: GtfsTables = tables) =>
   normalizeFeed(laplata, { id: "t", dir: "" }, { ...tablesBase, ...overrides });
 
+/** Noon in Buenos Aires: the same civil date whatever time zone the test process runs in. */
+const noonBA = (ymd: string) => new Date(`${ymd}T12:00:00-03:00`);
+
 describe("parseCsv", () => {
   it("handles quoted commas, escaped quotes and BOM", () => {
     expect(parseCsv('﻿a,b\n"x, y","say ""hi"""\n')).toEqual([{ a: "x, y", b: 'say "hi"' }]);
@@ -166,8 +169,8 @@ LAB,20240101,2`) });
     expect(feed.stats.synthesizedCalendars).toBe(0);
     expect(feed.warnings.some((w) => /sintetiz/.test(w))).toBe(false);
     // The type 1 exception is what switches the service on for that date.
-    expect(activeServices(new Date(2026, 2, 2), feed.calendars, feed.calendarDates).has("laplata:t:LAB")).toBe(true);
-    expect(activeServices(new Date(2026, 2, 3), feed.calendars, feed.calendarDates).has("laplata:t:LAB")).toBe(false);
+    expect(activeServices(noonBA("2026-03-02"), feed.calendars, feed.calendarDates).has("laplata:t:LAB")).toBe(true);
+    expect(activeServices(noonBA("2026-03-03"), feed.calendars, feed.calendarDates).has("laplata:t:LAB")).toBe(false);
   });
 
   it("with neither file synthesizes a calendar per service used by a trip, and flags it as assumed", () => {
@@ -190,10 +193,10 @@ OESTE,FDS,t3,Plaza Moreno,0`),
 
   it("makes the synthesized services active, so departures and routing have service again", () => {
     const feed = feedOf({});
-    const today = new Date(2026, 10, 9);
+    const today = noonBA("2026-11-09");
     expect(activeServices(today, feed.calendars, feed.calendarDates)).toEqual(new Set(["laplata:t:LAB"]));
     // Any weekday, any year in range.
-    expect(activeServices(new Date(2040, 6, 14), feed.calendars, feed.calendarDates).size).toBe(1);
+    expect(activeServices(noonBA("2040-07-14"), feed.calendars, feed.calendarDates).size).toBe(1);
   });
 
   it("only synthesizes services of trips that were kept", () => {
