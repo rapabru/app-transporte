@@ -3,10 +3,14 @@ import { REGION_IDS } from "@/lib/connectors";
 import type { RegionId } from "@/lib/model/types";
 import { hashIp, maxPending, publicReportStore, reportLimiterFor } from "@/lib/reports";
 import { parseNewReport } from "@/lib/reports/validate";
+import { readJsonLimited } from "@/lib/server/body";
 import { clientIp } from "@/lib/server/client-ip";
 import { getKnownStopIds, isStopIdShape } from "@/lib/server/known-stops";
 
 export const dynamic = "force-dynamic";
+
+/** A report is a few short fields; anything bigger is not a report. */
+const MAX_BODY_BYTES = 4096;
 
 /** Approved reports for one stop. */
 export async function GET(req: Request) {
@@ -33,8 +37,14 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const store = publicReportStore();
   if (!store) return NextResponse.json({ error: "Los reportes no están habilitados" }, { status: 503 });
-  const body: unknown = await req.json().catch(() => null);
-  const parsed = parseNewReport(body);
+  const body = await readJsonLimited(req, MAX_BODY_BYTES);
+  if (!body.ok) {
+    return NextResponse.json(
+      { error: body.status === 413 ? "El reporte es demasiado largo" : "Cuerpo inválido" },
+      { status: body.status },
+    );
+  }
+  const parsed = parseNewReport(body.value);
   if ("error" in parsed) return NextResponse.json(parsed, { status: 400 });
 
   // Only real stops: free-form ids would let anyone fill the queue with junk.

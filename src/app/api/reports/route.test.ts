@@ -311,3 +311,26 @@ describe("GET /api/reports, fail closed", () => {
     expect((await GET(get("region=amba"))).status).toBe(400);
   });
 });
+
+describe("POST /api/reports, body size", () => {
+  it("refuses an oversized body with 413 before validating or touching storage", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    productionWithSupabase({ REPORTS_IP_SALT: SALT });
+    const { POST } = await load();
+
+    const res = await POST(post({ "x-real-ip": "192.0.2.10" }, { ...payload, note: "x".repeat(10_000) }));
+    expect(res.status).toBe(413);
+    expect(await res.json()).toEqual({ error: "El reporte es demasiado largo" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("answers 400 for a body that is not JSON", async () => {
+    productionWithSupabase({ REPORTS_IP_SALT: SALT });
+    const { POST } = await load();
+    const req = new Request("http://localhost/api/reports", { method: "POST", body: "{nope" });
+    const res = await POST(req);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "Cuerpo inválido" });
+  });
+});
