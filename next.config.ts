@@ -62,6 +62,12 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/**": ["./public/data/*/network.json"],
   },
+  // The demo arrivals source reads departures with a computed path, which makes the
+  // tracer pull every generated file into the function. Production runs with that
+  // source off, and only the stop list is needed there.
+  outputFileTracingExcludes: {
+    "/api/realtime/**": ["./public/data/*/departures/**", "./public/data/*/routing.json"],
+  },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
