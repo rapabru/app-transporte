@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { REGION_IDS } from "@/lib/connectors";
 import type { RegionId } from "@/lib/model/types";
-import { clientIpHash, reportLimiter, reportStore } from "@/lib/reports";
+import { hashIp, maxPending, publicReportStore, reportLimiterFor } from "@/lib/reports";
 import { parseNewReport } from "@/lib/reports/validate";
+import { clientIp } from "@/lib/server/client-ip";
+import { getKnownStopIds, isStopIdShape } from "@/lib/server/known-stops";
 
 export const dynamic = "force-dynamic";
 
@@ -11,11 +13,15 @@ export async function GET(req: Request) {
   const params = new URL(req.url).searchParams;
   const region = params.get("region");
   const stop = params.get("stop");
-  if (!region || !REGION_IDS.includes(region as RegionId) || !stop) {
+  if (!region || !REGION_IDS.includes(region as RegionId) || !stop || !isStopIdShape(stop)) {
     return NextResponse.json({ error: "region o stop inválidos" }, { status: 400 });
   }
-  const store = reportStore();
+  // Reports off (no store, or no valid IP salt in production): nothing to show.
+  const store = publicReportStore();
   if (!store) return NextResponse.json({ reports: [] });
+  // An unknown stop, or no stop list to check against, has nothing to show either; storage is not queried for it.
+  const known = await getKnownStopIds(region as RegionId);
+  if (!known?.has(stop)) return NextResponse.json({ reports: [] });
   try {
     return NextResponse.json({ reports: await store.listApproved(region as RegionId, stop) });
   } catch {
@@ -25,16 +31,42 @@ export async function GET(req: Request) {
 
 /** New reports enter as pending and are invisible until a moderator approves them. */
 export async function POST(req: Request) {
-  const store = reportStore();
+  const store = publicReportStore();
   if (!store) return NextResponse.json({ error: "Los reportes no están habilitados" }, { status: 503 });
   const body: unknown = await req.json().catch(() => null);
   const parsed = parseNewReport(body);
   if ("error" in parsed) return NextResponse.json(parsed, { status: 400 });
-  const ipHash = clientIpHash(req);
-  if (!reportLimiter(ipHash)) {
-    return NextResponse.json({ error: "Llegaste al límite de reportes por hora" }, { status: 429 });
+
+  // Only real stops: free-form ids would let anyone fill the queue with junk.
+  const known = await getKnownStopIds(parsed.region);
+  if (!known) {
+    return NextResponse.json(
+      { error: "No pudimos verificar la parada en este momento; probá de nuevo más tarde" },
+      { status: 503 },
+    );
+  }
+  if (!known.has(parsed.stopId)) return NextResponse.json({ error: "Parada inexistente" }, { status: 400 });
+
+  const ip = clientIp(req);
+  const ipHash = hashIp(ip);
+  const limiter = reportLimiterFor(ip);
+  if (!limiter(ipHash)) {
+    const retryAfterSec = limiter.retryAfterSec(ipHash);
+    return NextResponse.json(
+      { error: "Llegaste al límite de reportes por hora", retryAfterSec },
+      { status: 429, headers: { "Retry-After": String(retryAfterSec) } },
+    );
   }
   try {
+    // Soft cap: the count and the insert are not one atomic step, so a burst
+    // can overshoot it slightly. After the rate limit on purpose, so refused
+    // clients cannot make us query storage without bound.
+    if ((await store.countPending()) >= maxPending()) {
+      return NextResponse.json(
+        { error: "Hay demasiados reportes pendientes de revisión; probá de nuevo más tarde" },
+        { status: 503 },
+      );
+    }
     await store.create(parsed, ipHash);
   } catch {
     return NextResponse.json({ error: "No se pudo guardar el reporte" }, { status: 502 });

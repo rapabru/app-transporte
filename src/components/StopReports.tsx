@@ -3,7 +3,13 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { RegionId } from "@/lib/model/types";
+import { describeFailure, OFFLINE_MESSAGE, readApiFailure, type FailureTexts } from "@/lib/reports/errors";
 import { NOTE_MAX, REPORT_KINDS, REPORT_KIND_LABEL, type PublicReport, type ReportKind } from "@/lib/reports/types";
+
+const SEND_TEXTS: FailureTexts = {
+  fallback: "No se pudo enviar el reporte. Probá de nuevo más tarde.",
+  limited: "Llegaste al límite de reportes por hora",
+};
 
 export default function StopReports({ region, stopId }: { region: RegionId; stopId: string }) {
   const [open, setOpen] = useState(false);
@@ -23,12 +29,18 @@ export default function StopReports({ region, stopId }: { region: RegionId; stop
 
   const send = useMutation({
     mutationFn: async () => {
-      const res = await fetch("/api/reports", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ region, stopId, kind, note }),
-      });
-      if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? "Error");
+      let res: Response;
+      try {
+        res = await fetch("/api/reports", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ region, stopId, kind, note }),
+        });
+      } catch {
+        throw new Error(OFFLINE_MESSAGE);
+      }
+      // Whatever goes wrong, the message is one we chose (see errors.ts): never a raw error or server detail.
+      if (!res.ok) throw new Error(describeFailure(await readApiFailure(res), SEND_TEXTS));
     },
     onSuccess: () => setNote(""),
   });
@@ -86,7 +98,11 @@ export default function StopReports({ region, stopId }: { region: RegionId; stop
               placeholder="Detalle (opcional)"
               className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm"
             />
-            {send.isError && <p className="text-sm text-red-600">{send.error.message}</p>}
+            {send.isError && (
+              <p role="alert" className="text-sm text-red-600">
+                {send.error.message}
+              </p>
+            )}
             <button
               disabled={send.isPending}
               className="w-full rounded-lg bg-sky-600 px-2 py-1.5 text-xs font-medium text-white hover:bg-sky-700 disabled:opacity-60"
