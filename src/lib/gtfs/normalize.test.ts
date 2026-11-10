@@ -1,16 +1,28 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { CONNECTORS } from "@/lib/connectors";
 import type { RegionConnector } from "@/lib/connectors/types";
 import { laplata } from "@/lib/connectors/laplata";
+import type { Departure, DepartureIndex, StopTime, Trip } from "@/lib/model/types";
+import { buildRoutingBundle, serializeRoutingBundle } from "@/lib/routing/build";
 import { activeServices } from "@/lib/schedule/departures";
 import { parseCsv, parseGtfsTime } from "./csv";
 import {
   buildDepartureIndex,
+  FeedBuilder,
+  GTFS_FILES,
+  mergeFeedData,
   mergeFeeds,
   normalizeFeed,
   parseCoordinate,
   parseInteger,
+  toNormalizedFeed,
   type GtfsTables,
 } from "./normalize";
+import { loadFeedDir } from "./pipeline";
+import { iterateStopDepartures, Timetable } from "./timetable";
 import { classifyValidity } from "./validity";
 
 const csv = (s: string) => parseCsv(s.trim());
@@ -516,5 +528,197 @@ sB,-34.7,-58.1,2`),
     });
     expect(feed.routes.find((r) => r.shortName === "Costera")!.shapeIds).toEqual(["laplata:t:sB", "laplata:t:sA"]);
     expect(feed.routes.find((r) => r.shortName === "Oeste")!.shapeIds).toEqual(["laplata:t:sA"]);
+  });
+});
+
+/** Files of a sample feed in the repo, as whole tables (the way normalizeFeed has always taken them). */
+function sampleTables(feedDir: string): { dir: string; tables: GtfsTables } {
+  const dir = fileURLToPath(new URL(`../../../data/gtfs/${feedDir}`, import.meta.url));
+  const tables: GtfsTables = {};
+  for (const file of GTFS_FILES) {
+    const path = join(dir, `${file}.txt`);
+    if (existsSync(path)) tables[file] = parseCsv(readFileSync(path, "utf8"));
+  }
+  return { dir, tables };
+}
+
+describe("streaming engine", () => {
+  const feeds = Object.values(CONNECTORS).flatMap((connector) => connector.feeds.map((feed) => ({ connector, feed })));
+
+  it.each(feeds.map(({ connector, feed }) => [`${connector.id}/${feed.id}`, connector, feed] as const))(
+    "streams %s from disk to the same feed normalizeFeed builds from whole tables",
+    async (_label, connector, feed) => {
+      const { dir, tables } = sampleTables(feed.dir);
+      const expected = normalizeFeed(connector, feed, tables);
+      const streamed = toNormalizedFeed(await loadFeedDir(connector, feed, dir));
+      expect(streamed).toEqual(expected);
+      expect(expected.stopTimes.length).toBeGreaterThan(100);
+    },
+  );
+
+  it.each(feeds.map(({ connector, feed }) => [`${connector.id}/${feed.id}`, connector, feed] as const))(
+    "gives %s the same result with column chunks of two rows",
+    (_label, connector, feed) => {
+      const { tables } = sampleTables(feed.dir);
+      expect(normalizeFeed(connector, feed, tables, { chunkBits: 1 })).toEqual(normalizeFeed(connector, feed, tables));
+    },
+  );
+
+  it("builds a multi-feed region on one timetable with the same departures and routing as the object API", () => {
+    const second = { id: "u", dir: "" };
+    const first = { id: "t", dir: "" };
+    // Same stops and trips under two feed ids, with different services.
+    const otherTables: GtfsTables = {
+      ...tables,
+      trips: csv(`route_id,service_id,trip_id,trip_headsign,direction_id
+COSTERA,FDS,t1,Constitución,0
+OESTE,FDS,t2,Plaza Moreno,1`),
+    };
+
+    const expectedFeeds = [normalizeFeed(laplata, first, tables), normalizeFeed(laplata, second, otherTables)];
+    const expected = mergeFeeds("laplata", expectedFeeds);
+
+    const timetable = new Timetable({ chunkBits: 2 });
+    const built = [
+      { feed: first, from: tables },
+      { feed: second, from: otherTables },
+    ].map(({ feed, from }) => {
+      const builder = new FeedBuilder(laplata, feed, timetable);
+      for (const file of GTFS_FILES) {
+        const handle = builder.handlerFor(file);
+        for (const row of from[file] ?? []) handle(row);
+        builder.endFile(file);
+      }
+      return builder.finish();
+    });
+    const merged = mergeFeedData("laplata", built);
+
+    expect({ ...merged.bundle, generatedAt: "" }).toEqual({ ...expected.bundle, generatedAt: "" });
+
+    const stopIds = merged.bundle.stops.map((s) => s.id);
+    const departures = Object.fromEntries(iterateStopDepartures(timetable, stopIds));
+    expect(departures).toEqual(expected.departures);
+
+    let streamed = "";
+    serializeRoutingBundle("laplata", merged.bundle.stops, timetable, (text) => (streamed += text));
+    expect(streamed).toBe(JSON.stringify(buildRoutingBundle("laplata", expected.bundle.stops, expected.trips, expected.stopTimes)));
+  });
+
+  it("refuses to merge feeds that were not built in order on one timetable", () => {
+    const build = (timetable?: Timetable) => {
+      const builder = new FeedBuilder(laplata, { id: "t", dir: "" }, timetable);
+      for (const file of GTFS_FILES) {
+        const handle = builder.handlerFor(file);
+        for (const row of tables[file] ?? []) handle(row);
+        builder.endFile(file);
+      }
+      return builder.finish();
+    };
+    const shared = new Timetable();
+    const a = build(shared);
+    const b = build(shared);
+    expect(() => mergeFeedData("laplata", [a, b])).not.toThrow();
+    expect(() => mergeFeedData("laplata", [b, a])).toThrow(/in order/);
+    expect(() => mergeFeedData("laplata", [a, build()])).toThrow(/in order/);
+    expect(mergeFeedData("laplata", []).bundle.stops).toEqual([]);
+  });
+
+  it("fails fast on a required file that is empty, before reading the files after it", () => {
+    const builder = new FeedBuilder(laplata, { id: "t", dir: "" });
+    for (const file of ["agency", "routes"] as const) {
+      const handle = builder.handlerFor(file);
+      for (const row of tables[file] ?? []) handle(row);
+      builder.endFile(file);
+    }
+    expect(() => builder.endFile("stops")).toThrow(/stops\.txt/);
+  });
+
+  it("cannot be finished twice", () => {
+    const builder = new FeedBuilder(laplata, { id: "t", dir: "" });
+    for (const file of GTFS_FILES) {
+      const handle = builder.handlerFor(file);
+      for (const row of tables[file] ?? []) handle(row);
+      builder.endFile(file);
+    }
+    builder.finish();
+    expect(() => builder.finish()).toThrow(/already finished/);
+  });
+
+  it("keeps the departure before a stop that was discarded, because the discarded stop is still the terminus", () => {
+    const feed = normalizeFeed(laplata, { id: "t", dir: "" }, {
+      ...tables,
+      stops: csv(`stop_id,stop_name,stop_lat,stop_lon,location_type
+a,Terminal,-34.9,-57.9,0
+b,Constitución,-34.6,-58.3,0
+c,Sin coordenadas,,,0`),
+      trips: csv(`route_id,service_id,trip_id,trip_headsign,direction_id
+COSTERA,LAB,t1,Sin coordenadas,0`),
+      stop_times: csv(`trip_id,arrival_time,departure_time,stop_id,stop_sequence
+t1,08:00:00,08:00:00,a,1
+t1,08:10:00,08:10:00,b,2
+t1,08:20:00,08:20:00,c,3`),
+    });
+    expect(feed.stops.map((s) => s.name)).toEqual(["Terminal", "Constitución"]);
+    const index = buildDepartureIndex(feed.trips, feed.stopTimes);
+    expect(index["laplata:t:a"]).toHaveLength(1);
+    expect(index["laplata:t:b"]).toHaveLength(1); // b is not the terminus: the trip goes on to c
+    expect(index["laplata:t:c"]).toBeUndefined();
+    const { departures } = mergeFeeds("laplata", [feed]);
+    expect(Object.keys(departures).sort()).toEqual(["laplata:t:a", "laplata:t:b"]);
+  });
+});
+
+/** The departure index as it was before the compact columns: the behaviour to preserve. */
+function referenceDepartureIndex(trips: Trip[], stopTimes: StopTime[]): DepartureIndex {
+  const tripById = new Map(trips.map((t) => [t.id, t]));
+  const lastSeq = new Map<string, number>();
+  for (const st of stopTimes) lastSeq.set(st.tripId, Math.max(lastSeq.get(st.tripId) ?? -1, st.sequence));
+  const index: DepartureIndex = {};
+  for (const st of stopTimes) {
+    if (st.sequence === lastSeq.get(st.tripId)) continue;
+    const trip = tripById.get(st.tripId);
+    if (!trip) continue;
+    const d: Departure = { routeId: trip.routeId, headsign: trip.headsign, serviceId: trip.serviceId, time: st.departure };
+    (index[st.stopId] ??= []).push(d);
+  }
+  for (const list of Object.values(index)) list.sort((a, b) => a.time - b.time);
+  return index;
+}
+
+describe("buildDepartureIndex against the original algorithm", () => {
+  function prng(seed: number) {
+    let a = seed;
+    return () => {
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  it("returns the same index, key order included, on 400 random datasets", () => {
+    for (let seed = 1; seed <= 400; seed++) {
+      const rnd = prng(seed);
+      const int = (n: number) => Math.floor(rnd() * n);
+      const trips: Trip[] = Array.from({ length: int(25) }, (_, i) => ({
+        id: `t${i}`,
+        routeId: `r${int(3)}`,
+        serviceId: `svc${int(3)}`,
+        headsign: `h${int(3)}`,
+        directionId: 0,
+      }));
+      const stopTimes: StopTime[] = [];
+      for (const t of trips) {
+        let sequence = int(3);
+        for (let k = int(7); k > 0; k--) {
+          if (rnd() > 0.15) sequence += 1 + int(3); // else: repeated sequence number
+          stopTimes.push({ tripId: t.id, stopId: `s${int(6)}`, sequence, departure: int(5) * 300 });
+        }
+      }
+      if (rnd() < 0.5) stopTimes.push({ tripId: "sin-viaje", stopId: "s0", sequence: 1, departure: 1 });
+      if (rnd() < 0.7) stopTimes.sort(() => rnd() - 0.5);
+      const actual = buildDepartureIndex(trips, stopTimes);
+      expect(JSON.stringify(actual), `seed ${seed}`).toBe(JSON.stringify(referenceDepartureIndex(trips, stopTimes)));
+    }
   });
 });
