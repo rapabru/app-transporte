@@ -17,6 +17,9 @@ export default function Providers({ children }: { children: React.ReactNode }) {
             networkMode: "offlineFirst",
             retry: retryOnline,
           },
+          // Same for sending: offline it should try, fail and say so, not wait silently for a
+          // connection (and then send a report the user already cancelled).
+          mutations: { networkMode: "offlineFirst" },
         },
       }),
   );

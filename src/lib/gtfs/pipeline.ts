@@ -1,5 +1,5 @@
 // Node-only: reads a region's GTFS feeds from disk as streams and writes the bundles the
-// client downloads (network.json, routing.json, departures/<stop>.json). Memory stays flat
+// client downloads (network.json, stop-ids.json, routing.json, departures/<stop>.json). Memory stays flat
 // in the size of stop_times.txt: rows go straight into compact columns, and the big outputs
 // are produced one stop or one pattern at a time.
 
@@ -123,6 +123,8 @@ export async function ingestRegion(connector: RegionConnector, options: IngestOp
   let started = performance.now();
   const networkPath = join(outDir, "network.json");
   writeFileSync(networkPath, JSON.stringify(bundle));
+  // Ids only: the server checks user-supplied stop ids against this small file instead of parsing the whole network.
+  writeFileSync(join(outDir, "stop-ids.json"), JSON.stringify(bundle.stops.map((stop) => stop.id)));
   onProgress?.(`${connector.id}: network.json escrito en ${seconds(started)} s`, timetable.rowCount);
 
   started = performance.now();

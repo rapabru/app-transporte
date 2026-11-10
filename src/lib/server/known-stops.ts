@@ -20,7 +20,9 @@ export function isStopIdShape(value: string): boolean {
 
 /**
  * Origin of this very site, from configuration only: `SITE_ORIGIN`, else
- * `https://$VERCEL_URL`.
+ * `https://$VERCEL_PROJECT_PRODUCTION_URL` (the project's own domain), else
+ * `https://$VERCEL_URL` (the URL of this deployment, which is often behind
+ * deployment protection and then answers 401).
  *
  * SSRF: this URL is used for a server-side fetch, so it must NEVER be derived
  * from the request (Host, X-Forwarded-Host/Proto, Origin, Referer...): anyone
@@ -30,8 +32,9 @@ export function isStopIdShape(value: string): boolean {
  */
 export function siteOrigin(env: Env): string | null {
   const explicit = env.SITE_ORIGIN?.trim();
-  const vercel = env.VERCEL_URL?.trim();
-  const raw = explicit || (vercel ? `https://${vercel}` : "");
+  const production = env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  const deployment = env.VERCEL_URL?.trim();
+  const raw = explicit || (production ? `https://${production}` : deployment ? `https://${deployment}` : "");
   if (!raw) return null;
   try {
     const url = new URL(raw);
@@ -43,12 +46,24 @@ export function siteOrigin(env: Env): string | null {
   return null;
 }
 
-function toStopSet(network: unknown): Set<string> | null {
-  const stops = (network as Partial<NetworkBundle> | null)?.stops;
-  if (!Array.isArray(stops)) return null;
+/**
+ * Files that list a region's stops, in order of preference: the compact id list the ingest
+ * writes next to the network (a few hundred KB even for a whole city), then the full network
+ * for data generated before that list existed. The network carries every shape, so parsing
+ * it per instance every few minutes is what the compact file avoids.
+ */
+export const STOP_FILES = ["stop-ids.json", "network.json"] as const;
+
+function toStopSet(data: unknown): Set<string> | null {
   const ids = new Set<string>();
-  for (const stop of stops) if (typeof stop?.id === "string") ids.add(stop.id);
-  // A network without stops cannot vouch for anything: treat it as unavailable, not as "every stop is unknown".
+  if (Array.isArray(data)) {
+    for (const id of data) if (typeof id === "string") ids.add(id);
+  } else {
+    const stops = (data as Partial<NetworkBundle> | null)?.stops;
+    if (!Array.isArray(stops)) return null;
+    for (const stop of stops) if (typeof stop?.id === "string") ids.add(stop.id);
+  }
+  // A list without stops cannot vouch for anything: treat it as unavailable, not as "every stop is unknown".
   return ids.size > 0 ? ids : null;
 }
 
@@ -72,8 +87,9 @@ interface Entry {
  * Reads `public/data/<region>/network.json` from disk; when that is not in the
  * deployment (serverless output does not carry `public/` unless it is traced),
  * fetches it from the site itself, see `siteOrigin`. Results are cached per
- * region, loads are shared between concurrent callers, and a failed refresh
- * keeps serving the previous list.
+ * region, loads are shared between concurrent callers, an expired list keeps
+ * being served while it reloads, and a failed refresh keeps serving the
+ * previous list.
  */
 export function createKnownStops(deps: KnownStopsDeps = {}) {
   const clock = deps.clock ?? (() => Date.now());
@@ -81,29 +97,43 @@ export function createKnownStops(deps: KnownStopsDeps = {}) {
   const inflight = new Map<RegionId, Promise<Set<string> | null>>();
 
   async function load(region: RegionId): Promise<Set<string> | null> {
-    try {
-      const read = deps.readFile ?? ((path: string) => readFile(path, "utf8"));
-      const cwd = deps.cwd ?? (() => process.cwd());
-      const fromDisk = toStopSet(JSON.parse(await read(join(cwd(), "public", "data", region, "network.json"))));
-      if (fromDisk) return fromDisk;
-    } catch {
-      // Not on disk: try the site itself below.
-    }
-    try {
-      const origin = siteOrigin(deps.env ?? process.env);
-      if (!origin) {
-        warnOnce(`known-stops-${region}`, `[reports] No stop list for ${region}: no file on disk and neither SITE_ORIGIN nor VERCEL_URL to fetch it from.`);
-        return null;
+    const read = deps.readFile ?? ((path: string) => readFile(path, "utf8"));
+    const cwd = deps.cwd ?? (() => process.cwd());
+    for (const file of STOP_FILES) {
+      try {
+        const fromDisk = toStopSet(JSON.parse(await read(join(cwd(), "public", "data", region, file))));
+        if (fromDisk) return fromDisk;
+      } catch {
+        // Not on disk (serverless output does not carry public/ unless traced): next candidate.
       }
-      const res = await (deps.fetch ?? fetch)(`${origin}/data/${region}/network.json`, {
-        cache: "no-store",
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      });
-      if (res.ok) return toStopSet(await res.json());
-      warnOnce(`known-stops-${region}`, `[reports] No stop list for ${region}: ${origin} answered ${res.status}.`);
-    } catch {
-      warnOnce(`known-stops-${region}`, `[reports] No stop list for ${region}: the fallback fetch failed.`);
     }
+    const origin = siteOrigin(deps.env ?? process.env);
+    if (!origin) {
+      warnOnce(
+        `known-stops-${region}`,
+        `[reports] No stop list for ${region}: no file on disk and none of SITE_ORIGIN, VERCEL_PROJECT_PRODUCTION_URL or VERCEL_URL to fetch it from.`,
+      );
+      return null;
+    }
+    let answered = "no answer";
+    for (const file of STOP_FILES) {
+      try {
+        const res = await (deps.fetch ?? fetch)(`${origin}/data/${region}/${file}`, {
+          cache: "no-store",
+          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        });
+        if (res.ok) {
+          const fromSite = toStopSet(await res.json());
+          if (fromSite) return fromSite;
+          answered = "an unusable list";
+        } else {
+          answered = `status ${res.status}`;
+        }
+      } catch {
+        answered = "a failed request";
+      }
+    }
+    warnOnce(`known-stops-${region}`, `[reports] No stop list for ${region}: ${origin} gave ${answered}.`);
     return null;
   }
 
@@ -122,9 +152,14 @@ export function createKnownStops(deps: KnownStopsDeps = {}) {
     if (entry && clock() < entry.expiresAt) return Promise.resolve(entry.ids);
     let pending = inflight.get(region);
     if (!pending) {
-      pending = refresh(region).finally(() => inflight.delete(region));
+      pending = refresh(region)
+        .catch(() => null)
+        .finally(() => inflight.delete(region));
       inflight.set(region, pending);
     }
+    // An expired list still vouches for the stops while the refresh runs: waiting would stall
+    // every request behind the reload. Only a region with nothing loaded yet has to wait.
+    if (entry?.ids) return Promise.resolve(entry.ids);
     return pending;
   };
 }

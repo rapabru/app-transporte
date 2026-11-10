@@ -12,7 +12,10 @@ export const dynamic = "force-dynamic";
 /** A report is a few short fields; anything bigger is not a report. */
 const MAX_BODY_BYTES = 4096;
 
-/** Approved reports for one stop. */
+/**
+ * Approved reports for one stop. `enabled` tells the page whether reporting is on at all, so it
+ * does not offer a form that can only answer "not enabled".
+ */
 export async function GET(req: Request) {
   const params = new URL(req.url).searchParams;
   const region = params.get("region");
@@ -22,14 +25,14 @@ export async function GET(req: Request) {
   }
   // Reports off (no store, or no valid IP salt in production): nothing to show.
   const store = publicReportStore();
-  if (!store) return NextResponse.json({ reports: [] });
+  if (!store) return NextResponse.json({ reports: [], enabled: false });
   // An unknown stop, or no stop list to check against, has nothing to show either; storage is not queried for it.
   const known = await getKnownStopIds(region as RegionId);
-  if (!known?.has(stop)) return NextResponse.json({ reports: [] });
+  if (!known?.has(stop)) return NextResponse.json({ reports: [], enabled: true });
   try {
-    return NextResponse.json({ reports: await store.listApproved(region as RegionId, stop) });
+    return NextResponse.json({ reports: await store.listApproved(region as RegionId, stop), enabled: true });
   } catch {
-    return NextResponse.json({ reports: [] });
+    return NextResponse.json({ reports: [], enabled: true });
   }
 }
 

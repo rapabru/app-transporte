@@ -85,6 +85,7 @@ export default function AdminReports() {
           value={token}
           onChange={(e) => setToken(e.target.value)}
           placeholder="Token de administración"
+          aria-label="Token de administración"
           autoComplete="off"
           className="flex-1 rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
         />

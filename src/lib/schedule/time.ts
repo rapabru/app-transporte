@@ -114,16 +114,25 @@ function offsetAt(ms: number, timeZone: string): number {
 
 /**
  * Instant (ms) at which the clocks in `timeZone` read the given date and time. A wall
- * time repeated by a DST fall-back resolves to its first occurrence; one skipped by a
- * spring-forward resolves to a nearby valid instant.
+ * time repeated by a DST fall-back resolves to its first occurrence, in every zone; one
+ * skipped by a spring-forward resolves to a nearby valid instant.
  */
 export function zonedTimeToMs(
   wall: CivilDate & { hour?: number; minute?: number; second?: number },
   timeZone: string = DEFAULT_TIME_ZONE,
 ): number {
   const wallAsUtc = Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour ?? 0, wall.minute ?? 0, wall.second ?? 0);
-  // The offset depends on the instant being looked for: guess it at the wall time read as
-  // UTC, then correct once with the offset found there (they differ only around a DST jump).
+  // The offsets in force a day before and a day after bracket any single DST jump, so they are
+  // the two possible readings of this wall time. A candidate is a real instant when the zone's
+  // own offset there agrees with the one assumed. Both agreeing means the clocks read this time
+  // twice (fall-back): take the first. That is not a matter of which offset is larger, which is
+  // what a single guess-then-correct pass gets wrong in zones east of UTC.
+  const before = offsetAt(wallAsUtc - MS_PER_DAY, timeZone);
+  const after = offsetAt(wallAsUtc + MS_PER_DAY, timeZone);
+  const real = [wallAsUtc - before, wallAsUtc - after].filter((t) => offsetAt(t, timeZone) === wallAsUtc - t);
+  if (real.length > 0) return Math.min(...real);
+  // Skipped by a spring-forward: guess the offset at the wall time read as UTC, then correct
+  // once with the offset found there; the result is a valid instant next to the gap.
   const guess = wallAsUtc - offsetAt(wallAsUtc, timeZone);
   return wallAsUtc - offsetAt(guess, timeZone);
 }

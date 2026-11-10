@@ -8,8 +8,11 @@ body {
   font-family: var(--font-sans);
 }
 
-/* Visible keyboard focus everywhere; components can override with their own ring. */
-:where(button, a, input, select, textarea, summary):focus-visible {
-  outline: 2px solid #0369a1;
-  outline-offset: 2px;
+/* Visible keyboard focus everywhere. In the base layer so a component's own utilities
+   (focus-visible:outline-none plus a ring) override it instead of stacking a second indicator. */
+@layer base {
+  :where(button, a, input, select, textarea, summary):focus-visible {
+    outline: 2px solid #0369a1;
+    outline-offset: 2px;
+  }
 }

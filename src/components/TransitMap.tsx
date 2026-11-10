@@ -1,7 +1,7 @@
 "use client";
 
 import * as maplibregl from "maplibre-gl";
-import type { ExpressionSpecification, FilterSpecification, GeoJSONSource } from "maplibre-gl";
+import type { ExpressionSpecification, FilterSpecification, GeoJSONSource, StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef, useState } from "react";
 import { CONNECTORS } from "@/lib/connectors";
@@ -13,6 +13,14 @@ const MAP_STYLE = process.env.NEXT_PUBLIC_MAP_STYLE ?? "https://tiles.openfreema
 
 // Copied by scripts/copy-maplibre-worker.mjs; versioned so upgrades bust caches.
 maplibregl.setWorkerUrl(`/vendor/maplibre-gl-worker.mjs?v=${maplibregl.getVersion()}`);
+
+// Plain background, used when the base style cannot be fetched (offline, blocked): without any
+// style the map never fires "load", and then no line or stop would be drawn at all.
+const OFFLINE_STYLE: StyleSpecification = {
+  version: 8,
+  sources: {},
+  layers: [{ id: "background", type: "background", paint: { "background-color": "#e5e7eb" } }],
+};
 
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 
@@ -49,12 +57,25 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const [ready, setReady] = useState(false);
+  const [baseOffline, setBaseOffline] = useState(false);
   const { region, modes, selection } = useAppStore();
 
   useEffect(() => {
     const c = CONNECTORS[useAppStore.getState().region];
     const map = new maplibregl.Map({ container: container.current!, style: MAP_STYLE, center: c.center, zoom: c.zoom });
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+    let styleLoaded = false;
+    let usingFallback = false;
+    map.on("style.load", () => {
+      styleLoaded = true;
+    });
+    map.on("error", () => {
+      // Tile and sprite failures after the style is up are not this case; only a style that never arrived is.
+      if (styleLoaded || usingFallback) return;
+      usingFallback = true;
+      setBaseOffline(true);
+      map.setStyle(OFFLINE_STYLE);
+    });
     map.on("load", () => {
       map.addSource("routes", { type: "geojson", data: EMPTY });
       map.addSource("stops", { type: "geojson", data: EMPTY });
@@ -148,6 +169,14 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
   return (
     <div className="absolute inset-0">
       <div ref={container} className="h-full w-full" />
+      {baseOffline && (
+        <p
+          role="status"
+          className="absolute bottom-7 left-2 rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900 ring-1 ring-amber-300"
+        >
+          Mapa base no disponible: se muestran las líneas y las paradas
+        </p>
+      )}
     </div>
   );
 }

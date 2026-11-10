@@ -43,7 +43,8 @@ export function createIndex(docs: SearchDoc[]) {
     fields: ["name", "detail"],
     storeFields: ["kind", "name", "detail", "modes"],
     processTerm: foldTerm,
-    searchOptions: { prefix: true, fuzzy: 0.2, boost: { name: 3 }, processTerm: foldTerm },
+    // AND across words: "la plata" must not surface everything that merely starts with "la".
+    searchOptions: { prefix: true, fuzzy: 0.2, combineWith: "AND", boost: { name: 3 }, processTerm: foldTerm },
   });
   index.addAll(docs);
   return index;

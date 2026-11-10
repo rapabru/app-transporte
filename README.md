@@ -36,6 +36,7 @@ data/gtfs/<región>/<feed>/*.txt      GTFS estático (hoy: ejemplos generados)
 scripts/make-sample-gtfs.ts          generador de los feeds de ejemplo
 scripts/ingest.ts                    GTFS -> public/data/<región>/
   network.json                       líneas, paradas, recorridos, calendarios y vigencia
+  stop-ids.json                      solo los ids de las paradas (el servidor valida contra este archivo)
   routing.json                       patrones de recorrido y viajes para el ruteo
   departures/<parada>.json           salidas programadas, un archivo por parada
 src/lib/model/types.ts               modelo normalizado (Agency, Route, Stop, Trip, NetworkValidity…)
@@ -111,6 +112,8 @@ Decisiones:
   la caché. Tras cargar la red, la app avisa al service worker, que borra los datos de versiones viejas.
   Hay topes de entradas, y `/api` y `/admin` nunca se cachean. La app queda lista sin conexión a partir
   de la segunda visita; sin conexión se muestra un aviso y los horarios programados de lo ya visto.
+- **Mapa sin conexión:** si el estilo del mapa base no se puede bajar, se dibujan las líneas y las paradas
+  sobre un fondo liso y se avisa.
 - **Favoritos y viajes diarios** (paradas y pares origen→destino) se guardan en el navegador; lo leído se
   valida y sanea, y un JSON corrupto no rompe la app.
 
@@ -126,9 +129,12 @@ Decisiones:
   Diez intentos fallidos de administración por cliente en 15 minutos bloquean con 429.
 - **IP del cliente:** se toma de `x-real-ip` o, si falta, de la última entrada de `x-forwarded-for`.
   Es confiable detrás de un proxy propio (Vercel lo es); sin proxy el cliente puede falsear esas cabeceras.
-- **Lista de paradas en el servidor:** se lee de `public/data/<región>/network.json`; en hosting serverless,
-  donde `public/` no está en disco, se baja de `SITE_ORIGIN` (o de `https://$VERCEL_URL`). `VERCEL_URL`
-  suele estar detrás de la protección de despliegues, así que conviene fijar `SITE_ORIGIN`.
+- **Lista de paradas en el servidor:** se lee de `public/data/<región>/stop-ids.json` (o de `network.json`
+  en datos generados antes de ese archivo) y se mantiene en memoria; mientras se recarga, se sigue usando la
+  anterior. En hosting serverless, donde `public/` no está en disco, se baja de `SITE_ORIGIN`, de
+  `https://$VERCEL_PROJECT_PRODUCTION_URL` o de `https://$VERCEL_URL`, en ese orden. La URL de cada
+  despliegue suele estar detrás de la protección de despliegues, así que conviene fijar `SITE_ORIGIN`.
+  La URL nunca sale del request, para que nadie pueda apuntar al servidor a otra dirección.
 - **Almacenamiento:** con `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` usa Supabase (esquemas en
   `supabase/migrations/`, con RLS y sin políticas: solo accede el servidor). En desarrollo, sin esas
   variables, usa memoria. En producción sin configurar, los reportes quedan deshabilitados.

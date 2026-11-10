@@ -72,14 +72,22 @@ export function clientIpHash(req: Request, env: Env = process.env): string {
   return hashIp(clientIp(req), env);
 }
 
+// Shared through globalThis, like the store: routes may be bundled separately (always in
+// dev), and compiling another route must not hand every client a fresh budget.
+const sharedLimiters = globalThis as { __reportLimiters?: { perClient: RateLimiter; unknown: RateLimiter } };
+const limiters = (sharedLimiters.__reportLimiters ??= {
+  perClient: createRateLimiter(5, 60 * 60 * 1000),
+  unknown: createRateLimiter(30, 60 * 60 * 1000),
+});
+
 /** 5 reports per hour per client. */
-export const reportLimiter = createRateLimiter(5, 60 * 60 * 1000);
+export const reportLimiter = limiters.perClient;
 
 /**
  * Requests with no client address (see `clientIp`) all share one bucket, so it
  * gets more room than the per-client limit; it is still bounded.
  */
-export const unknownIpLimiter = createRateLimiter(30, 60 * 60 * 1000);
+export const unknownIpLimiter = limiters.unknown;
 
 export function reportLimiterFor(ip: string): RateLimiter {
   return ip === UNKNOWN_IP ? unknownIpLimiter : reportLimiter;

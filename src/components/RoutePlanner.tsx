@@ -98,6 +98,8 @@ function PlannerCard({
   const { region, plan, swapPlan, setLiveOnly, clearPlan } = useAppStore();
   const trips = useFavorites();
   const ready = !!(plan.from && plan.to);
+  // Same stop at both ends has no trip to plan and nothing worth saving.
+  const sameStop = ready && plan.from === plan.to;
   const departureId = useId();
   // Days and clock times are the agency's, not the browser's: a visitor abroad still plans on local time.
   const timeZone = resolveTimeZone(bundle.agencies[0]?.timezone);
@@ -177,6 +179,10 @@ function PlannerCard({
 
       {!ready ? (
         <p className="mt-3 text-sm text-slate-500">Elegí {plan.from ? "el destino" : "el origen"} tocando una parada del mapa.</p>
+      ) : sameStop ? (
+        <p role="status" className="mt-3 text-sm text-amber-700">
+          El origen y el destino son la misma parada. Elegí otra tocando el mapa.
+        </p>
       ) : (
         <>
           <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
@@ -218,7 +224,6 @@ function PlannerCard({
 
           <button
             onClick={() => trips.toggleTrip({ region, from: plan.from!, to: plan.to! })}
-            aria-pressed={hasTrip(trips.trips, { region, from: plan.from!, to: plan.to! })}
             className="mt-3 flex items-center gap-1 text-sm text-slate-700 hover:text-amber-600"
           >
             <Star

@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { RegionId } from "@/lib/model/types";
 import { describeFailure, OFFLINE_MESSAGE, readApiFailure, type FailureTexts } from "@/lib/reports/errors";
+import { DEFAULT_TIME_ZONE } from "@/lib/schedule/time";
 import { NOTE_MAX, REPORT_KINDS, REPORT_KIND_LABEL, type PublicReport, type ReportKind } from "@/lib/reports/types";
 
 const SEND_TEXTS: FailureTexts = {
@@ -21,7 +22,8 @@ export default function StopReports({ region, stopId }: { region: RegionId; stop
     queryFn: async () => {
       const res = await fetch(`/api/reports?region=${region}&stop=${encodeURIComponent(stopId)}`);
       if (!res.ok) throw new Error(String(res.status));
-      return ((await res.json()) as { reports: PublicReport[] }).reports;
+      const body = (await res.json()) as { reports: PublicReport[]; enabled?: boolean };
+      return { reports: body.reports, enabled: body.enabled !== false };
     },
     staleTime: 60_000,
     retry: 0,
@@ -45,6 +47,10 @@ export default function StopReports({ region, stopId }: { region: RegionId; stop
     onSuccess: () => setNote(""),
   });
 
+  // Reporting is off on this server (no storage or no valid secret): nothing to show or to send.
+  if (reports.data && !reports.data.enabled) return null;
+  const list = reports.data?.reports;
+
   return (
     <div className="mt-4 border-t border-slate-100 pt-3">
       <div className="flex items-center justify-between">
@@ -54,18 +60,18 @@ export default function StopReports({ region, stopId }: { region: RegionId; stop
         </button>
       </div>
 
-      {reports.data && reports.data.length > 0 && (
+      {list && list.length > 0 && (
         <ul className="mt-2 space-y-1">
-          {reports.data.map((r) => (
+          {list.map((r) => (
             <li key={r.id} className="text-sm">
               <span className="font-medium">{REPORT_KIND_LABEL[r.kind]}</span>
               {r.note && <span className="text-slate-600"> · {r.note}</span>}
-              <span className="ml-1 text-xs text-slate-500">{new Date(r.createdAt).toLocaleDateString("es-AR")}</span>
+              <span className="ml-1 text-xs text-slate-500">{new Date(r.createdAt).toLocaleDateString("es-AR", { timeZone: DEFAULT_TIME_ZONE })}</span>
             </li>
           ))}
         </ul>
       )}
-      {reports.data?.length === 0 && !open && <p className="mt-2 text-sm text-slate-500">Sin reportes.</p>}
+      {list?.length === 0 && !open && <p className="mt-2 text-sm text-slate-500">Sin reportes.</p>}
 
       {open &&
         (send.isSuccess ? (

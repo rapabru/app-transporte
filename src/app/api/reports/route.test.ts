@@ -3,7 +3,7 @@ import { hashIp } from "@/lib/reports";
 import type { ReportStore } from "@/lib/reports/types";
 import { resetWarnOnce } from "@/lib/server/warn-once";
 
-const g = globalThis as { __reportStore?: unknown };
+const g = globalThis as { __reportStore?: unknown; __reportLimiters?: unknown };
 
 // The stop list is the unit under test elsewhere; here it is whatever the test says.
 const stops = vi.hoisted(() => ({ ids: null as Set<string> | null }));
@@ -40,6 +40,7 @@ function productionWithSupabase(extra: Record<string, string> = {}) {
 let warn: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   delete g.__reportStore;
+  delete g.__reportLimiters;
   resetWarnOnce();
   stops.ids = new Set(["amba:s:1"]);
   warn = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -49,6 +50,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   delete g.__reportStore;
+  delete g.__reportLimiters;
 });
 
 describe("POST /api/reports, fail closed", () => {
@@ -262,8 +264,9 @@ describe("GET /api/reports, stop validation", () => {
     ]);
     g.__reportStore = fakeStore({ listApproved });
     const { GET } = await load();
-    const body = (await (await GET(get())).json()) as { reports: unknown[] };
+    const body = (await (await GET(get())).json()) as { reports: unknown[]; enabled: boolean };
     expect(body.reports).toHaveLength(1);
+    expect(body.enabled).toBe(true);
     expect(listApproved).toHaveBeenCalledWith("amba", "amba:s:1");
   });
 
@@ -273,7 +276,7 @@ describe("GET /api/reports, stop validation", () => {
     const { GET } = await load();
     const res = await GET(get("region=amba&stop=amba:made-up"));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ reports: [] });
+    expect(await res.json()).toEqual({ reports: [], enabled: true });
     expect(listApproved).not.toHaveBeenCalled();
   });
 
@@ -282,7 +285,7 @@ describe("GET /api/reports, stop validation", () => {
     const listApproved = vi.fn(async () => []);
     g.__reportStore = fakeStore({ listApproved });
     const { GET } = await load();
-    expect(await (await GET(get())).json()).toEqual({ reports: [] });
+    expect(await (await GET(get())).json()).toEqual({ reports: [], enabled: true });
     expect(listApproved).not.toHaveBeenCalled();
   });
 
@@ -301,7 +304,8 @@ describe("GET /api/reports, fail closed", () => {
     const { GET } = await load();
     const res = await GET(get());
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ reports: [] });
+    // Disabled: the page is told so, and hides the form instead of offering one that can only refuse.
+    expect(await res.json()).toEqual({ reports: [], enabled: false });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

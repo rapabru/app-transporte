@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { NetworkBundle } from "@/lib/model/types";
-import { createIndex, search, toSearchDocs } from "./index";
+import { createIndex, search, toSearchDocs, type SearchDoc } from "./index";
 
 const bundle = JSON.parse(
   readFileSync(join(process.cwd(), "public/data/amba/network.json"), "utf8"),
@@ -26,6 +26,15 @@ describe("search", () => {
     const hits = search(index, "constitucion", { modes: ["subte"] });
     expect(hits.every((h) => h.modes.includes("subte"))).toBe(true);
     expect(hits.some((h) => h.kind === "route" && h.name === "Roca")).toBe(false);
+  });
+
+  it("requires every word of a multi-word query to match", () => {
+    const docs: SearchDoc[] = [
+      { id: "s:1", kind: "stop", name: "La Plata", detail: "", modes: ["tren"] },
+      { id: "s:2", kind: "stop", name: "Lavalle", detail: "", modes: ["subte"] },
+    ];
+    const hits = search(createIndex(docs), "la plata");
+    expect(hits.map((h) => h.name)).toEqual(["La Plata"]);
   });
 
   it("answers well under the 50 ms budget", () => {

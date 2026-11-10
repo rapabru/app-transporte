@@ -275,3 +275,41 @@ describe("resolveTimeZone / isValidTimeZone", () => {
     expect(isValidTimeZone("Nowhere/Land")).toBe(false);
   });
 });
+
+describe("zonedTimeToMs, a wall time that the clocks read twice", () => {
+  /** Every instant (minute resolution) near the date at which the zone's clocks read the wall time. */
+  function readings(timeZone: string, wall: { year: number; month: number; day: number; hour: number; minute: number }) {
+    const start = Date.UTC(wall.year, wall.month - 1, wall.day) - 36 * 3_600_000;
+    const found: number[] = [];
+    for (let ms = start; ms < start + 96 * 3_600_000; ms += 60_000) {
+      const p = zonedDateParts(ms, timeZone);
+      if (p.year === wall.year && p.month === wall.month && p.day === wall.day && p.hour === wall.hour && p.minute === wall.minute) {
+        found.push(ms);
+      }
+    }
+    return found;
+  }
+
+  // Zones east of UTC (London in summer time, Lord Howe) and west of it (New York, Santiago)
+  // must agree on the rule: the first of the two readings.
+  const cases: [string, { year: number; month: number; day: number; hour: number; minute: number }][] = [
+    ["Europe/London", { year: 2026, month: 10, day: 25, hour: 1, minute: 30 }],
+    ["America/New_York", { year: 2026, month: 11, day: 1, hour: 1, minute: 30 }],
+    ["Australia/Lord_Howe", { year: 2026, month: 4, day: 5, hour: 1, minute: 45 }],
+    ["America/Santiago", { year: 2026, month: 4, day: 4, hour: 23, minute: 30 }],
+  ];
+
+  it.each(cases)("%s resolves to the first of the two readings", (timeZone, wall) => {
+    const both = readings(timeZone, wall);
+    expect(both).toHaveLength(2); // the scenario is a real fall-back repeat
+    expect(zonedTimeToMs(wall, timeZone)).toBe(both[0]);
+  });
+
+  it("still resolves a time that exists once, on a day with a DST change", () => {
+    const wall = { year: 2026, month: 10, day: 25, hour: 12, minute: 0 };
+    expect(zonedTimeToMs(wall, "Europe/London")).toBe(Date.UTC(2026, 9, 25, 12, 0));
+    expect(zonedTimeToMs({ year: 2026, month: 3, day: 8, hour: 12, minute: 0 }, "America/New_York")).toBe(
+      Date.UTC(2026, 2, 8, 16, 0),
+    );
+  });
+});

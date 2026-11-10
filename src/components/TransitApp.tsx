@@ -45,9 +45,8 @@ export default function TransitApp() {
 
   return (
     <main className="relative h-dvh w-full overflow-hidden bg-slate-100 text-slate-900">
-      <TransitMap bundle={network.data} />
-
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col gap-2 p-3 sm:max-w-md">
+      {/* The controls come first in the DOM so keyboard users reach them before the map's many tab stops. */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex max-h-dvh flex-col gap-2 overflow-y-auto overscroll-contain p-3 sm:max-w-md">
         <div className="pointer-events-auto flex flex-col gap-2 rounded-2xl bg-white/90 p-2 shadow backdrop-blur">
           <div className="flex items-center gap-2">
             <select
@@ -99,9 +98,18 @@ export default function TransitApp() {
         <FeedValidityBanner bundle={network.data} />
 
         {network.isError && (
-          <p role="alert" className="pointer-events-auto rounded-xl bg-red-50 p-3 text-sm text-red-700">
-            No se pudo cargar la red de {CONNECTORS[region].label}.
-          </p>
+          <div
+            role="alert"
+            className="pointer-events-auto flex items-center justify-between gap-2 rounded-xl bg-red-50 p-3 text-sm text-red-700"
+          >
+            <span>No se pudo cargar la red de {CONNECTORS[region].label}.</span>
+            <button
+              onClick={() => void network.refetch()}
+              className={`shrink-0 rounded-lg bg-red-100 px-2 py-1 text-xs font-medium text-red-800 hover:bg-red-200 ${FOCUS}`}
+            >
+              Reintentar
+            </button>
+          </div>
         )}
         {network.data && favorites.length > 0 && (
           <div className="pointer-events-auto flex flex-wrap gap-1 rounded-2xl bg-white/90 p-2 shadow backdrop-blur">
@@ -143,6 +151,8 @@ export default function TransitApp() {
         {network.data && <RoutePlanner bundle={network.data} />}
         {network.data && <DetailPanel bundle={network.data} />}
       </div>
+
+      <TransitMap bundle={network.data} />
 
       <p className="absolute bottom-1 left-2 z-10 rounded bg-white/80 px-1.5 text-xs text-slate-600">
         Datos de ejemplo · no usar para viajar

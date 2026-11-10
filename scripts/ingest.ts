@@ -1,5 +1,6 @@
 // Static GTFS -> per-region bundles the client downloads:
 //   public/data/<region>/network.json     routes, stops, shapes, calendars, validity
+//   public/data/<region>/stop-ids.json    stop ids only, for server-side validation
 //   public/data/<region>/departures/<stop>.json  scheduled departures, one file per stop
 //   public/data/<region>/routing.json     patterns and trips for the journey planner
 //

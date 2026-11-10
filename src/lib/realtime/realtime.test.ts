@@ -73,6 +73,22 @@ describe("getArrivals", () => {
     expect(out.arrivals).toHaveLength(1);
   });
 
+  it("orders arrivals by predicted time, whatever order the source returns them in", async () => {
+    const late: Arrival = { routeId: "a", headsign: "h", at: 30, delaySec: 0 };
+    const early: Arrival = { routeId: "b", headsign: "h", at: 10, delaySec: 0 };
+    const middle: Arrival = { routeId: "c", headsign: "h", at: 20, delaySec: 0 };
+    const unordered = [late, early, middle];
+    const out = await getArrivals(
+      source(async () => unordered),
+      createTtlCache<Arrival[]>(1_000, () => 10_000),
+      "amba",
+      "s",
+      new Date(10_000),
+    );
+    expect(out.arrivals.map((a) => a.routeId)).toEqual(["b", "c", "a"]);
+    expect(unordered.map((a) => a.routeId)).toEqual(["a", "b", "c"]); // the cached list is not mutated
+  });
+
   it("degrades live -> stale -> scheduled when the source goes down", async () => {
     let t = 0;
     const cache = createTtlCache<Arrival[]>(1_000, () => t);

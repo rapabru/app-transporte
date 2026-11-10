@@ -54,7 +54,7 @@ describe("stop list fallback never follows the request", () => {
     const { POST } = await import("./route");
     const res = await POST(postReport());
     expect(res.status).toBe(201);
-    expect(urlsFetched()).toEqual(["https://transito.example/data/amba/network.json"]);
+    expect(urlsFetched()).toEqual(["https://transito.example/data/amba/stop-ids.json"]);
     expect(urlsFetched().join(" ")).not.toContain("evil");
   });
 
@@ -63,7 +63,7 @@ describe("stop list fallback never follows the request", () => {
     vi.stubEnv("VERCEL_URL", "transito-abc.vercel.app");
     const { POST } = await import("./route");
     expect((await POST(postReport())).status).toBe(201);
-    expect(urlsFetched()).toEqual(["https://transito-abc.vercel.app/data/amba/network.json"]);
+    expect(urlsFetched()).toEqual(["https://transito-abc.vercel.app/data/amba/stop-ids.json"]);
   });
 
   it("has no fallback at all without configuration: it does not fetch, and refuses the report", async () => {
@@ -82,7 +82,7 @@ describe("stop list fallback never follows the request", () => {
     const req = new Request("http://localhost/api/realtime/amba/arrivals?stop=amba:s:1", { headers: hostile });
     const res = await GET(req, { params: Promise.resolve({ region: "amba" }) });
     expect(res.status).toBe(200);
-    expect(urlsFetched()).toEqual(["https://transito.example/data/amba/network.json"]);
+    expect(urlsFetched()).toEqual(["https://transito.example/data/amba/stop-ids.json"]);
   });
 
   it("never turns a hostile region or stop into a URL or path", async () => {

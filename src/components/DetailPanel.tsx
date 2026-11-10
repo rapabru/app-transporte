@@ -5,8 +5,9 @@ import { useEffect, useMemo, useState } from "react";
 import { useStopArrivals, useStopDepartures } from "@/lib/data/queries";
 import { MODE_META } from "@/lib/model/modes";
 import type { NetworkBundle, Route } from "@/lib/model/types";
+import { classifyFreshness } from "@/lib/realtime/freshness";
 import { nextDepartures } from "@/lib/schedule/departures";
-import { formatClock, resolveTimeZone } from "@/lib/schedule/time";
+import { dayDifference, formatClock, resolveTimeZone } from "@/lib/schedule/time";
 import { isFavorite, useFavorites } from "@/lib/state/favorites";
 import { useAppStore } from "@/lib/state/store";
 import FreshnessBadge from "./FreshnessBadge";
@@ -46,12 +47,21 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
 
   if (!stop && !route) return null;
 
-  // Live arrivals win while the signal is fresh; otherwise (no source, failed
-  // poll, signal lost) fall back to the timetable.
-  const live = arrivals.data && arrivals.data.freshness.kind !== "scheduled" && arrivals.data.arrivals.length > 0;
-  const freshness = live ? arrivals.data!.freshness : ({ kind: "scheduled" } as const);
+  // Live arrivals win while the signal is fresh; otherwise (no source, failed poll,
+  // signal lost, every live arrival already gone) fall back to the timetable. The age is
+  // judged here, on this device's clock, and not only when the server answered: a poll
+  // that fails keeps its last answer, and that answer has to grow old on screen.
+  const liveData = arrivals.data;
+  const liveFreshness =
+    liveData && liveData.freshness.kind !== "scheduled"
+      ? classifyFreshness(liveData.freshness.updatedAt, now.getTime())
+      : ({ kind: "scheduled" } as const);
+  const liveUpcoming =
+    liveData && liveFreshness.kind !== "scheduled" ? liveData.arrivals.filter((a) => a.at >= now.getTime()) : [];
+  const live = liveUpcoming.length > 0;
+  const freshness = live ? liveFreshness : ({ kind: "scheduled" } as const);
   const upcoming = live
-    ? arrivals.data!.arrivals.filter((a) => a.at >= now.getTime())
+    ? liveUpcoming
     : departures.data
       ? nextDepartures(departures.data, now, bundle.calendars, bundle.calendarDates, 8, timeZone)
       : [];
@@ -74,7 +84,6 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
             <button
               onClick={() => favorites.toggle({ region, stopId: stop.id })}
               aria-label={isFavorite(favorites.items, { region, stopId: stop.id }) ? "Quitar de favoritos" : "Agregar a favoritos"}
-              aria-pressed={isFavorite(favorites.items, { region, stopId: stop.id })}
               className="text-slate-500 hover:text-amber-600"
             >
               <Star
@@ -113,12 +122,17 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
           </div>
           <div className="mb-2 flex items-center justify-between">
             <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Próximas salidas</h3>
-            <FreshnessBadge freshness={freshness} simulated={live ? arrivals.data!.simulated : false} />
+            <FreshnessBadge freshness={freshness} simulated={live ? liveData!.simulated : false} />
           </div>
           {departures.isPending ? (
             <p className="text-sm text-slate-500">Cargando…</p>
           ) : departures.isError ? (
-            <p className="text-sm text-red-600">No se pudieron cargar los horarios.</p>
+            <p className="text-sm text-red-700">
+              No se pudieron cargar los horarios.{" "}
+              <button onClick={() => void departures.refetch()} className="font-medium underline">
+                Reintentar
+              </button>
+            </p>
           ) : upcoming.length === 0 ? (
             <p className="text-sm text-slate-500">Sin salidas programadas próximas.</p>
           ) : (
@@ -126,6 +140,7 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
               {upcoming.map((d, i) => {
                 const r = routeById.get(d.routeId);
                 const min = Math.round((d.at - now.getTime()) / 60000);
+                const days = dayDifference(now, d.at, timeZone);
                 return (
                   <li key={`${d.routeId}-${d.at}-${i}`} className="flex items-center gap-3 py-2">
                     {r && <RouteChip route={r} />}
@@ -133,6 +148,9 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
                     <span className="text-right text-sm tabular-nums">
                       {/* Beyond an hour the clock time reads better than a countdown. */}
                       {min < 60 && <span className="font-semibold">{min <= 0 ? "ahora" : `${min} min`}</span>}
+                      {days > 0 && (
+                        <span className="mr-1 text-xs text-slate-500">{days === 1 ? "mañana" : `en ${days} días`}</span>
+                      )}
                       <span className={min < 60 ? "ml-2 text-xs text-slate-500" : "font-semibold"}>
                         {formatClock(d.at, timeZone)}
                       </span>

@@ -28,5 +28,8 @@ export async function getArrivals(
 
   const freshness = classifyFreshness(cached.updatedAt, now.getTime());
   if (freshness.kind === "scheduled") return scheduled;
-  return { stopId, arrivals: cached.value, freshness, simulated: source.simulated };
+  // Sources may add per-line delays after picking the next departures, which reorders them: the
+  // screen reads top to bottom as "what comes first", so order by predicted time here, once.
+  const arrivals = [...cached.value].sort((a, b) => a.at - b.at);
+  return { stopId, arrivals, freshness, simulated: source.simulated };
 }
