@@ -185,7 +185,7 @@ OESTE,FDS,t3,Plaza Moreno,0`),
     expect(feed.calendarDates).toEqual([]);
     expect(feed.validity).toEqual({ start: null, end: null, assumed: true });
     expect(feed.stats.synthesizedCalendars).toBe(2);
-    expect(feed.warnings.some((w) => /ATENCIÓN/.test(w) && /calendar\.txt/.test(w) && /supuesta/.test(w))).toBe(true);
+    expect(feed.warnings.some((w) => /CALENDARIO SUPUESTO/.test(w) && /calendar\.txt/.test(w) && /supuesta/.test(w))).toBe(true);
   });
 
   it("makes the synthesized services active, so departures and routing have service again", () => {

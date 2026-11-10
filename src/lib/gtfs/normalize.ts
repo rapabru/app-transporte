@@ -601,7 +601,7 @@ function buildCalendars(
     }
     stats.synthesizedCalendars = calendars.length;
     warnings.push(
-      "ATENCIÓN: el feed no trae calendar.txt ni calendar_dates.txt. Se sintetizó un calendario que activa " +
+      "CALENDARIO SUPUESTO: el feed no trae calendar.txt ni calendar_dates.txt. Se sintetizó un calendario que activa " +
         `${usedServices.length} service_id todos los días (${SYNTHETIC_CALENDAR_START}-${SYNTHETIC_CALENDAR_END}): ` +
         "los horarios se mostrarán aunque no correspondan al día real y la vigencia es desconocida (supuesta).",
     );
