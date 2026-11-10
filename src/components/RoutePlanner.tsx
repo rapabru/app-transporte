@@ -154,7 +154,7 @@ function PlannerCard({
     <section className="pointer-events-auto rounded-2xl bg-white p-4 shadow-lg ring-1 ring-slate-200">
       <header className="mb-3 flex items-start justify-between gap-2">
         <h2 className="text-base font-semibold">Cómo llegar</h2>
-        <button onClick={clearPlan} aria-label="Cerrar" className="text-slate-400 hover:text-slate-600">
+        <button onClick={clearPlan} aria-label="Cerrar" className="text-slate-500 hover:text-slate-700">
           <X className="size-5" />
         </button>
       </header>
@@ -278,7 +278,7 @@ function PlannerCard({
           )}
         </>
       )}
-      <p className="mt-3 text-[11px] text-slate-400">Horarios programados; no incluye tiempo real todavía.</p>
+      <p className="mt-3 text-xs text-slate-500">Horarios programados; no incluye tiempo real todavía.</p>
     </section>
   );
 }

@@ -7,3 +7,9 @@
 body {
   font-family: var(--font-sans);
 }
+
+/* Visible keyboard focus everywhere; components can override with their own ring. */
+:where(button, a, input, select, textarea, summary):focus-visible {
+  outline: 2px solid #0369a1;
+  outline-offset: 2px;
+}

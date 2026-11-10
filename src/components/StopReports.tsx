@@ -60,7 +60,7 @@ export default function StopReports({ region, stopId }: { region: RegionId; stop
             <li key={r.id} className="text-sm">
               <span className="font-medium">{REPORT_KIND_LABEL[r.kind]}</span>
               {r.note && <span className="text-slate-600"> · {r.note}</span>}
-              <span className="ml-1 text-xs text-slate-400">{new Date(r.createdAt).toLocaleDateString("es-AR")}</span>
+              <span className="ml-1 text-xs text-slate-500">{new Date(r.createdAt).toLocaleDateString("es-AR")}</span>
             </li>
           ))}
         </ul>
@@ -105,7 +105,7 @@ export default function StopReports({ region, stopId }: { region: RegionId; stop
             )}
             <button
               disabled={send.isPending}
-              className="w-full rounded-lg bg-sky-600 px-2 py-1.5 text-xs font-medium text-white hover:bg-sky-700 disabled:opacity-60"
+              className="w-full rounded-lg bg-sky-700 px-2 py-1.5 text-xs font-medium text-white hover:bg-sky-800 disabled:opacity-60"
             >
               {send.isPending ? "Enviando…" : "Enviar reporte"}
             </button>

@@ -90,7 +90,7 @@ export default function AdminReports() {
         />
         <button
           disabled={!token}
-          className="rounded-lg bg-sky-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-60"
+          className="rounded-lg bg-sky-700 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-60"
         >
           Entrar
         </button>
@@ -107,7 +107,7 @@ export default function AdminReports() {
             <p className="font-medium">
               {REPORT_KIND_LABEL[r.kind]} · {r.region} · <span className="font-mono text-xs">{r.stopId}</span>
             </p>
-            <p className="my-1 text-slate-700">{r.note || <em className="text-slate-400">sin detalle</em>}</p>
+            <p className="my-1 text-slate-700">{r.note || <em className="text-slate-500">sin detalle</em>}</p>
             <div className="flex gap-2">
               <button onClick={() => moderate(r.id, "approved")} className="rounded-lg bg-emerald-600 px-2 py-1 text-xs font-medium text-white">
                 Aprobar

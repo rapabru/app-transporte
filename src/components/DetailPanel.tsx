@@ -75,14 +75,14 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
               onClick={() => favorites.toggle({ region, stopId: stop.id })}
               aria-label={isFavorite(favorites.items, { region, stopId: stop.id }) ? "Quitar de favoritos" : "Agregar a favoritos"}
               aria-pressed={isFavorite(favorites.items, { region, stopId: stop.id })}
-              className="text-slate-400 hover:text-amber-500"
+              className="text-slate-500 hover:text-amber-600"
             >
               <Star
                 className={`size-5 ${isFavorite(favorites.items, { region, stopId: stop.id }) ? "fill-amber-400 text-amber-500" : ""}`}
               />
             </button>
           )}
-          <button onClick={() => select(null)} aria-label="Cerrar" className="text-slate-400 hover:text-slate-600">
+          <button onClick={() => select(null)} aria-label="Cerrar" className="text-slate-500 hover:text-slate-700">
             <X className="size-5" />
           </button>
         </div>
@@ -100,7 +100,7 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
           <div className="mb-3 flex gap-2">
             <button
               onClick={() => setPlanStop("from", stop.id)}
-              className="flex-1 rounded-lg bg-sky-600 px-2 py-1.5 text-xs font-medium text-white hover:bg-sky-700"
+              className="flex-1 rounded-lg bg-sky-700 px-2 py-1.5 text-xs font-medium text-white hover:bg-sky-800"
             >
               Salir de acá
             </button>
@@ -133,7 +133,7 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
                     <span className="text-right text-sm tabular-nums">
                       {/* Beyond an hour the clock time reads better than a countdown. */}
                       {min < 60 && <span className="font-semibold">{min <= 0 ? "ahora" : `${min} min`}</span>}
-                      <span className={min < 60 ? "ml-2 text-xs text-slate-400" : "font-semibold"}>
+                      <span className={min < 60 ? "ml-2 text-xs text-slate-500" : "font-semibold"}>
                         {formatClock(d.at, timeZone)}
                       </span>
                     </span>
