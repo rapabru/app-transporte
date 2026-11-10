@@ -46,8 +46,10 @@ export default function TransitApp() {
   return (
     <main className="relative h-dvh w-full overflow-hidden bg-slate-100 text-slate-900">
       {/* The controls come first in the DOM so keyboard users reach them before the map's many tab stops. */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex max-h-dvh flex-col gap-2 overflow-y-auto overscroll-contain p-3 sm:max-w-md">
-        <div className="pointer-events-auto flex flex-col gap-2 rounded-2xl bg-white/90 p-2 shadow backdrop-blur">
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex max-h-dvh flex-col gap-2 p-3 sm:max-w-md">
+        {/* Outside the scrolling area on purpose: the search results hang below this card, and a
+            scroll container would clip them (or scroll the card out of view) instead of letting them overlap. */}
+        <div className="pointer-events-auto relative z-20 flex shrink-0 flex-col gap-2 rounded-2xl bg-white/90 p-2 shadow backdrop-blur">
           <div className="flex items-center gap-2">
             <select
               value={region}
@@ -86,70 +88,72 @@ export default function TransitApp() {
           </nav>
         </div>
 
-        {!online && (
-          <p
-            role="status"
-            className="pointer-events-auto flex w-fit items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-900 shadow ring-1 ring-amber-300"
-          >
-            <WifiOff className="size-3.5 shrink-0" aria-hidden />
-            Sin conexión: se muestran horarios programados
-          </p>
-        )}
-        <FeedValidityBanner bundle={network.data} />
-
-        {network.isError && (
-          <div
-            role="alert"
-            className="pointer-events-auto flex items-center justify-between gap-2 rounded-xl bg-red-50 p-3 text-sm text-red-700"
-          >
-            <span>No se pudo cargar la red de {CONNECTORS[region].label}.</span>
-            <button
-              onClick={() => void network.refetch()}
-              className={`shrink-0 rounded-lg bg-red-100 px-2 py-1 text-xs font-medium text-red-800 hover:bg-red-200 ${FOCUS}`}
+        <div className="pointer-events-none flex min-h-0 flex-col gap-2 overflow-y-auto overscroll-contain">
+          {!online && (
+            <p
+              role="status"
+              className="pointer-events-auto flex w-fit items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-900 shadow ring-1 ring-amber-300"
             >
-              Reintentar
-            </button>
-          </div>
-        )}
-        {network.data && favorites.length > 0 && (
-          <div className="pointer-events-auto flex flex-wrap gap-1 rounded-2xl bg-white/90 p-2 shadow backdrop-blur">
-            {favorites.map((f) => {
-              const stop = network.data!.stops.find((s) => s.id === f.stopId);
-              return stop ? (
-                <button
-                  key={f.stopId}
-                  onClick={() => select({ kind: "stop", id: stop.id })}
-                  className={`rounded-lg bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100 ${FOCUS}`}
-                >
-                  ★ {stop.name}
-                </button>
-              ) : null;
-            })}
-          </div>
-        )}
-        {network.data && trips.length > 0 && (
-          <div className="pointer-events-auto flex flex-wrap gap-1 rounded-2xl bg-white/90 p-2 shadow backdrop-blur">
-            {trips.map((t) => {
-              const name = (id: string) => network.data!.stops.find((s) => s.id === id)?.name;
-              const [a, b] = [name(t.from), name(t.to)];
-              return a && b ? (
-                <button
-                  key={`${t.from}>${t.to}`}
-                  onClick={() => {
-                    select(null);
-                    setPlanStop("from", t.from);
-                    setPlanStop("to", t.to);
-                  }}
-                  className={`rounded-lg bg-sky-50 px-2 py-1 text-xs font-medium text-sky-900 hover:bg-sky-100 ${FOCUS}`}
-                >
-                  {a} → {b}
-                </button>
-              ) : null;
-            })}
-          </div>
-        )}
-        {network.data && <RoutePlanner bundle={network.data} />}
-        {network.data && <DetailPanel bundle={network.data} />}
+              <WifiOff className="size-3.5 shrink-0" aria-hidden />
+              Sin conexión: se muestran horarios programados
+            </p>
+          )}
+          <FeedValidityBanner bundle={network.data} />
+
+          {network.isError && (
+            <div
+              role="alert"
+              className="pointer-events-auto flex items-center justify-between gap-2 rounded-xl bg-red-50 p-3 text-sm text-red-700"
+            >
+              <span>No se pudo cargar la red de {CONNECTORS[region].label}.</span>
+              <button
+                onClick={() => void network.refetch()}
+                className={`shrink-0 rounded-lg bg-red-100 px-2 py-1 text-xs font-medium text-red-800 hover:bg-red-200 ${FOCUS}`}
+              >
+                Reintentar
+              </button>
+            </div>
+          )}
+          {network.data && favorites.length > 0 && (
+            <div className="pointer-events-auto flex flex-wrap gap-1 rounded-2xl bg-white/90 p-2 shadow backdrop-blur">
+              {favorites.map((f) => {
+                const stop = network.data!.stops.find((s) => s.id === f.stopId);
+                return stop ? (
+                  <button
+                    key={f.stopId}
+                    onClick={() => select({ kind: "stop", id: stop.id })}
+                    className={`rounded-lg bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100 ${FOCUS}`}
+                  >
+                    ★ {stop.name}
+                  </button>
+                ) : null;
+              })}
+            </div>
+          )}
+          {network.data && trips.length > 0 && (
+            <div className="pointer-events-auto flex flex-wrap gap-1 rounded-2xl bg-white/90 p-2 shadow backdrop-blur">
+              {trips.map((t) => {
+                const name = (id: string) => network.data!.stops.find((s) => s.id === id)?.name;
+                const [a, b] = [name(t.from), name(t.to)];
+                return a && b ? (
+                  <button
+                    key={`${t.from}>${t.to}`}
+                    onClick={() => {
+                      select(null);
+                      setPlanStop("from", t.from);
+                      setPlanStop("to", t.to);
+                    }}
+                    className={`rounded-lg bg-sky-50 px-2 py-1 text-xs font-medium text-sky-900 hover:bg-sky-100 ${FOCUS}`}
+                  >
+                    {a} → {b}
+                  </button>
+                ) : null;
+              })}
+            </div>
+          )}
+          {network.data && <RoutePlanner bundle={network.data} />}
+          {network.data && <DetailPanel bundle={network.data} />}
+        </div>
       </div>
 
       <TransitMap bundle={network.data} />

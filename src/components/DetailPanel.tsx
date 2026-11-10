@@ -148,10 +148,8 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
                     <span className="text-right text-sm tabular-nums">
                       {/* Beyond an hour the clock time reads better than a countdown. */}
                       {min < 60 && <span className="font-semibold">{min <= 0 ? "ahora" : `${min} min`}</span>}
-                      {days > 0 && (
-                        <span className="mr-1 text-xs text-slate-500">{days === 1 ? "mañana" : `en ${days} días`}</span>
-                      )}
                       <span className={min < 60 ? "ml-2 text-xs text-slate-500" : "font-semibold"}>
+                        {days > 0 && <>{days === 1 ? "mañana" : `en ${days} días`} </>}
                         {formatClock(d.at, timeZone)}
                       </span>
                     </span>

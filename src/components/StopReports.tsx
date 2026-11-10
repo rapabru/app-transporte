@@ -48,7 +48,9 @@ export default function StopReports({ region, stopId }: { region: RegionId; stop
   });
 
   // Reporting is off on this server (no storage or no valid secret): nothing to show or to send.
-  if (reports.data && !reports.data.enabled) return null;
+  // While the answer is pending we do not know yet, so show nothing rather than flash a form
+  // that is about to disappear. If the request fails (offline) the form stays and says so on send.
+  if (reports.isPending || (reports.data && !reports.data.enabled)) return null;
   const list = reports.data?.reports;
 
   return (
