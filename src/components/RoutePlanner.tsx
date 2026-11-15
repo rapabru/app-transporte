@@ -2,14 +2,11 @@
 
 import { ArrowUpDown, Footprints, Star, X } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
-import { useRouting } from "@/lib/data/queries";
 import type { NetworkBundle } from "@/lib/model/types";
-import { planJourneysAt } from "@/lib/routing/plan-day";
-import { createRouter } from "@/lib/routing/raptor";
-import type { Router } from "@/lib/routing/types";
 import { dayDifference, formatClock, parseClock, resolveTimeZone, zonedInstantOn } from "@/lib/schedule/time";
 import { hasTrip, useFavorites } from "@/lib/state/favorites";
 import { useAppStore } from "@/lib/state/store";
+import { useJourneys } from "./useJourneys";
 
 /** When the traveller leaves: right now (kept current) or at a chosen time of today or tomorrow. */
 type DepartureChoice = { kind: "now" } | { kind: "at"; day: "today" | "tomorrow"; time: string };
@@ -69,32 +66,13 @@ function Clock({ ms, from, timeZone, verbose = false }: { ms: number; from: numb
 }
 
 export default function RoutePlanner({ bundle }: { bundle: NetworkBundle }) {
-  const region = useAppStore((s) => s.region);
   const plan = useAppStore((s) => s.plan);
-  const ready = !!(plan.from && plan.to);
-  const routing = useRouting(region, ready);
-  const router = useMemo(() => (routing.data ? createRouter(routing.data) : null), [routing.data]);
-
   if (!plan.from && !plan.to) return null;
   // The card exists only while a plan is open, so its departure choice and clock start over with each plan.
-  return (
-    <PlannerCard
-      bundle={bundle}
-      router={router}
-      routingState={routing.isPending ? "pending" : routing.isError ? "error" : "ready"}
-    />
-  );
+  return <PlannerCard bundle={bundle} />;
 }
 
-function PlannerCard({
-  bundle,
-  router,
-  routingState,
-}: {
-  bundle: NetworkBundle;
-  router: Router | null;
-  routingState: "pending" | "error" | "ready";
-}) {
+function PlannerCard({ bundle }: { bundle: NetworkBundle }) {
   const { region, plan, swapPlan, setLiveOnly, clearPlan } = useAppStore();
   const trips = useFavorites();
   const ready = !!(plan.from && plan.to);
@@ -116,21 +94,19 @@ function PlannerCard({
     return seconds === null ? null : zonedInstantOn(nowMs, departure.day === "tomorrow" ? 1 : 0, seconds, timeZone);
   }, [departure, nowMs, timeZone]);
 
-  // Recomputed in place whenever the minute ticks over in "Ahora" mode: no loading state in between, so no flicker.
-  const result = useMemo(() => {
-    if (!router || !plan.from || !plan.to || departureMs === null) return null;
-    return planJourneysAt(
-      router,
-      bundle,
-      {
-        from: plan.from,
-        to: plan.to,
-        allowedRoutes: plan.liveOnly ? new Set(bundle.routes.filter((r) => r.hasLiveFeed).map((r) => r.id)) : undefined,
-      },
-      departureMs,
-      timeZone,
-    );
-  }, [router, plan.from, plan.to, plan.liveOnly, bundle, departureMs, timeZone]);
+  // Recomputed in place whenever the minute ticks over in "Ahora" mode: the previous result stays until the new one lands.
+  const request = useMemo(
+    () =>
+      ready && !sameStop
+        ? {
+            from: plan.from!,
+            to: plan.to!,
+            allowedRoutes: plan.liveOnly ? bundle.routes.filter((r) => r.hasLiveFeed).map((r) => r.id) : undefined,
+          }
+        : null,
+    [ready, sameStop, plan.from, plan.to, plan.liveOnly, bundle.routes],
+  );
+  const { state: routingState, result } = useJourneys(bundle, ready && !sameStop, request, departureMs, timeZone);
 
   const chooseDay = (value: string) => {
     if (value === "now") {
@@ -236,7 +212,7 @@ function PlannerCard({
             Solo líneas con monitoreo en vivo
           </label>
 
-          {routingState === "pending" ? (
+          {routingState === "loading" || (routingState === "ready" && !result && departureMs !== null) ? (
             <p className="mt-3 text-sm text-slate-500">Calculando…</p>
           ) : routingState === "error" ? (
             <p className="mt-3 text-sm text-red-600">No se pudieron cargar los datos de ruteo.</p>

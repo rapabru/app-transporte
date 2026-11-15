@@ -1,7 +1,6 @@
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { NetworkBundle, RegionId } from "@/lib/model/types";
 import { withDataVersion } from "@/lib/pwa/dataVersion";
-import type { RoutingBundle } from "@/lib/routing/types";
 import type { ArrivalsResponse } from "@/lib/realtime/types";
 import { decodeStopDepartures, stopFileName, type StopDeparturesFile } from "@/lib/schedule/departures";
 
@@ -55,15 +54,5 @@ export function useStopArrivals(region: RegionId, stopId: string | null) {
     refetchInterval: 20_000,
     // A failed poll must not clear the screen; the panel falls back to the timetable.
     retry: 0,
-  });
-}
-
-export function useRouting(region: RegionId, enabled: boolean) {
-  const client = useQueryClient();
-  return useQuery({
-    queryKey: ["routing", region],
-    queryFn: () => getJson<RoutingBundle>(withDataVersion(`/data/${region}/routing.json`, networkVersion(client, region))),
-    enabled,
-    staleTime: Infinity,
   });
 }

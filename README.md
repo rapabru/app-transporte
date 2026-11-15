@@ -99,7 +99,8 @@ Decisiones:
 - La UI ("Salir de acá" / "Llegar acá" en una parada) muestra el viaje más rápido y el de menos
   combinaciones, con filtro "solo líneas con monitoreo en vivo" y selector de salida
   (ahora, o una hora de hoy o de mañana). Las llegadas después de medianoche se marcan "día siguiente".
-- Limitaciones: se calcula en el hilo principal (con datos reales conviene un Web Worker), no combina un
+- Se calcula en un Web Worker (`routing.worker.ts`): descarga `routing.json` solo al abrir un plan y el mapa no se traba.
+- Limitaciones: no combina un
   viaje de la noche anterior con un trasbordo a uno de hoy, y todavía no incorpora tiempo real.
   `routing.json` es una sola descarga por región: con datos reales del AMBA habrá que partirlo por zona
   o cargarlo bajo demanda (un feed sintético de 3 millones de filas ya da ~22 MB).
@@ -161,5 +162,5 @@ Decisiones:
    El GTFS de trenes publicado está vencido (2020) y el de colectivos no trae calendario ni `feed_info`.
 2. Fase 2: conectores reales y caché en Redis (Upstash) con la misma interfaz que `createTtlCache`
    (los limitadores de reportes también pasarían a Redis).
-3. Ruteo con datos reales: Web Worker y `routing.json` partido por zona o bajo demanda.
+3. Ruteo con datos reales: `routing.json` partido por zona o bajo demanda.
 4. Reportes: crear el proyecto de Supabase, aplicar las dos migraciones y programar `purge_reports`.
