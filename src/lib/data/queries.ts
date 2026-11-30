@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { NetworkBundle, RegionId } from "@/lib/model/types";
 import { withDataVersion } from "@/lib/pwa/dataVersion";
+import { departuresPath } from "./departuresUrl";
 import type { ArrivalsResponse } from "@/lib/realtime/types";
 import { decodeStopDepartures, stopFileName, type StopDeparturesFile } from "@/lib/schedule/departures";
 
@@ -37,7 +38,7 @@ export function useStopDepartures(region: RegionId, stopId: string | null) {
     queryFn: async () =>
       decodeStopDepartures(
         await getJson<StopDeparturesFile>(
-          withDataVersion(`/data/${region}/departures/${stopFileName(stopId!)}`, networkVersion(client, region)),
+          withDataVersion(departuresPath(region, stopFileName(stopId!)), networkVersion(client, region)),
         ),
       ),
     enabled: !!stopId,

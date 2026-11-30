@@ -10,17 +10,23 @@
 //
 // GTFS_SOURCE=auto|real|sample does the same as the flags.
 //
+//   --build  skips departures/ when NEXT_PUBLIC_DEPARTURES_BASE_URL points at a bucket: the
+//            deploy then does not carry them (npm run data:upload puts them in the bucket).
+//
 // Files are streamed, so a multi-gigabyte stop_times.txt is fine. Stale or unverifiable
 // calendars are reported, never fatal: the app still ships the timetable and warns the rider.
 
 import { join } from "node:path";
 import { CONNECTORS } from "../src/lib/connectors";
+import { parseDeparturesBase } from "../src/lib/data/departuresUrl";
 import { type FeedSource, ingestRegion, selectFeeds } from "../src/lib/gtfs/pipeline";
 import { classifyValidity, describeValidity, formatGtfsDate, todayInBuenosAires } from "../src/lib/gtfs/validity";
 
 const gtfsRoot = join(process.cwd(), "data", "gtfs");
 const outRoot = join(process.cwd(), "public", "data");
 const today = todayInBuenosAires();
+const remoteDepartures =
+  process.argv.includes("--build") && parseDeparturesBase(process.env.NEXT_PUBLIC_DEPARTURES_BASE_URL) !== null;
 
 function feedSource(): FeedSource {
   if (process.argv.includes("--sample")) return "sample";
@@ -41,6 +47,7 @@ const kb = (bytes: number) => (bytes / 1024).toFixed(0);
 async function main() {
   const source = feedSource();
   console.log(`Ingesta GTFS (${source}). Fecha de hoy en Buenos Aires: ${formatGtfsDate(today)}.`);
+  if (remoteDepartures) console.log("Las salidas por parada se sirven desde el bucket: no se escriben en public/data.");
 
   for (const connector of Object.values(CONNECTORS)) {
     const selection = selectFeeds(connector, gtfsRoot, source);
@@ -57,6 +64,7 @@ async function main() {
       outRoot,
       today,
       sample: selection.kind === "sample",
+      departures: !remoteDepartures,
       onProgress: (message, rows) => {
         if (rows >= PROGRESS_MIN_ROWS) console.log(`  ${message}`);
       },

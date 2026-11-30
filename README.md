@@ -29,6 +29,7 @@ Variables de entorno: copiá `.env.example` a `.env.local` (todas son opcionales
 | `npm test` | tests; antes regenera `public/data` **con los datos de ejemplo** (los tests de búsqueda lo leen) |
 | `npm run gtfs:fetch [región]` | baja y descomprime los GTFS reales que declara cada conector |
 | `npm run gtfs:ingest [-- --sample\|--real]` | GTFS -> `public/data`; por defecto, reales donde estén bajados |
+| `npm run data:upload [-- región\|--dry-run]` | sube las salidas por parada a un bucket público de Supabase (ver "Despliegue") |
 | `npm run lint` / `typecheck` / `build` | como indican sus nombres |
 | `npm run audit:prod` | `npm audit` solo de dependencias de producción |
 | `npm run bench:ingest [filas]` | mide tiempo y memoria de la ingesta con un GTFS sintético grande |
@@ -176,6 +177,29 @@ Decisiones:
 - Limitación: los límites de intentos y de reportes, y el tope de pendientes, son por instancia (en
   memoria); con varias instancias conviene Redis.
 
+## Despliegue con datos reales
+
+Las salidas por parada de AMBA son 43 mil archivos (~474 MB): no conviene que viajen con el deploy.
+Se sirven desde un bucket público de Supabase Storage y el resto (`network.json`, `routing.json`,
+~22 MB) sigue en la app.
+
+1. `npm run gtfs:fetch && npm run gtfs:ingest` en una máquina con los feeds.
+2. `npm run data:upload` con `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` (entorno o `.env.local`).
+   Crea el bucket `transito-datos` (público, solo JSON) si no existe, sube solo los archivos que
+   cambiaron, borra los de paradas que ya no existen y escribe `<región>/departures-manifest.json` al
+   final. Al terminar imprime el valor de `NEXT_PUBLIC_DEPARTURES_BASE_URL`.
+3. En el deploy: `NEXT_PUBLIC_DEPARTURES_BASE_URL` y un build que tenga los feeds
+   (`npm run gtfs:fetch && npm run build`). Con esa variable, `npm run build` no escribe `departures/`,
+   la app los pide al bucket con `?v=<versión de los datos>` (el CDN lo trata como un objeto nuevo), el
+   origen del bucket entra en `connect-src` y el service worker (registrado como
+   `sw.js?departures=<base>`) los guarda para usarlos sin conexión.
+
+Los archivos se sobrescriben en su lugar, así que entre la subida y el deploy nuevo la app vieja lee
+salidas nuevas; con los mismos feeds el contenido es idéntico. Plan gratis de Supabase: 1 GB de
+almacenamiento y 5 GB + 5 GB (CDN) de tráfico por mes; cada parada consultada pesa ~11 KB en promedio.
+Probado contra un servidor que imita la API de Storage (con errores 503 al azar): 43.424 archivos en
+menos de 2 minutos, y una segunda pasada sin cambios no sube nada.
+
 ## Seguridad y calidad
 
 - Cabeceras en `next.config.ts`: política de seguridad de contenido (con `'unsafe-inline'` en scripts,
@@ -190,9 +214,9 @@ Decisiones:
 
 1. Fuentes: credenciales de la API de Transporte BA (tiempo real y feeds vigentes) y feeds de La Plata
    y Córdoba. Los servicios de feriados no se proyectan: en un feriado se muestran los horarios del día de la semana.
-2. Despliegue con datos reales: el build baja los feeds solo si se corre `npm run gtfs:fetch` antes;
-   sin eso publica los de ejemplo. Los 474 MB de salidas por parada conviene servirlos desde un
-   almacenamiento aparte (o agruparlos) en lugar de `public/`.
+2. Despliegue: crear el proyecto de Supabase (sirve para el bucket y para los reportes), subir las
+   salidas y configurar el build como dice "Despliegue con datos reales". Si el CDN de la Ciudad falla
+   durante el build, esa región cae a los datos de ejemplo (`--real` en vez de eso hace fallar el build).
 3. `network.json` sigue en 15 MB con los datos reales: las paradas (9,9 MB) podrían ir en columnas.
 4. Fase 2: conectores reales y caché en Redis (Upstash) con la misma interfaz que `createTtlCache`
    (los limitadores de reportes también pasarían a Redis).

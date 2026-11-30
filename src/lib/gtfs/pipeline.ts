@@ -27,6 +27,8 @@ export interface IngestOptions {
   today?: string;
   /** The feeds are the generated samples: the bundle says so, and the app warns riders. */
   sample?: boolean;
+  /** Write departures/<stop>.json (default). Off when a bucket serves them (see departuresUrl.ts). */
+  departures?: boolean;
 }
 
 /** Which feeds to ingest: the real ones when they are on disk ("auto"), or forced either way. */
@@ -139,7 +141,7 @@ export async function loadFeedDir(
 
 /** Ingests every feed in `connector.feeds` and replaces `<outRoot>/<region>/`. */
 export async function ingestRegion(connector: RegionConnector, options: IngestOptions): Promise<RegionReport> {
-  const { gtfsRoot, outRoot, onProgress, today, sample } = options;
+  const { gtfsRoot, outRoot, onProgress, today, sample, departures: writeDepartures = true } = options;
   if (connector.feeds.length === 0) throw new Error(`[${connector.id}] no hay feeds para ingerir (ver selectFeeds)`);
   const timetable = new Timetable();
   const feeds: FeedData[] = [];
@@ -156,7 +158,7 @@ export async function ingestRegion(connector: RegionConnector, options: IngestOp
   if (sample) bundle.sample = true;
   const outDir = join(outRoot, connector.id);
   rmSync(outDir, { recursive: true, force: true });
-  mkdirSync(join(outDir, "departures"), { recursive: true });
+  mkdirSync(writeDepartures ? join(outDir, "departures") : outDir, { recursive: true });
 
   let started = performance.now();
   const networkPath = join(outDir, "network.json");
@@ -175,7 +177,8 @@ export async function ingestRegion(connector: RegionConnector, options: IngestOp
   started = performance.now();
   let largest = 0;
   let departureFiles = 0;
-  for (const [stopId, list] of iterateStopDepartures(timetable, bundle.stops.map((s) => s.id))) {
+  const departureStops = writeDepartures ? bundle.stops.map((s) => s.id) : [];
+  for (const [stopId, list] of iterateStopDepartures(timetable, departureStops)) {
     const path = join(outDir, "departures", stopFileName(stopId));
     writeFileSync(path, JSON.stringify(encodeStopDepartures(list)));
     largest = Math.max(largest, statSync(path).size);

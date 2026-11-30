@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { parseDeparturesBase } from "./src/lib/data/departuresUrl";
 
 const isProd = process.env.NODE_ENV === "production";
 
@@ -18,8 +19,15 @@ function mapOrigin(): string | null {
   }
 }
 
+/** Origin of the bucket that serves the departure files, if they are not served from /data. */
+function departuresOrigin(): string | null {
+  const base = parseDeparturesBase(process.env.NEXT_PUBLIC_DEPARTURES_BASE_URL);
+  return base ? new URL(base).origin : null;
+}
+
 function contentSecurityPolicy(): string {
   const map = mapOrigin();
+  const departures = departuresOrigin();
   const withMap = (...sources: string[]) => (map ? [...sources, map] : sources).join(" ");
   const directives = [
     "default-src 'self'",
@@ -29,7 +37,7 @@ function contentSecurityPolicy(): string {
     "style-src 'self' 'unsafe-inline'",
     `img-src ${withMap("'self'", "data:", "blob:")}`,
     `font-src ${withMap("'self'", "data:")}`,
-    `connect-src ${withMap("'self'")}`,
+    `connect-src ${withMap("'self'", ...(departures ? [departures] : []))}`,
     "worker-src 'self' blob:",
     "child-src blob:",
     "object-src 'none'",

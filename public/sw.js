@@ -6,9 +6,12 @@
 //   /_next/static/**, /vendor/**  stale-while-revalidate (content-hashed or versioned file names).
 //   navigations                   network-first, falling back to the cached app shell.
 //
+// Departure files may live in a public bucket instead (NEXT_PUBLIC_DEPARTURES_BASE_URL). The page then
+// registers sw.js?departures=<base>, and URLs under that base are treated like /data/<the rest>.
+//
 // Never intercepted: /api (live data must be fresh or absent, and the UI already falls back to the
 // timetable), /admin (moderation pages must not be stored on a shared device), Range requests (206
-// responses cannot be cached), non-GET and cross-origin requests.
+// responses cannot be cached), non-GET and other cross-origin requests.
 //
 // After loading network.json the page posts { type: "data-version", region, version }; entries of
 // that region stored under any other version are dropped. Each cache also has a hard size cap.
@@ -29,6 +32,33 @@ const POLICY = {
 };
 
 const MATCH = { ignoreVary: true };
+
+// Base URL of the departures bucket, from this worker's own URL; only https (http on localhost).
+const DEPARTURES_BASE = (() => {
+  try {
+    const value = new URL(self.location.href).searchParams.get("departures");
+    if (!value) return null;
+    const url = new URL(value);
+    const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
+    if (url.protocol !== "https:" && !(url.protocol === "http:" && local)) return null;
+    if (url.search || url.hash || url.username || url.password) return null;
+    return url.href.replace(/\/+$/, "");
+  } catch {
+    return null;
+  }
+})();
+
+// The /data/... path a URL stands for: its own path on this origin, or the part after the
+// departures base for a bucket URL (<base>/amba/departures/x.json -> /data/amba/departures/x.json).
+// Null for anything else.
+function dataPath(url) {
+  if (url.origin === self.location.origin) return url.pathname.startsWith("/data/") ? url.pathname : null;
+  if (!DEPARTURES_BASE) return null;
+  const base = new URL(DEPARTURES_BASE);
+  if (url.origin !== base.origin || !url.pathname.startsWith(`${base.pathname}/`)) return null;
+  const rest = url.pathname.slice(base.pathname.length);
+  return /^\/[\w-]+\/departures\/[^/]+$/.test(rest) ? `/data${rest}` : null;
+}
 
 self.addEventListener("install", (event) => event.waitUntil(self.skipWaiting()));
 
@@ -54,9 +84,15 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET" || request.headers.has("range")) return;
   const url = new URL(request.url);
+  const data = dataPath(url);
+  if (data && url.origin !== self.location.origin) {
+    // Only versioned bucket URLs are cached: they name one immutable snapshot.
+    if (url.searchParams.get("v")) respond(event, cacheFirst(event, DATA, request));
+    return;
+  }
   if (url.origin !== self.location.origin || isPrivate(url.pathname)) return;
 
-  if (url.pathname.startsWith("/data/")) {
+  if (data) {
     // The ?v= URL names one immutable snapshot; anything else (network.json) must be revalidated.
     respond(event, url.searchParams.get("v") ? cacheFirst(event, DATA, request) : networkFirst(event, DATA, request));
   } else if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/vendor/")) {
@@ -113,8 +149,9 @@ async function dropOtherVersions(region, version) {
   const prefix = `/data/${region}/`;
   for (const key of await cache.keys()) {
     const url = new URL(key.url);
+    const path = dataPath(url);
     // network.json is unversioned by design: it is what announces the current version.
-    if (!url.pathname.startsWith(prefix) || url.pathname === `${prefix}network.json`) continue;
+    if (!path || !path.startsWith(prefix) || path === `${prefix}network.json`) continue;
     if (url.searchParams.get("v") !== version) await cache.delete(key);
   }
 }

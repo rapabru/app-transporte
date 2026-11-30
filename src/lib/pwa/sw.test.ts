@@ -79,12 +79,12 @@ interface FetchInit {
   headers?: Record<string, string>;
 }
 
-function boot() {
+function boot(swUrl = `${ORIGIN}/sw.js`) {
   const server = createServer();
   const caches = new FakeCaches();
   const listeners = new Map<string, Array<(event: unknown) => void>>();
   const self = {
-    location: { origin: ORIGIN },
+    location: { origin: ORIGIN, href: swUrl },
     addEventListener: (type: string, fn: (event: unknown) => void) => void listeners.set(type, [...(listeners.get(type) ?? []), fn]),
     skipWaiting: vi.fn(async () => {}),
     clients: { claim: vi.fn(async () => {}) },
@@ -417,5 +417,49 @@ describe("service worker: lifecycle", () => {
     const sw = boot();
     await sw.install();
     expect(sw.self.skipWaiting).toHaveBeenCalledOnce();
+  });
+});
+
+describe("service worker: departures served from a bucket", () => {
+  const BUCKET = "https://abc.supabase.co/storage/v1/object/public/transito-datos";
+  const remote = (stop: string, region = "amba") => `${BUCKET}/${region}/departures/${stop}.json`;
+  const bootWithBucket = (base = BUCKET) => boot(`${ORIGIN}/sw.js?departures=${encodeURIComponent(base)}`);
+
+  it("caches versioned bucket files cache-first and serves them offline", async () => {
+    const sw = bootWithBucket();
+    sw.server.serve(new URL(remote("a")).pathname, "A");
+    expect(await (await sw.request(versioned(remote("a"), V1))).response!.text()).toBe("A");
+    sw.server.setOnline(false);
+    expect(await (await sw.request(versioned(remote("a"), V1))).response!.text()).toBe("A");
+    expect(sw.fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves unversioned bucket URLs, other paths and other buckets alone", async () => {
+    const sw = bootWithBucket();
+    for (const url of [
+      remote("a"),
+      versioned(`${BUCKET}/amba/routing.json`, V1),
+      versioned(`${BUCKET}-otro/amba/departures/a.json`, V1),
+      versioned("https://otro.supabase.co/storage/v1/object/public/transito-datos/amba/departures/a.json", V1),
+    ]) {
+      expect((await sw.request(url)).handled, url).toBe(false);
+    }
+    expect(sw.caches.stores.size).toBe(0);
+  });
+
+  it("purges bucket files of other versions along with the local ones", async () => {
+    const sw = bootWithBucket();
+    sw.server.serve(new URL(remote("a")).pathname, "A");
+    sw.server.serve(new URL(remote("b")).pathname, "B");
+    await sw.request(versioned(remote("a"), V1));
+    await sw.request(versioned(remote("b"), V2));
+    await sw.message({ type: "data-version", region: "amba", version: V2 });
+    const hrefs = (await (await sw.data()).keys()).map((k) => hrefOf(k));
+    expect(hrefs).toEqual([new URL(versioned(remote("b"), V2)).href]);
+  });
+
+  it("ignores a base that is not https", async () => {
+    const sw = bootWithBucket("http://abc.supabase.co/storage/v1/object/public/transito-datos");
+    expect((await sw.request(versioned("http://abc.supabase.co/storage/v1/object/public/transito-datos/amba/departures/a.json", V1))).handled).toBe(false);
   });
 });
