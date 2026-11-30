@@ -15,7 +15,7 @@ import type {
   StopTime,
   Trip,
 } from "@/lib/model/types";
-import { parseGtfsTime } from "./csv";
+import { formatGtfsTime, parseGtfsTime } from "./csv";
 import {
   iterateStopDepartures,
   MAX_COLUMN_VALUE,
@@ -23,12 +23,16 @@ import {
   timetableFromObjects,
   type TimetableOptions,
 } from "./timetable";
+import { projectWeekPattern } from "./calendar-projection";
+import { simplifyLine } from "./simplify";
 import {
   computeValidity,
+  formatGtfsDate,
   mergeValidity,
   NO_VALIDITY,
   SYNTHETIC_CALENDAR_END,
   SYNTHETIC_CALENDAR_START,
+  todayInBuenosAires,
 } from "./validity";
 
 export type GtfsTables = Partial<Record<GtfsFile, Record<string, string>[]>>;
@@ -38,17 +42,19 @@ export type GtfsFile =
   | "routes"
   | "stops"
   | "trips"
+  | "frequencies"
   | "stop_times"
   | "calendar"
   | "calendar_dates"
   | "shapes";
 
-/** Read in this order: stop_times needs trips and stops already loaded. */
+/** Read in this order: stop_times needs trips, frequencies and stops already loaded. */
 export const GTFS_FILES: GtfsFile[] = [
   "agency",
   "routes",
   "stops",
   "trips",
+  "frequencies",
   "stop_times",
   "calendar",
   "calendar_dates",
@@ -75,6 +81,12 @@ export interface FeedStats {
   servicesWithoutCalendar: number;
   /** Calendars invented because the feed ships neither calendar.txt nor calendar_dates.txt. */
   synthesizedCalendars: number;
+  /** Calendars rebuilt from the week pattern of an expired calendar (StaticFeed.expiredCalendar). */
+  projectedCalendars: number;
+  /** frequencies.txt rows dropped for an unknown trip, unreadable times or a headway that is not positive. */
+  invalidFrequencies: number;
+  /** Trips created by running frequency-based trips (frequencies.txt) at each headway. */
+  frequencyTrips: number;
 }
 
 export interface NormalizedFeed {
@@ -144,6 +156,9 @@ function emptyStats(): FeedStats {
     stopTimesWithoutStop: 0,
     servicesWithoutCalendar: 0,
     synthesizedCalendars: 0,
+    projectedCalendars: 0,
+    invalidFrequencies: 0,
+    frequencyTrips: 0,
   };
 }
 
@@ -175,6 +190,7 @@ export class FeedBuilder {
     routes: 0,
     stops: 0,
     trips: 0,
+    frequencies: 0,
     stop_times: 0,
     calendar: 0,
     calendar_dates: 0,
@@ -202,6 +218,8 @@ export class FeedBuilder {
   private readonly stopLat: number[] = [];
   private readonly stopLon: number[] = [];
   private readonly stopIndex = new Map<string, number>();
+  /** Raw platform id -> raw id of its station (parent_station), so riders see one stop per station. */
+  private readonly stopParent = new Map<string, string>();
   private readonly stopRoutes: (Set<number> | undefined)[] = [];
   /** Last route recorded for each stop: skips the Set work when trips of one route come in a row. */
   private readonly stopLastRoute: number[] = [];
@@ -209,14 +227,24 @@ export class FeedBuilder {
   private readonly calendars: Calendar[] = [];
   private readonly calendarDates: CalendarDate[] = [];
 
+  /** Frequency windows of trips listed in frequencies.txt, by timetable trip index. */
+  private readonly frequencies = new Map<number, { start: number; end: number; headway: number }[]>();
+  /** Calls of those trips: a template whose times only give the offsets between stops. */
+  private readonly templateCalls = new Map<number, { stop: number; sequence: number; time: number }[]>();
+
   private readonly shapePoints = new Map<string, ShapeAccumulator>();
   private lastShapeKey: string | undefined;
   private lastShape: ShapeAccumulator | undefined;
 
+  /**
+   * `today` (YYYYMMDD, Buenos Aires by default) only matters for feeds whose expired calendar
+   * is projected (StaticFeed.expiredCalendar).
+   */
   constructor(
     private readonly connector: RegionConnector,
     private readonly feed: StaticFeed,
     timetable?: Timetable,
+    private readonly today: string = todayInBuenosAires(),
   ) {
     this.timetable = timetable ?? new Timetable();
     this.region = connector.id;
@@ -240,6 +268,8 @@ export class FeedBuilder {
         return (row) => this.addStop(row);
       case "trips":
         return (row) => this.addTrip(row);
+      case "frequencies":
+        return (row) => this.addFrequency(row);
       case "stop_times":
         return (row) => this.addStopTime(row);
       case "calendar":
@@ -261,6 +291,7 @@ export class FeedBuilder {
     if (REQUIRED.includes(file) && this.rowsSeen[file] === 0) {
       throw new Error(`[${this.connector.id}/${this.feed.id}] missing or empty ${file}.txt`);
     }
+    if (file === "stop_times") this.expandFrequencies();
   }
 
   private addAgency(a: Record<string, string>): void {
@@ -300,6 +331,7 @@ export class FeedBuilder {
     this.rowsSeen.stops++;
     // Keep platforms/stations (0/1); drop entrances, generic nodes and boarding areas.
     if (s.location_type && s.location_type !== "0" && s.location_type !== "1") return;
+    if (s.location_type !== "1" && s.parent_station) this.stopParent.set(s.stop_id, s.parent_station);
     const lat = parseCoordinate(s.stop_lat, 90);
     const lon = parseCoordinate(s.stop_lon, 180);
     if (Number.isNaN(lat) || Number.isNaN(lon)) {
@@ -308,7 +340,7 @@ export class FeedBuilder {
     }
     this.stopIndex.set(s.stop_id, this.stopRaw.length);
     this.stopRaw.push(s.stop_id);
-    this.stopName.push(s.stop_name);
+    this.stopName.push(this.feed.fixStopName ? this.feed.fixStopName(s.stop_name ?? "") : s.stop_name);
     this.stopLat.push(lat);
     this.stopLon.push(lon);
     this.stopRoutes.push(undefined);
@@ -336,6 +368,50 @@ export class FeedBuilder {
     this.tripRoute.push(route);
   }
 
+  private addFrequency(f: Record<string, string>): void {
+    this.rowsSeen.frequencies++;
+    const trip = this.tripIndex.get(f.trip_id);
+    const start = parseGtfsTime(f.start_time);
+    const end = parseGtfsTime(f.end_time);
+    const headway = parseInteger(f.headway_secs);
+    if (trip === undefined || !(start <= MAX_COLUMN_VALUE) || !(end <= MAX_COLUMN_VALUE) || !(headway > 0) || end <= start) {
+      this.stats.invalidFrequencies++;
+      return;
+    }
+    let windows = this.frequencies.get(trip);
+    if (!windows) this.frequencies.set(trip, (windows = []));
+    windows.push({ start, end, headway });
+  }
+
+  /**
+   * Turns each frequency-based trip into one trip per departure: from start_time, every
+   * headway_secs, while before end_time (the convention of OpenTripPlanner and most
+   * consumers). The template's own times only give the offsets between its stops, so the
+   * template trip itself keeps no calls.
+   */
+  private expandFrequencies(): void {
+    const tt = this.timetable;
+    for (const [template, windows] of this.frequencies) {
+      const calls = this.templateCalls.get(template);
+      if (!calls || calls.length === 0) continue;
+      calls.sort((a, b) => a.sequence - b.sequence);
+      const offset = calls[0].time;
+      const base = tt.trips[template];
+      const route = this.tripRoute[template - this.tripStart];
+      const starts = new Set<number>();
+      for (const w of windows) for (let t = w.start; t < w.end; t += w.headway) starts.add(t);
+      for (const start of [...starts].sort((a, b) => a - b)) {
+        const last = calls[calls.length - 1].time - offset + start;
+        if (last > MAX_COLUMN_VALUE) continue;
+        const trip = tt.addTrip({ ...base, id: `${base.id}@${formatGtfsTime(start)}` });
+        this.tripRoute.push(route);
+        for (const call of calls) tt.addRow(trip, call.stop, call.sequence, call.time - offset + start);
+        this.stats.frequencyTrips++;
+      }
+    }
+    this.templateCalls.clear();
+  }
+
   private addStopTime(st: Record<string, string>): void {
     this.rowsSeen.stop_times++;
     const departure = parseGtfsTime(st.departure_time || st.arrival_time);
@@ -351,13 +427,19 @@ export class FeedBuilder {
       this.stats.stopTimesBadSequence++;
       return;
     }
-    const stop = this.stopIndex.get(st.stop_id);
+    // A platform whose station is in the network counts as the station: one stop per station, both directions.
+    const parent = this.stopParent.get(st.stop_id);
+    const stop = (parent !== undefined ? this.stopIndex.get(parent) : undefined) ?? this.stopIndex.get(st.stop_id);
+    const template = this.frequencies.has(trip) ? this.templateCalls : undefined;
     if (stop === undefined) {
       this.stats.stopTimesWithoutStop++;
-      this.timetable.addRow(trip, this.timetable.phantomStop(this.id(st.stop_id)), sequence, departure);
+      const phantom = this.timetable.phantomStop(this.id(st.stop_id));
+      if (template) addTemplateCall(template, trip, { stop: phantom, sequence, time: departure });
+      else this.timetable.addRow(trip, phantom, sequence, departure);
       return;
     }
-    this.timetable.addRow(trip, stop, sequence, departure);
+    if (template) addTemplateCall(template, trip, { stop, sequence, time: departure });
+    else this.timetable.addRow(trip, stop, sequence, departure);
     // Which routes serve each stop, derived from the timetable.
     const route = this.tripRoute[trip - this.tripStart];
     if (this.stopLastRoute[stop] !== route) {
@@ -454,6 +536,7 @@ export class FeedBuilder {
       [...new Set(trips.map((t) => t.serviceId))],
       this.stats,
       this.warnings,
+      this.feed.expiredCalendar === "project" ? this.today : undefined,
     );
     describeStats(this.stats, this.warnings);
 
@@ -493,7 +576,7 @@ export class FeedBuilder {
         const i = order ? order[k] : k;
         coordinates[k] = [acc.coords[2 * i], acc.coords[2 * i + 1]];
       }
-      shapes.push({ id: this.id(rawId), coordinates });
+      shapes.push({ id: this.id(rawId), coordinates: simplifyLine(coordinates) });
     }
     return shapes;
   }
@@ -577,11 +660,24 @@ export function normalizeFeed(
   return toNormalizedFeed(builder.finish());
 }
 
+function addTemplateCall(
+  calls: Map<number, { stop: number; sequence: number; time: number }[]>,
+  trip: number,
+  call: { stop: number; sequence: number; time: number },
+): void {
+  const list = calls.get(trip);
+  if (list) list.push(call);
+  else calls.set(trip, [call]);
+}
+
 /**
  * Calendars and their coverage. With calendar.txt we trust it; with only calendar_dates.txt
  * its additions already switch services on for those dates, so nothing is invented; with
- * neither (the CABA bus feed) every service used by a trip is assumed to run every day,
- * because "no calendar" must not mean "no service".
+ * neither every service used by a trip is assumed to run every day, because "no calendar"
+ * must not mean "no service".
+ *
+ * `projectAfter` (a YYYYMMDD date) is set for feeds that opted into projection: when their
+ * calendar ended before that date, its week pattern is repeated on every date instead.
  */
 function buildCalendars(
   calendars: Calendar[],
@@ -589,6 +685,7 @@ function buildCalendars(
   usedServices: string[],
   stats: FeedStats,
   warnings: string[],
+  projectAfter?: string,
 ): { calendars: Calendar[]; calendarDates: CalendarDate[]; validity: NetworkValidity } {
   if (calendars.length === 0 && calendarDates.length === 0) {
     for (const serviceId of usedServices) {
@@ -612,7 +709,29 @@ function buildCalendars(
   for (const d of calendarDates) if (d.exceptionType === 1) covered.add(d.serviceId);
   stats.servicesWithoutCalendar = usedServices.filter((s) => !covered.has(s)).length;
 
-  return { calendars, calendarDates, validity: computeValidity(calendars, calendarDates) };
+  const validity = computeValidity(calendars, calendarDates);
+  if (projectAfter !== undefined && validity.start !== null && validity.end !== null && validity.end < projectAfter) {
+    const projected = projectWeekPattern(calendars, calendarDates, validity.start, validity.end);
+    stats.projectedCalendars = projected.calendars.length;
+    const from = projected.learnedFrom;
+    warnings.push(
+      `CALENDARIO PROYECTADO: el calendario terminó el ${formatGtfsDate(validity.end)}. Se repite su semana tipo ` +
+        `(del ${formatGtfsDate(from.start)} al ${formatGtfsDate(from.end)}) en todas las fechas con ` +
+        `${projected.calendars.length} service_id; los horarios son de referencia.`,
+    );
+    if (projected.dropped.length > 0) {
+      warnings.push(
+        `${projected.dropped.length} service_id de fechas sueltas (feriados u ocasionales) no se proyectan: ` +
+          `${projected.dropped.join(", ")}.`,
+      );
+    }
+    return {
+      calendars: projected.calendars,
+      calendarDates: [],
+      validity: { start: null, end: null, assumed: true, projectedFrom: { ...projected.learnedFrom } },
+    };
+  }
+  return { calendars, calendarDates, validity };
 }
 
 /**
@@ -644,6 +763,7 @@ function describeStats(stats: FeedStats, warnings: string[]): void {
   note(stats.tripsWithoutRoute, "viaje(s) descartado(s) porque su route_id no existe en routes.txt.");
   note(stats.stopTimesWithoutTrip, "fila(s) de stop_times descartada(s) porque su viaje no existe o fue descartado.");
   note(stats.stopTimesBadSequence, "fila(s) de stop_times descartada(s) por stop_sequence inválido.");
+  note(stats.invalidFrequencies, "fila(s) de frequencies descartada(s) (viaje inexistente, horas ilegibles o intervalo no positivo).");
   note(
     stats.stopTimesWithoutStop,
     "fila(s) de stop_times apuntan a paradas inexistentes o descartadas; no generan salidas ni ruteo.",

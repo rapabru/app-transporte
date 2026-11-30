@@ -139,3 +139,24 @@ describe("describeValidity", () => {
     expect(formatGtfsDate("n/a")).toBe("n/a");
   });
 });
+
+describe("projected calendars", () => {
+  const projected = { start: null, end: null, assumed: true, projectedFrom: { start: "20190928", end: "20191231" } };
+
+  it("says which dates are being repeated, without a date range of its own", () => {
+    expect(describeValidity(projected, "20261129")).toBe(
+      "CALENDARIO PROYECTADO: se repite la semana tipo del 28/09/2019 al 31/12/2019 en todas las fechas",
+    );
+  });
+
+  it("spans every projected feed when merging, and stays assumed", () => {
+    const trains = { start: null, end: null, assumed: true, projectedFrom: { start: "20200201", end: "20200430" } };
+    expect(mergeValidity([projected, trains])).toEqual({
+      start: null,
+      end: null,
+      assumed: true,
+      projectedFrom: { start: "20190928", end: "20200430" },
+    });
+    expect(mergeValidity([{ start: "20260101", end: "20261231", assumed: false }])).not.toHaveProperty("projectedFrom");
+  });
+});

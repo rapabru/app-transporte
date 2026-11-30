@@ -3,7 +3,7 @@
 
 import { createEngine, type PlanRequest, type Schedule } from "./engine";
 import type { DatedJourneys } from "./plan-day";
-import type { RoutingBundle } from "./types";
+import type { PackedRoutingBundle } from "./types";
 
 export type RoutingRequest =
   | { type: "load"; region: string; url: string; schedule: Schedule }
@@ -44,5 +44,5 @@ self.onmessage = async (event: MessageEvent<RoutingRequest>) => {
 async function fetchEngine(url: string, schedule: Schedule): Promise<Engine> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
-  return createEngine((await res.json()) as RoutingBundle, schedule);
+  return createEngine((await res.json()) as PackedRoutingBundle, schedule);
 }

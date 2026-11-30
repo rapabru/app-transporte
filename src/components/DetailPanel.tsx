@@ -3,6 +3,7 @@
 import { Star, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useStopArrivals, useStopDepartures } from "@/lib/data/queries";
+import { formatHeadsign, uniqueBy } from "@/lib/display";
 import { MODE_META } from "@/lib/model/modes";
 import type { NetworkBundle, Route } from "@/lib/model/types";
 import { classifyFreshness } from "@/lib/realtime/freshness";
@@ -72,7 +73,10 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
         <div>
           <h2 className="text-base font-semibold">{stop?.name ?? route?.longName}</h2>
           <div className="mt-1 flex flex-wrap gap-1">
-            {(stop ? stop.routeIds.map((id) => routeById.get(id)!) : [route!]).filter(Boolean).map((r) => (
+            {uniqueBy(
+              (stop ? stop.routeIds.map((id) => routeById.get(id)!) : [route!]).filter(Boolean),
+              (r) => `${r.mode}|${r.shortName || r.longName}`,
+            ).map((r) => (
               <button key={r.id} onClick={() => select({ kind: "route", id: r.id })} title={r.longName}>
                 <RouteChip route={r} />
               </button>
@@ -144,7 +148,7 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
                 return (
                   <li key={`${d.routeId}-${d.at}-${i}`} className="flex items-center gap-3 py-2">
                     {r && <RouteChip route={r} />}
-                    <span className="min-w-0 flex-1 truncate text-sm">a {d.headsign}</span>
+                    <span className="min-w-0 flex-1 truncate text-sm">{formatHeadsign(d.headsign)}</span>
                     <span className="text-right text-sm tabular-nums">
                       {/* Beyond an hour the clock time reads better than a countdown. */}
                       {min < 60 && <span className="font-semibold">{min <= 0 ? "ahora" : `${min} min`}</span>}

@@ -160,7 +160,7 @@ function generateFeed(dir: string, targetRows: number): FeedShape {
 /** The region the benchmark ingests: the real AMBA connector, pointed at the synthetic feed. */
 async function benchConnector(): Promise<RegionConnector> {
   const { CONNECTORS } = await import("../src/lib/connectors");
-  return { ...CONNECTORS.amba, feeds: [{ id: "bench", dir: "bench" }] };
+  return { ...CONNECTORS.amba, feeds: [{ id: "bench", dir: "bench" }], sampleFeeds: [] };
 }
 
 async function runIngest(root: string) {

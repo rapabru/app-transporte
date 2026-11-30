@@ -115,13 +115,23 @@ export interface NetworkValidity {
   start: string | null;
   /** Last service date covered, as YYYYMMDD; null when unknown. */
   end: string | null;
-  /** True when the calendar was synthesized because the feed shipped none, so the dates are a guess. */
+  /**
+   * True when the calendar was synthesized (the feed shipped none) or projected (it had
+   * expired), so whether a trip runs on a given date is a guess.
+   */
   assumed: boolean;
+  /**
+   * Set when an expired calendar was projected onto every date: the dates (YYYYMMDD) whose
+   * week pattern is being repeated. With several feeds, the span of all of them.
+   */
+  projectedFrom?: { start: string; end: string };
 }
 
 export interface NetworkBundle {
   region: RegionId;
   generatedAt: string;
+  /** True when the bundle was built from the generated sample feeds, not from real data. */
+  sample?: boolean;
   /** Absent in bundles generated before validity tracking existed. */
   validity?: NetworkValidity;
   agencies: Agency[];

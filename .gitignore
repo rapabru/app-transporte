@@ -45,6 +45,10 @@ next-env.d.ts
 /public/data/
 /public/vendor/
 
+# real GTFS feeds and their zips (npm run gtfs:fetch); only the generated samples are committed
+/data/gtfs/*/*
+!/data/gtfs/*/sample/
+
 # supabase CLI local state
 /supabase/.temp
 /supabase/.branches

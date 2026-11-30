@@ -6,9 +6,9 @@ import { CONNECTORS } from "@/lib/connectors";
 import type { RegionConnector } from "@/lib/connectors/types";
 import { laplata } from "@/lib/connectors/laplata";
 import type { Departure, DepartureIndex, StopTime, Trip } from "@/lib/model/types";
-import { buildRoutingBundle, serializeRoutingBundle } from "@/lib/routing/build";
+import { buildRoutingBundle, packRoutingBundle, serializeRoutingBundle } from "@/lib/routing/build";
 import { activeServices } from "@/lib/schedule/departures";
-import { parseCsv, parseGtfsTime } from "./csv";
+import { formatGtfsTime, parseCsv, parseGtfsTime } from "./csv";
 import {
   buildDepartureIndex,
   FeedBuilder,
@@ -546,7 +546,7 @@ function sampleTables(feedDir: string): { dir: string; tables: GtfsTables } {
 }
 
 describe("streaming engine", () => {
-  const feeds = Object.values(CONNECTORS).flatMap((connector) => connector.feeds.map((feed) => ({ connector, feed })));
+  const feeds = Object.values(CONNECTORS).flatMap((connector) => connector.sampleFeeds.map((feed) => ({ connector, feed })));
 
   it.each(feeds.map(({ connector, feed }) => [`${connector.id}/${feed.id}`, connector, feed] as const))(
     "streams %s from disk to the same feed normalizeFeed builds from whole tables",
@@ -604,7 +604,14 @@ OESTE,FDS,t2,Plaza Moreno,1`),
 
     let streamed = "";
     serializeRoutingBundle("laplata", merged.bundle.stops, timetable, (text) => (streamed += text));
-    expect(streamed).toBe(JSON.stringify(buildRoutingBundle("laplata", expected.bundle.stops, expected.trips, expected.stopTimes)));
+    expect(streamed).toBe(
+      JSON.stringify(
+        packRoutingBundle(
+          buildRoutingBundle("laplata", expected.bundle.stops, expected.trips, expected.stopTimes),
+          expected.trips.map((t) => t.serviceId),
+        ),
+      ),
+    );
   });
 
   it("refuses to merge feeds that were not built in order on one timetable", () => {
@@ -723,5 +730,63 @@ describe("buildDepartureIndex against the original algorithm", () => {
       const actual = buildDepartureIndex(trips, stopTimes);
       expect(JSON.stringify(actual), `seed ${seed}`).toBe(JSON.stringify(referenceDepartureIndex(trips, stopTimes)));
     }
+  });
+});
+
+describe("frequencies.txt", () => {
+  const subte = feedOf({
+    trips: csv(`route_id,service_id,trip_id,trip_headsign,direction_id
+OESTE,LAB,f1,Plaza Moreno,0
+COSTERA,LAB,t1,Constitución,0`),
+    // The template's times only say that c is 10 minutes after a.
+    stop_times: csv(`trip_id,arrival_time,departure_time,stop_id,stop_sequence
+f1,12:00:00,12:00:00,a,1
+f1,12:10:00,12:10:00,c,2
+t1,23:50:00,23:50:00,a,1
+t1,24:30:00,24:30:00,b,2`),
+    frequencies: csv(`trip_id,start_time,end_time,headway_secs,exact_times
+f1,06:00:00,06:30:00,600,1
+f1,06:30:00,07:00:00,900,1
+f1,08:00:00,07:00:00,600,1
+nope,06:00:00,07:00:00,600,1`),
+  });
+
+  it("runs the template every headway, from start_time and before end_time", () => {
+    const departuresAtA = buildDepartureIndex(subte.trips, subte.stopTimes)["laplata:t:a"]
+      .filter((d) => d.routeId === "laplata:t:OESTE")
+      .map((d) => formatGtfsTime(d.time));
+    expect(departuresAtA).toEqual(["06:00:00", "06:10:00", "06:20:00", "06:30:00", "06:45:00"]);
+    const at645 = subte.stopTimes.filter((st) => st.tripId === "laplata:t:f1@06:45:00");
+    expect(at645.map((st) => [st.stopId, formatGtfsTime(st.departure)])).toEqual([
+      ["laplata:t:a", "06:45:00"],
+      ["laplata:t:c", "06:55:00"],
+    ]);
+  });
+
+  it("keeps the template trip without calls, leaves other trips alone and counts bad rows", () => {
+    expect(subte.stopTimes.some((st) => st.tripId === "laplata:t:f1")).toBe(false);
+    expect(subte.stopTimes.filter((st) => st.tripId === "laplata:t:t1")).toHaveLength(2);
+    expect(subte.stats.frequencyTrips).toBe(5);
+    expect(subte.stats.invalidFrequencies).toBe(2);
+  });
+});
+
+describe("stations with platforms", () => {
+  it("serves trips at platforms from their parent station, once per station", () => {
+    const feed = feedOf({
+      stops: csv(`stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station
+CAT,Catalinas,-34.597,-58.371,1,
+CATN,Catalinas,-34.5971,-58.3711,0,CAT
+CATS,Catalinas,-34.5969,-58.3709,0,CAT
+b,Constitución,-34.6,-58.3,0,
+c,Plaza Moreno,-34.92,-57.95,0,`),
+      stop_times: csv(`trip_id,arrival_time,departure_time,stop_id,stop_sequence
+t1,08:00:00,08:00:00,CATN,1
+t1,08:10:00,08:10:00,b,2
+t2,09:00:00,09:00:00,c,1
+t2,09:10:00,09:10:00,CATS,2`),
+    });
+    expect(feed.stops.map((s) => s.name).sort()).toEqual(["Catalinas", "Constitución", "Plaza Moreno"]);
+    expect(feed.stopTimes.filter((st) => st.stopId === "laplata:t:CAT")).toHaveLength(2);
   });
 });

@@ -4,19 +4,32 @@
 //   public/data/<region>/departures/<stop>.json  scheduled departures, one file per stop
 //   public/data/<region>/routing.json     patterns and trips for the journey planner
 //
-//   npm run gtfs:ingest
+//   npm run gtfs:ingest              real feeds where they are on disk, samples elsewhere
+//   npm run gtfs:ingest -- --sample  samples only (what the tests read)
+//   npm run gtfs:ingest -- --real    real feeds or fail (npm run gtfs:fetch downloads them)
+//
+// GTFS_SOURCE=auto|real|sample does the same as the flags.
 //
 // Files are streamed, so a multi-gigabyte stop_times.txt is fine. Stale or unverifiable
 // calendars are reported, never fatal: the app still ships the timetable and warns the rider.
 
 import { join } from "node:path";
 import { CONNECTORS } from "../src/lib/connectors";
-import { ingestRegion } from "../src/lib/gtfs/pipeline";
+import { type FeedSource, ingestRegion, selectFeeds } from "../src/lib/gtfs/pipeline";
 import { classifyValidity, describeValidity, formatGtfsDate, todayInBuenosAires } from "../src/lib/gtfs/validity";
 
 const gtfsRoot = join(process.cwd(), "data", "gtfs");
 const outRoot = join(process.cwd(), "public", "data");
 const today = todayInBuenosAires();
+
+function feedSource(): FeedSource {
+  if (process.argv.includes("--sample")) return "sample";
+  if (process.argv.includes("--real")) return "real";
+  const env = process.env.GTFS_SOURCE;
+  if (env === "sample" || env === "real" || env === "auto") return env;
+  if (env) throw new Error(`GTFS_SOURCE=${env} no es válido: usá auto, real o sample`);
+  return "auto";
+}
 
 /** Only files this big are worth a progress line; the samples read in milliseconds. */
 const PROGRESS_MIN_ROWS = 500_000;
@@ -26,12 +39,24 @@ const flagged: string[] = [];
 const kb = (bytes: number) => (bytes / 1024).toFixed(0);
 
 async function main() {
-  console.log(`Ingesta GTFS. Fecha de hoy en Buenos Aires: ${formatGtfsDate(today)}.`);
+  const source = feedSource();
+  console.log(`Ingesta GTFS (${source}). Fecha de hoy en Buenos Aires: ${formatGtfsDate(today)}.`);
 
   for (const connector of Object.values(CONNECTORS)) {
-    const report = await ingestRegion(connector, {
+    const selection = selectFeeds(connector, gtfsRoot, source);
+    if (selection.missing.length > 0) {
+      console.warn(
+        `[${connector.id}] faltan los feeds reales ${selection.missing.map((f) => f.id).join(", ")}: ` +
+          "se usan los de ejemplo (npm run gtfs:fetch los descarga).",
+      );
+    } else if (selection.kind === "sample") {
+      console.log(`[${connector.id}] datos de ejemplo.`);
+    }
+    const report = await ingestRegion({ ...connector, feeds: selection.feeds }, {
       gtfsRoot,
       outRoot,
+      today,
+      sample: selection.kind === "sample",
       onProgress: (message, rows) => {
         if (rows >= PROGRESS_MIN_ROWS) console.log(`  ${message}`);
       },

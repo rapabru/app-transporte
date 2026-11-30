@@ -23,6 +23,38 @@ export interface IngestOptions {
   outRoot: string;
   /** Called with a Spanish one-liner as each file is read and each output is written. */
   onProgress?: ProgressHandler;
+  /** YYYYMMDD that expired calendars are compared with; today in Buenos Aires by default. */
+  today?: string;
+  /** The feeds are the generated samples: the bundle says so, and the app warns riders. */
+  sample?: boolean;
+}
+
+/** Which feeds to ingest: the real ones when they are on disk ("auto"), or forced either way. */
+export type FeedSource = "auto" | "real" | "sample";
+
+export interface FeedSelection {
+  feeds: StaticFeed[];
+  kind: "real" | "sample";
+  /** Real feeds that were wanted but are not on disk (only filled in "auto" mode). */
+  missing: StaticFeed[];
+}
+
+/**
+ * The feeds to ingest for a region. "auto" takes the real feeds only when every one of them
+ * is on disk, so a region never mixes real and sample data; "real" insists on them.
+ */
+export function selectFeeds(connector: RegionConnector, gtfsRoot: string, source: FeedSource): FeedSelection {
+  if (source === "sample" || connector.feeds.length === 0) {
+    return { feeds: connector.sampleFeeds, kind: "sample", missing: [] };
+  }
+  const missing = connector.feeds.filter((feed) => !existsSync(join(gtfsRoot, feed.dir, "stop_times.txt")));
+  if (missing.length === 0) return { feeds: connector.feeds, kind: "real", missing: [] };
+  if (source === "real") {
+    throw new Error(
+      `[${connector.id}] faltan los feeds ${missing.map((f) => f.id).join(", ")}; ejecutá npm run gtfs:fetch`,
+    );
+  }
+  return { feeds: connector.sampleFeeds, kind: "sample", missing };
 }
 
 export interface FeedReport {
@@ -85,8 +117,9 @@ export async function loadFeedDir(
   dir: string,
   timetable?: Timetable,
   onProgress?: ProgressHandler,
+  today?: string,
 ): Promise<FeedData> {
-  const builder = new FeedBuilder(connector, feed, timetable);
+  const builder = new FeedBuilder(connector, feed, timetable, today);
   for (const file of GTFS_FILES) {
     const path = join(dir, `${file}.txt`);
     if (existsSync(path)) {
@@ -104,18 +137,23 @@ export async function loadFeedDir(
   return builder.finish();
 }
 
-/** Ingests every feed of a region and replaces `<outRoot>/<region>/`. */
+/** Ingests every feed in `connector.feeds` and replaces `<outRoot>/<region>/`. */
 export async function ingestRegion(connector: RegionConnector, options: IngestOptions): Promise<RegionReport> {
-  const { gtfsRoot, outRoot, onProgress } = options;
+  const { gtfsRoot, outRoot, onProgress, today, sample } = options;
+  if (connector.feeds.length === 0) throw new Error(`[${connector.id}] no hay feeds para ingerir (ver selectFeeds)`);
   const timetable = new Timetable();
   const feeds: FeedData[] = [];
   for (const feed of connector.feeds) {
     const dir = join(gtfsRoot, feed.dir);
-    if (!existsSync(dir)) throw new Error(`[${connector.id}/${feed.id}] no se encontró ${dir}; ejecutá npm run gtfs:sample`);
-    feeds.push(await loadFeedDir(connector, feed, dir, timetable, onProgress));
+    if (!existsSync(dir)) {
+      const hint = feed.download ? "npm run gtfs:fetch" : "npm run gtfs:sample";
+      throw new Error(`[${connector.id}/${feed.id}] no se encontró ${dir}; ejecutá ${hint}`);
+    }
+    feeds.push(await loadFeedDir(connector, feed, dir, timetable, onProgress, today));
   }
 
   const { bundle } = mergeFeedData(connector.id, feeds);
+  if (sample) bundle.sample = true;
   const outDir = join(outRoot, connector.id);
   rmSync(outDir, { recursive: true, force: true });
   mkdirSync(join(outDir, "departures"), { recursive: true });

@@ -4,24 +4,31 @@ App de transporte público multimodal para CABA/AMBA, La Plata y Córdoba:
 subte, tren, colectivo e interurbano, con prioridad en baja latencia, uso sin
 conexión y degradación a horarios programados cuando no hay datos en vivo.
 
-> **Estado:** funciona de punta a punta con **datos de ejemplo**. Los horarios se
-> generan con frecuencias fijas y las coordenadas son aproximadas; no sirven
-> para viajar. Faltan las fuentes reales y sus credenciales (ver "Próximos pasos").
+> **Estado:** CABA/AMBA corre con los **GTFS públicos de colectivos, trenes y subte** del Gobierno de
+> la Ciudad, que son viejos (colectivos: sept.–dic. 2019; trenes: feb.–abr. 2020; subte: hasta dic.
+> 2021). La app repite su semana tipo y avisa que son horarios de referencia. Faltan el tiempo real
+> (credenciales de la API de Transporte BA) y los feeds de La Plata y Córdoba, que siguen con **datos de ejemplo**.
 
 ## Puesta en marcha
 
 ```bash
 npm install           # requiere Node 24 o superior
 npm run gtfs:sample   # genera GTFS de ejemplo en data/gtfs/<región>/sample
+npm run gtfs:fetch    # opcional: baja los GTFS reales (~200 MB) a data/gtfs/<región>/<feed>
+                      # (npm run gtfs:fetch -- amba/subte baja uno solo)
 npm run dev           # copia el worker de MapLibre, ingesta el GTFS y levanta Next.js
 ```
+
+Los feeds reales no se suben al repo. Sin ellos, cada región usa sus datos de ejemplo.
 
 Variables de entorno: copiá `.env.example` a `.env.local` (todas son opcionales en desarrollo).
 
 | Comando | Qué hace |
 | --- | --- |
 | `npm run check` | typecheck + lint (sin avisos) + tests |
-| `npm test` | tests; antes regenera `public/data` (los tests de búsqueda lo leen) |
+| `npm test` | tests; antes regenera `public/data` **con los datos de ejemplo** (los tests de búsqueda lo leen) |
+| `npm run gtfs:fetch [región]` | baja y descomprime los GTFS reales que declara cada conector |
+| `npm run gtfs:ingest [-- --sample\|--real]` | GTFS -> `public/data`; por defecto, reales donde estén bajados |
 | `npm run lint` / `typecheck` / `build` | como indican sus nombres |
 | `npm run audit:prod` | `npm audit` solo de dependencias de producción |
 | `npm run bench:ingest [filas]` | mide tiempo y memoria de la ingesta con un GTFS sintético grande |
@@ -32,7 +39,8 @@ Los tests no dependen de la zona horaria del proceso (se corren en CI con UTC y 
 ## Arquitectura
 
 ```
-data/gtfs/<región>/<feed>/*.txt      GTFS estático (hoy: ejemplos generados)
+data/gtfs/<región>/<feed>/*.txt      GTFS estático: reales (no versionados) y sample/ (generados)
+scripts/fetch-gtfs.ts                descarga de los GTFS reales
 scripts/make-sample-gtfs.ts          generador de los feeds de ejemplo
 scripts/ingest.ts                    GTFS -> public/data/<región>/
   network.json                       líneas, paradas, recorridos, calendarios y vigencia
@@ -41,7 +49,7 @@ scripts/ingest.ts                    GTFS -> public/data/<región>/
   departures/<parada>.json           salidas programadas, un archivo por parada
 src/lib/model/types.ts               modelo normalizado (Agency, Route, Stop, Trip, NetworkValidity…)
 src/lib/gtfs/                        parser CSV en streaming, normalización, vigencia
-src/lib/connectors/<región>/         qué feeds usa cada región y cómo clasificar sus líneas
+src/lib/connectors/<región>/         feeds reales y de ejemplo de cada región, y cómo clasificar sus líneas
 src/lib/schedule/                    calendarios, feriados, próximas salidas y zonas horarias
 src/lib/routing/                     RAPTOR y combinación de días de servicio
 src/lib/search/                      índice MiniSearch, ejecutado en un Web Worker
@@ -75,7 +83,24 @@ Decisiones:
 - **Sin `calendar.txt`:** con `calendar_dates.txt` se usan solo esas fechas; sin ninguno de los dos se
   sintetiza un calendario que rige todos los días y se marca `assumed`. Así el feed real de colectivos
   de CABA (que no trae calendario) no queda sin servicio.
+- **Calendario vencido proyectado:** un feed con `expiredCalendar: "project"` cuyo calendario ya terminó
+  repite su semana tipo en todas las fechas. Un service_id pertenece a un día de la semana si corre en al
+  menos la mitad de esas fechas (se mira el último año del calendario, que es lo que informa `projectedFrom`). Los de fechas sueltas, como el
+  servicio de feriados de los colectivos, se descartan y se avisa. La vigencia queda `assumed` con
+  `projectedFrom`, y la app muestra "Horarios de referencia: se repiten los de … según el día de la semana".
+- **Reales o de ejemplo:** una región usa sus feeds reales solo si están todos bajados (nunca mezcla);
+  si no, los de ejemplo, y `network.json` lleva `sample: true` para que la app lo diga.
+- **`frequencies.txt`:** un viaje con frecuencias se repite desde `start_time`, cada `headway_secs`, mientras
+  no llegue a `end_time`; sus horarios en `stop_times` solo dan los tiempos entre paradas (así viene el subte).
+- **Andenes y estaciones:** un andén con `parent_station` cuenta como su estación, así se ve una sola
+  "Catalinas" con las salidas de los dos sentidos.
+- **Nombres dañados:** cada feed puede corregir nombres de parada (`fixStopName`). El de colectivos de CABA
+  perdió la Ñ y el º ("SAENZ PE?A", "1? DE AGOSTO") y se reparan al ingerir.
 - Se descartan, con contador y aviso, paradas y puntos de recorrido con coordenadas inválidas.
+- Los recorridos se simplifican (Douglas-Peucker, 3 m): con los colectivos reales pasan de 884 mil a 226 mil puntos.
+- Con los feeds reales de CABA (29,3 millones de filas de `stop_times`) la ingesta tarda ~33 s y usa ~1,3 GB.
+  Resultado: `network.json` 15 MB (2,8 MB con gzip), `routing.json` 7,4 MB (1,4 MB con gzip) y 43.287
+  archivos de salidas (474 MB en total, el más grande 202 KB).
 
 ## Tiempo real (Fase 2, sin credenciales)
 
@@ -100,10 +125,16 @@ Decisiones:
   combinaciones, con filtro "solo líneas con monitoreo en vivo" y selector de salida
   (ahora, o una hora de hoy o de mañana). Las llegadas después de medianoche se marcan "día siguiente".
 - Se calcula en un Web Worker (`routing.worker.ts`): descarga `routing.json` solo al abrir un plan y el mapa no se traba.
-- Limitaciones: no combina un
-  viaje de la noche anterior con un trasbordo a uno de hoy, y todavía no incorpora tiempo real.
-  `routing.json` es una sola descarga por región: con datos reales del AMBA habrá que partirlo por zona
-  o cargarlo bajo demanda (un feed sintético de 3 millones de filas ya da ~22 MB).
+- **Formato compacto de `routing.json` (versión 2):** los viajes de un patrón casi siempre comparten los
+  tiempos entre paradas, así que cada juego distinto de tiempos se guarda una vez (perfil) y cada viaje es
+  su primera salida más un perfil. Con los colectivos reales: 29 millones de horarios -> 3.133 perfiles y
+  441 mil viajes; el archivo pasa de 189 MB a 7,4 MB sin perder información. El ruteador lo lee sin expandirlo
+  (~0,4 s para armarse y ~45 ms por consulta en una computadora).
+- **Viajes que se adelantan:** RAPTOR supone que en un patrón ningún viaje pasa a otro. Los datos reales
+  no lo cumplen (un rápido que sale después y llega antes), así que el ruteador parte esos patrones en
+  grupos donde nadie adelanta a nadie. Sin eso, podía subir a un colectivo que ya había pasado.
+- Limitaciones: no combina un viaje de la noche anterior con un trasbordo a uno de hoy, y todavía no
+  incorpora tiempo real.
 
 ## Uso sin conexión y favoritos (Fase 4)
 
@@ -157,10 +188,12 @@ Decisiones:
 
 ## Próximos pasos
 
-1. Fase 0: confirmar fuentes reales (API Transporte BA, GTFS de Trenes Argentinos,
-   La Plata, Córdoba), pedir credenciales y reemplazar los feeds `sample` en cada conector.
-   El GTFS de trenes publicado está vencido (2020) y el de colectivos no trae calendario ni `feed_info`.
-2. Fase 2: conectores reales y caché en Redis (Upstash) con la misma interfaz que `createTtlCache`
+1. Fuentes: credenciales de la API de Transporte BA (tiempo real y feeds vigentes) y feeds de La Plata
+   y Córdoba. Los servicios de feriados no se proyectan: en un feriado se muestran los horarios del día de la semana.
+2. Despliegue con datos reales: el build baja los feeds solo si se corre `npm run gtfs:fetch` antes;
+   sin eso publica los de ejemplo. Los 474 MB de salidas por parada conviene servirlos desde un
+   almacenamiento aparte (o agruparlos) en lugar de `public/`.
+3. `network.json` sigue en 15 MB con los datos reales: las paradas (9,9 MB) podrían ir en columnas.
+4. Fase 2: conectores reales y caché en Redis (Upstash) con la misma interfaz que `createTtlCache`
    (los limitadores de reportes también pasarían a Redis).
-3. Ruteo con datos reales: `routing.json` partido por zona o bajo demanda.
-4. Reportes: crear el proyecto de Supabase, aplicar las dos migraciones y programar `purge_reports`.
+5. Reportes: crear el proyecto de Supabase, aplicar las dos migraciones y programar `purge_reports`.

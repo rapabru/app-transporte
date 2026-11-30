@@ -158,9 +158,13 @@ export default function TransitApp() {
 
       <TransitMap bundle={network.data} />
 
-      <p className="absolute bottom-1 left-2 z-10 rounded bg-white/80 px-1.5 text-xs text-slate-600">
-        Datos de ejemplo · no usar para viajar
-      </p>
+      {network.data && (
+        <p className="absolute bottom-1 left-2 z-10 rounded bg-white/80 px-1.5 text-xs text-slate-600">
+          {network.data.sample || !CONNECTORS[region].attribution
+            ? "Datos de ejemplo · no usar para viajar"
+            : CONNECTORS[region].attribution}
+        </p>
+      )}
     </main>
   );
 }

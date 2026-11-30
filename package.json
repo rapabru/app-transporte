@@ -9,6 +9,7 @@
     "lint": "eslint . --max-warnings 0",
     "gtfs:sample": "node --import tsx scripts/make-sample-gtfs.ts",
     "gtfs:ingest": "node --import tsx scripts/ingest.ts",
+    "gtfs:fetch": "node --import tsx scripts/fetch-gtfs.ts",
     "bench:ingest": "node --import tsx scripts/bench-ingest.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
@@ -17,7 +18,7 @@
     "icons": "node --import tsx scripts/make-icons.ts",
     "predev": "npm run prepare:assets",
     "prebuild": "npm run prepare:assets",
-    "pretest": "npm run prepare:assets",
+    "pretest": "node scripts/copy-maplibre-worker.mjs && npm run gtfs:ingest -- --sample",
     "prepare:assets": "node scripts/copy-maplibre-worker.mjs && npm run gtfs:ingest"
   },
   "dependencies": {

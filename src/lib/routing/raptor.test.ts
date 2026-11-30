@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { packRoutingBundle } from "./build";
 import { createRouter } from "./raptor";
 import type { RoutingBundle } from "./types";
 
@@ -95,6 +96,48 @@ describe("RAPTOR", () => {
     };
     const js = createRouter(tight).plan({ from: "X", to: "Z", departAt: t(7, 55), services: new Set(["S"]) });
     expect(js[0].arrive).toBe(t(8, 40));
+  });
+
+  it("plans the same on the routing.json form as on the expanded bundle", () => {
+    const packed = createRouter(packRoutingBundle(bundle));
+    for (const [from, to] of [["A", "D"], ["A", "C"], ["B", "D"], ["D", "A"], ["A", "FAR"]]) {
+      for (const departAt of [t(7), t(7, 55), t(8, 1), t(8, 59), t(10)]) {
+        for (const services of [new Set(["S"]), new Set(["H"]), new Set(["S", "H"]), new Set<string>()]) {
+          const q = { from, to, departAt, services };
+          expect(packed.plan(q), `${from}->${to} ${departAt} ${[...services]}`).toEqual(router.plan(q));
+        }
+      }
+    }
+  });
+
+  it("never boards a trip that already left when a faster trip overtakes a slower one", () => {
+    // One pattern: the local leaves A at 8:00 and reaches C at 9:00; the express leaves at
+    // 8:10 and reaches C at 8:30. At B the local passes at 8:30, the express at 8:20.
+    const overtaking: RoutingBundle = {
+      region: "amba",
+      stopIds: ["A", "B", "C"],
+      stopCoords: [[-58, -34.5], [-58, -34.6], [-58, -34.7]],
+      patterns: [
+        { routeId: "L", stops: [0, 1, 2], trips: [
+          { serviceId: "S", times: [t(8), t(8, 30), t(9)] },
+          { serviceId: "S", times: [t(8, 10), t(8, 20), t(8, 30)] },
+        ] },
+      ],
+    };
+    const services = new Set(["S"]);
+    for (const r of [createRouter(overtaking), createRouter(packRoutingBundle(overtaking))]) {
+      // Ready at B at 8:25: the express (8:20) is gone, the local (8:30) is the one to take.
+      const fromB = r.plan({ from: "B", to: "C", departAt: t(8, 25), services });
+      expect(fromB.map((j) => j.legs[0])).toEqual([
+        { type: "ride", routeId: "L", fromStop: "B", toStop: "C", depart: t(8, 30), arrive: t(9) },
+      ]);
+      // From A at 8:05 the express still arrives first.
+      expect(r.plan({ from: "A", to: "C", departAt: t(8, 5), services })[0].arrive).toBe(t(8, 30));
+      // Every leg starts after the previous one ends.
+      for (const j of r.plan({ from: "A", to: "C", departAt: t(7), services })) {
+        j.legs.forEach((leg, i) => i > 0 && expect(leg.depart).toBeGreaterThanOrEqual(j.legs[i - 1].arrive));
+      }
+    }
   });
 
   describe("timeline past midnight", () => {

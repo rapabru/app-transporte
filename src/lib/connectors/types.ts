@@ -1,13 +1,24 @@
 import type { Mode, RegionId } from "@/lib/model/types";
 
-/** A static GTFS feed. Only local directories are ingested for now. */
+/** A static GTFS feed, read from an unzipped directory under `data/gtfs/`. */
 export interface StaticFeed {
-  /** Short id, unique within the region; used in logs. */
+  /** Short id, unique within the region; used in logs and in every id the feed produces. */
   id: string;
   /** Directory under `data/gtfs/` containing the unzipped GTFS .txt files. */
   dir: string;
-  /** Where the real feed lives, for when it replaces the sample data. */
+  /** Public zip that `npm run gtfs:fetch` downloads into `dir`. */
+  download?: string;
+  /** Where the feed comes from, for the record (portal page or API). */
   upstream?: string;
+  /**
+   * What to do when the feed's calendar has already ended: "project" repeats the last week
+   * pattern it describes (weekday, Saturday, Sunday) on every date and flags the region's
+   * validity as assumed, so an outdated but real timetable still shows departures.
+   * Without it an expired feed simply has no service today.
+   */
+  expiredCalendar?: "project";
+  /** Repairs stop names the feed got wrong (lost characters, for instance). */
+  fixStopName?(name: string): string;
 }
 
 export interface RawRoute {
@@ -26,7 +37,12 @@ export interface RegionConnector {
   /** [lon, lat] */
   center: [number, number];
   zoom: number;
+  /** Real feeds. Used when all of them are on disk (see selectFeeds). */
   feeds: StaticFeed[];
+  /** Generated sample feeds (npm run gtfs:sample): the fallback, and what the tests use. */
+  sampleFeeds: StaticFeed[];
+  /** Credit line shown on the map when the region runs on its real feeds. */
+  attribution?: string;
   /**
    * Map a GTFS route to an app mode. Regions override this because
    * "interurbano" is not a GTFS route_type: it depends on the agency/line.

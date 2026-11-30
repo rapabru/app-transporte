@@ -9,7 +9,9 @@ export const laplata: RegionConnector = {
   label: "La Plata",
   center: [-57.95, -34.92],
   zoom: 12,
-  feeds: [{ id: "sample", dir: "laplata/sample" }],
+  // No published feed yet: ask the Municipalidad de La Plata.
+  feeds: [],
+  sampleFeeds: [{ id: "sample", dir: "laplata/sample" }],
   classifyRoute: (route) =>
     route.agency_id && INTERURBAN_AGENCIES.has(route.agency_id) ? "interurbano" : undefined,
   hasLiveFeed: () => false,

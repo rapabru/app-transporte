@@ -1,6 +1,6 @@
 import { groupRowsByTrip, timetableFromObjects, type Timetable } from "@/lib/gtfs/timetable";
 import type { RegionId, Stop, StopTime, Trip } from "@/lib/model/types";
-import type { RoutingBundle, RoutingPattern } from "./types";
+import type { PackedRoutingBundle, PackedRoutingPattern, RoutingBundle, RoutingPattern } from "./types";
 
 interface PatternDraft {
   routeId: string;
@@ -74,10 +74,54 @@ export function buildRoutingBundle(region: RegionId, stops: Stop[], trips: Trip[
   return buildRoutingBundleFromTimetable(region, stops, tt);
 }
 
+/** One pattern in the routing.json form; `serviceIndex` maps service ids to their index in the bundle. */
+export function packRoutingPattern(pattern: RoutingPattern, serviceIndex: ReadonlyMap<string, number>): PackedRoutingPattern {
+  const profiles: number[][] = [];
+  const profileIndex = new Map<string, number>();
+  const trips: number[] = [];
+  let previous = 0;
+  for (const trip of pattern.trips) {
+    const first = trip.times[0];
+    const offsets = trip.times.map((time) => time - first);
+    const key = offsets.join(",");
+    let profile = profileIndex.get(key);
+    if (profile === undefined) profileIndex.set(key, (profile = profiles.push(offsets) - 1));
+    const service = serviceIndex.get(trip.serviceId);
+    if (service === undefined) throw new Error(`service ${trip.serviceId} is not in the bundle's service list`);
+    trips.push(first - previous, profile, service);
+    previous = first;
+  }
+  return { routeId: pattern.routeId, stops: pattern.stops, profiles, trips };
+}
+
+/** Service ids in order of first use, with their indices. */
+function serviceList(serviceIds: Iterable<string>): { services: string[]; index: Map<string, number> } {
+  const index = new Map<string, number>();
+  const services: string[] = [];
+  for (const id of serviceIds) if (!index.has(id)) index.set(id, services.push(id) - 1);
+  return { services, index };
+}
+
 /**
- * Streams the routing bundle as JSON through `write`, one pattern at a time. The output is
- * exactly what JSON.stringify(buildRoutingBundle(...)) returns, but never exists as one
- * string, which would hit V8's string size limit on a big region.
+ * The routing.json form of a bundle. Services are listed in `serviceOrder` when given (it must
+ * hold every service the trips use), otherwise in order of first use.
+ */
+export function packRoutingBundle(bundle: RoutingBundle, serviceOrder?: Iterable<string>): PackedRoutingBundle {
+  const { services, index } = serviceList(serviceOrder ?? bundle.patterns.flatMap((p) => p.trips.map((t) => t.serviceId)));
+  return {
+    version: 2,
+    region: bundle.region,
+    stopIds: bundle.stopIds,
+    stopCoords: bundle.stopCoords,
+    services,
+    patterns: bundle.patterns.map((p) => packRoutingPattern(p, index)),
+  };
+}
+
+/**
+ * Streams routing.json through `write`, one pattern at a time. The output is exactly
+ * JSON.stringify(packRoutingBundle(buildRoutingBundle(...), <service ids of the trips, in
+ * order>)), but never exists as one string, which would hit V8's string size limit on a big region.
  */
 export function serializeRoutingBundle(
   region: RegionId,
@@ -85,11 +129,12 @@ export function serializeRoutingBundle(
   tt: Timetable,
   write: (text: string) => void,
 ): { patterns: number } {
-  const head = JSON.stringify({ region, stopIds: stopIdsOf(stops), stopCoords: stopCoordsOf(stops) });
+  const { services, index } = serviceList(tt.trips.map((t) => t.serviceId));
+  const head = JSON.stringify({ version: 2, region, stopIds: stopIdsOf(stops), stopCoords: stopCoordsOf(stops), services });
   write(`${head.slice(0, -1)},"patterns":[`);
   let patterns = 0;
   for (const pattern of iterateRoutingPatterns(tt)) {
-    write((patterns > 0 ? "," : "") + JSON.stringify(pattern));
+    write((patterns > 0 ? "," : "") + JSON.stringify(packRoutingPattern(pattern, index)));
     patterns++;
   }
   write("]}");

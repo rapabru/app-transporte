@@ -32,14 +32,22 @@ export function toSearchDocs(bundle: NetworkBundle): SearchDoc[] {
       id: s.id,
       kind: "stop",
       name: s.name,
-      detail: s.routeIds.map((id) => routeById.get(id)?.shortName ?? "").join(" "),
+      detail: [...new Set(s.routeIds.map((id) => routeById.get(id)?.shortName ?? ""))].join(" "),
       modes: s.modes,
     })),
   ];
 }
 
+/**
+ * Index key of a document. A stop and a route of the same feed can share their raw id
+ * ("209" is both a bus line and a stop in the CABA feed), so the kind is part of the key.
+ */
+const docKey = (doc: Pick<SearchDoc, "kind" | "id">) => `${doc.kind}|${doc.id}`;
+
 export function createIndex(docs: SearchDoc[]) {
   const index = new MiniSearch<SearchDoc>({
+    idField: "key",
+    extractField: (doc, field) => (field === "key" ? docKey(doc) : (doc as unknown as Record<string, unknown>)[field]) as string,
     fields: ["name", "detail"],
     storeFields: ["kind", "name", "detail", "modes"],
     processTerm: foldTerm,
@@ -64,7 +72,7 @@ export function search(
     })
     .slice(0, opts.limit ?? 12)
     .map((r) => ({
-      id: r.id as string,
+      id: (r.id as string).slice(`${r.kind}|`.length),
       kind: r.kind,
       name: r.name,
       detail: r.detail,

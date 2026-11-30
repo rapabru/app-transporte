@@ -56,12 +56,21 @@ export function mergeValidity(parts: readonly NetworkValidity[]): NetworkValidit
   let start: string | null = null;
   let end: string | null = null;
   let assumed = false;
+  let projectedFrom: NetworkValidity["projectedFrom"];
   for (const p of parts) {
     if (p.start !== null && (start === null || p.start > start)) start = p.start;
     if (p.end !== null && (end === null || p.end < end)) end = p.end;
     if (p.assumed) assumed = true;
+    if (p.projectedFrom) {
+      projectedFrom = projectedFrom
+        ? {
+            start: p.projectedFrom.start < projectedFrom.start ? p.projectedFrom.start : projectedFrom.start,
+            end: p.projectedFrom.end > projectedFrom.end ? p.projectedFrom.end : projectedFrom.end,
+          }
+        : { ...p.projectedFrom };
+    }
   }
-  return { start, end, assumed };
+  return projectedFrom ? { start, end, assumed, projectedFrom } : { start, end, assumed };
 }
 
 export interface ValidityFlags {
@@ -118,7 +127,14 @@ export function describeValidity(validity: NetworkValidity, today: string): stri
   if (flags.upcoming) {
     notes.push(`AÚN NO VIGENTE: el calendario empieza el ${formatGtfsDate(validity.start!)} (hoy es ${formatGtfsDate(today)})`);
   }
-  if (flags.assumed) notes.push("CALENDARIO SUPUESTO: no hay fechas reales, se asumió servicio todos los días");
+  if (flags.assumed && validity.projectedFrom) {
+    const from = validity.projectedFrom;
+    notes.push(
+      `CALENDARIO PROYECTADO: se repite la semana tipo del ${formatGtfsDate(from.start)} al ${formatGtfsDate(from.end)} en todas las fechas`,
+    );
+  } else if (flags.assumed) {
+    notes.push("CALENDARIO SUPUESTO: no hay fechas reales, se asumió servicio todos los días");
+  }
   if (notes.length === 0) return validity.start === null && validity.end === null ? "sin datos de vigencia" : `vigente ${range}`;
-  return `${notes.join("; ")} [${range}]`;
+  return validity.start === null && validity.end === null ? notes.join("; ") : `${notes.join("; ")} [${range}]`;
 }

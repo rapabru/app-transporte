@@ -5,7 +5,7 @@ import type { ExpressionSpecification, FilterSpecification, GeoJSONSource, Style
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef, useState } from "react";
 import { CONNECTORS } from "@/lib/connectors";
-import type { NetworkBundle } from "@/lib/model/types";
+import type { Mode, NetworkBundle } from "@/lib/model/types";
 import { useAppStore } from "@/lib/state/store";
 
 // OpenFreeMap needs no API key; swap via env for MapTiler or self-hosted PMTiles.
@@ -23,6 +23,14 @@ const OFFLINE_STYLE: StyleSpecification = {
 };
 
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
+
+const MAJOR_MODES = new Set<Mode>(["subte", "tren"]);
+const STOP_LAYERS = ["stops", "stops-minor"] as const;
+const MAJOR_STOPS: ExpressionSpecification = ["==", ["get", "major"], 1];
+const MINOR_STOPS: ExpressionSpecification = ["==", ["get", "major"], 0];
+/** Above this many stops, bus stops wait for street zoom: tens of thousands of dots hide the city. */
+const DENSE_NETWORK_STOPS = 2000;
+const MINOR_STOPS_MIN_ZOOM = 14;
 
 function routesGeoJson(bundle: NetworkBundle): GeoJSON.FeatureCollection {
   const shapeById = new Map(bundle.shapes.map((s) => [s.id, s]));
@@ -47,7 +55,13 @@ function stopsGeoJson(bundle: NetworkBundle): GeoJSON.FeatureCollection {
     features: bundle.stops.map((s) => ({
       type: "Feature" as const,
       // GeoJSON properties are flattened by MapLibre; keep modes as a delimited string.
-      properties: { id: s.id, name: s.name, modes: `|${s.modes.join("|")}|` },
+      properties: {
+        id: s.id,
+        name: s.name,
+        modes: `|${s.modes.join("|")}|`,
+        // Stations stay visible at every zoom; bus stops only up close on a big network.
+        major: s.modes.some((m) => MAJOR_MODES.has(m)) ? 1 : 0,
+      },
       geometry: { type: "Point" as const, coordinates: [s.lon, s.lat] },
     })),
   };
@@ -86,17 +100,20 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
         layout: { "line-cap": "round", "line-join": "round" },
         paint: { "line-color": ["get", "color"], "line-width": 4, "line-opacity": 0.85 },
       });
-      map.addLayer({
-        id: "stops",
-        type: "circle",
-        source: "stops",
-        paint: {
-          "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 3, 15, 7],
-          "circle-color": "#ffffff",
-          "circle-stroke-color": "#0f172a",
-          "circle-stroke-width": 2,
-        },
-      });
+      for (const id of STOP_LAYERS) {
+        map.addLayer({
+          id,
+          type: "circle",
+          source: "stops",
+          filter: id === "stops" ? MAJOR_STOPS : MINOR_STOPS,
+          paint: {
+            "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 3, 15, 7],
+            "circle-color": "#ffffff",
+            "circle-stroke-color": "#0f172a",
+            "circle-stroke-width": 2,
+          },
+        });
+      }
       map.addLayer({
         id: "stops-selected",
         type: "circle",
@@ -104,12 +121,14 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
         filter: ["==", ["get", "id"], ""],
         paint: { "circle-radius": 10, "circle-color": "#f59e0b", "circle-stroke-color": "#0f172a", "circle-stroke-width": 2 },
       });
-      map.on("click", "stops", (e) => {
-        const id = e.features?.[0]?.properties?.id;
-        if (id) useAppStore.getState().select({ kind: "stop", id });
-      });
-      map.on("mouseenter", "stops", () => (map.getCanvas().style.cursor = "pointer"));
-      map.on("mouseleave", "stops", () => (map.getCanvas().style.cursor = ""));
+      for (const layer of STOP_LAYERS) {
+        map.on("click", layer, (e) => {
+          const id = e.features?.[0]?.properties?.id;
+          if (id) useAppStore.getState().select({ kind: "stop", id });
+        });
+        map.on("mouseenter", layer, () => (map.getCanvas().style.cursor = "pointer"));
+        map.on("mouseleave", layer, () => (map.getCanvas().style.cursor = ""));
+      }
       setReady(true);
     });
     mapRef.current = map;
@@ -126,6 +145,7 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
     if (!map || !ready || !bundle) return;
     (map.getSource("routes") as GeoJSONSource).setData(routesGeoJson(bundle));
     (map.getSource("stops") as GeoJSONSource).setData(stopsGeoJson(bundle));
+    map.setLayerZoomRange("stops-minor", bundle.stops.length > DENSE_NETWORK_STOPS ? MINOR_STOPS_MIN_ZOOM : 0, 24);
   }, [bundle, ready]);
 
   useEffect(() => {
@@ -138,11 +158,12 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
     const map = mapRef.current;
     if (!map || !ready) return;
     const routeFilter: FilterSpecification | null = modes.length ? ["in", ["get", "mode"], ["literal", modes]] : null;
-    const stopFilter: FilterSpecification | null = modes.length
+    const stopFilter: ExpressionSpecification | null = modes.length
       ? ["any", ...modes.map((m) => ["in", `|${m}|`, ["get", "modes"]] as ExpressionSpecification)]
       : null;
     map.setFilter("routes", routeFilter);
-    map.setFilter("stops", stopFilter);
+    map.setFilter("stops", stopFilter ? ["all", MAJOR_STOPS, stopFilter] : MAJOR_STOPS);
+    map.setFilter("stops-minor", stopFilter ? ["all", MINOR_STOPS, stopFilter] : MINOR_STOPS);
   }, [modes, ready]);
 
   // Highlight and focus the selected stop or route.

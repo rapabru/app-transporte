@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { timetableFromObjects } from "@/lib/gtfs/timetable";
 import type { Stop, StopTime, Trip } from "@/lib/model/types";
-import { buildRoutingBundle, buildRoutingBundleFromTimetable, iterateRoutingPatterns, serializeRoutingBundle } from "./build";
+import {
+  buildRoutingBundle,
+  buildRoutingBundleFromTimetable,
+  iterateRoutingPatterns,
+  packRoutingBundle,
+  serializeRoutingBundle,
+} from "./build";
 import type { RoutingBundle, RoutingPattern } from "./types";
 
 /** The routing builder as it was before it worked on compact columns: the behaviour to preserve. */
@@ -195,7 +201,12 @@ describe("compact routing against the original algorithm", () => {
   it("streams the same bytes as JSON.stringify of the bundle, even with tiny column chunks", () => {
     for (let seed = 1; seed <= 150; seed++) {
       const { stops: s, trips, stopTimes } = randomDataset(seed);
-      const expected = JSON.stringify(referenceRoutingBundle("amba", s, trips, stopTimes));
+      const expected = JSON.stringify(
+        packRoutingBundle(
+          referenceRoutingBundle("amba", s, trips, stopTimes),
+          trips.map((t) => t.serviceId),
+        ),
+      );
       const index = new Map(s.map((x, i) => [x.id, i]));
       const timetable = timetableFromObjects(trips, stopTimes, (id) => index.get(id) ?? -1, { chunkBits: 2 });
       let streamed = "";
@@ -211,11 +222,34 @@ describe("compact routing against the original algorithm", () => {
     }
   });
 
+  it("stores each distinct set of travel times once, and trips as start deltas", () => {
+    const pattern = {
+      routeId: "R",
+      stops: [0, 1, 2],
+      trips: [
+        { serviceId: "A", times: [100, 160, 300] },
+        { serviceId: "B", times: [400, 460, 600] },
+        { serviceId: "A", times: [700, 790, 900] },
+      ],
+    };
+    const packed = packRoutingBundle({ region: "amba", stopIds: ["x", "y", "z"], stopCoords: [], patterns: [pattern] });
+    expect(packed.services).toEqual(["A", "B"]);
+    expect(packed.patterns[0]).toEqual({
+      routeId: "R",
+      stops: [0, 1, 2],
+      profiles: [
+        [0, 60, 200],
+        [0, 90, 200],
+      ],
+      trips: [100, 0, 0, 300, 0, 1, 300, 1, 0],
+    });
+  });
+
   it("serializes an empty timetable like JSON.stringify", () => {
     const timetable = timetableFromObjects([], [], () => -1);
     let out = "";
     serializeRoutingBundle("amba", stops, timetable, (text) => (out += text));
-    expect(out).toBe(JSON.stringify(referenceRoutingBundle("amba", stops, [], [])));
+    expect(out).toBe(JSON.stringify(packRoutingBundle(referenceRoutingBundle("amba", stops, [], []))));
   });
 
   it("produces patterns lazily, one at a time", () => {

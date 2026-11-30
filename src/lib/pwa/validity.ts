@@ -37,12 +37,18 @@ export function formatYmd(ymd: string): string {
  */
 export function describeValidity(validity: NetworkValidity | null | undefined, todayYmd: string): string | null {
   if (!validity || !isYmd(todayYmd)) return null;
-  const { start, end, assumed } = validity;
+  const { start, end, assumed, projectedFrom } = validity;
   if (isYmd(end) && end < todayYmd) {
     return `Los horarios cargados vencieron el ${formatYmd(end)}. Las salidas pueden no coincidir con la realidad.`;
   }
   if (isYmd(start) && start > todayYmd) {
     return `Los horarios cargados rigen desde el ${formatYmd(start)}.`;
+  }
+  if (assumed && projectedFrom && isYmd(projectedFrom.start) && isYmd(projectedFrom.end)) {
+    return (
+      `Horarios de referencia: se repiten los de ${formatYmd(projectedFrom.start)} a ${formatYmd(projectedFrom.end)} ` +
+      "según el día de la semana. Pueden no coincidir con el servicio actual."
+    );
   }
   if (assumed) {
     return "No se conoce la vigencia de los horarios de esta región; se asume que rigen todos los días.";

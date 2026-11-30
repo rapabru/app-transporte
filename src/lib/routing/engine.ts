@@ -1,7 +1,7 @@
 import type { Calendar, CalendarDate } from "@/lib/model/types";
 import { planJourneysAt, type DatedJourneys } from "./plan-day";
 import { createRouter } from "./raptor";
-import type { Router, RoutingBundle } from "./types";
+import type { PackedRoutingBundle, Router, RoutingBundle } from "./types";
 
 /** What the worker needs of the network to pick the services running on a day. */
 export interface Schedule {
@@ -22,7 +22,7 @@ export interface PlanRequest {
  * The routing state of one region: kept apart from the worker plumbing so it can be tested
  * without a Worker. `plan` throws nothing for unknown stops; it just finds no journey.
  */
-export function createEngine(bundle: RoutingBundle, schedule: Schedule) {
+export function createEngine(bundle: RoutingBundle | PackedRoutingBundle, schedule: Schedule) {
   const router: Router = createRouter(bundle);
   return {
     plan(req: PlanRequest): DatedJourneys {

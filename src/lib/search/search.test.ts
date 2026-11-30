@@ -43,3 +43,18 @@ describe("search", () => {
     expect((performance.now() - start) / 100).toBeLessThan(50);
   });
 });
+
+describe("search keys", () => {
+  it("indexes a stop and a route that share an id, and returns their own ids", () => {
+    // In the CABA bus feed "209" is both a line and a stop.
+    const docs: SearchDoc[] = [
+      { id: "amba:colectivos:209", kind: "route", name: "209A", detail: "Ramal A", modes: ["colectivo"] },
+      { id: "amba:colectivos:209", kind: "stop", name: "Avenida Rivadavia 209", detail: "209A", modes: ["colectivo"] },
+    ];
+    const hits = search(createIndex(docs), "209");
+    expect(hits.map((h) => [h.kind, h.id]).sort()).toEqual([
+      ["route", "amba:colectivos:209"],
+      ["stop", "amba:colectivos:209"],
+    ]);
+  });
+});

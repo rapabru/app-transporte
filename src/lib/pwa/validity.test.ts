@@ -6,6 +6,15 @@ const TODAY = "20261109";
 const validity = (over: Partial<NetworkValidity>): NetworkValidity => ({ start: null, end: null, assumed: false, ...over });
 
 describe("describeValidity", () => {
+  it("presents a projected timetable as a reference, with the dates it repeats", () => {
+    expect(
+      describeValidity(validity({ assumed: true, projectedFrom: { start: "20190928", end: "20200430" } }), TODAY),
+    ).toBe(
+      "Horarios de referencia: se repiten los de 28/09/2019 a 30/04/2020 según el día de la semana. " +
+        "Pueden no coincidir con el servicio actual.",
+    );
+  });
+
   it("warns that an expired timetable may not match reality", () => {
     expect(describeValidity(validity({ start: "20260101", end: "20261031" }), TODAY)).toBe(
       "Los horarios cargados vencieron el 31/10/2026. Las salidas pueden no coincidir con la realidad.",
