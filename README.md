@@ -220,4 +220,4 @@ menos de 2 minutos, y una segunda pasada sin cambios no sube nada.
 3. `network.json` sigue en 15 MB con los datos reales: las paradas (9,9 MB) podrían ir en columnas.
 4. Fase 2: conectores reales y caché en Redis (Upstash) con la misma interfaz que `createTtlCache`
    (los limitadores de reportes también pasarían a Redis).
-5. Reportes: crear el proyecto de Supabase, aplicar las dos migraciones y programar `purge_reports`.
+5. Reportes: crear el proyecto de Supabase, aplicar las tres migraciones de `supabase/migrations` (la tercera da permisos explícitos solo al rol del servidor, para proyectos creados sin "Grant API access to new tables automatically") y programar `purge_reports`.
