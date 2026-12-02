@@ -6,8 +6,16 @@ import type { RegionConnector } from "@/lib/connectors/types";
 import { mergeFeedData, type FeedData } from "@/lib/gtfs/normalize";
 import { loadFeedDir } from "@/lib/gtfs/pipeline";
 import { Timetable } from "@/lib/gtfs/timetable";
-import { decodeNetwork, encodeNetwork, NETWORK_FORMAT, type NetworkFile } from "./network-file";
-import type { NetworkBundle, Stop } from "./types";
+import {
+  decodeNetwork,
+  decodePolyline,
+  encodeNetwork,
+  encodePolyline,
+  NETWORK_FORMAT,
+  roundShapeLine,
+  type NetworkFile,
+} from "./network-file";
+import type { NetworkBundle, Shape, Stop } from "./types";
 
 const GTFS_ROOT = join(process.cwd(), "data", "gtfs");
 
@@ -39,7 +47,7 @@ const stop = (over: Partial<Stop>): Stop => ({
   ...over,
 });
 
-function tinyBundle(stops: Stop[]): NetworkBundle {
+function tinyBundle(stops: Stop[], shapes: Shape[] = []): NetworkBundle {
   return {
     region: "amba",
     generatedAt: "2026-01-01T00:00:00.000Z",
@@ -59,7 +67,7 @@ function tinyBundle(stops: Stop[]): NetworkBundle {
       shapeIds: [],
     })),
     stops,
-    shapes: [],
+    shapes,
     calendars: [],
     calendarDates: [],
   };
@@ -85,6 +93,38 @@ describe("network.json layout", () => {
     expect(file.stops.idPrefixes).toEqual(["amba:colectivos:", "amba:subte:x:", ""]);
     expect(file.stops.routes).toEqual([[], [], [1, 0], [0]]);
     expect(overTheWire(bundle)).toStrictEqual(plainCopy(bundle));
+  });
+
+  it("encodes shapes as standard polylines, with six decimals", () => {
+    // Google's documented example, (38.5, -120.2) (40.7, -120.95) (43.252, -126.453) at five decimals,
+    // is the same integers as these points at six.
+    const points: [number, number][] = [
+      [-12.02, 3.85],
+      [-12.095, 4.07],
+      [-12.6453, 4.3252],
+    ];
+    expect(encodePolyline(points)).toBe("_p~iF~ps|U_ulLnnqC_mqNvxq`@");
+    expect(decodePolyline("_p~iF~ps|U_ulLnnqC_mqNvxq`@")).toEqual(points);
+    expect(decodePolyline(encodePolyline([]))).toEqual([]);
+  });
+
+  it("round-trips shapes once they are rounded to six decimals, as the ingest does", () => {
+    const raw: [number, number][] = [
+      [-58.37019444123, -34.6031251234],
+      [-58.370194, -34.603126],
+      [-58.370194, -34.603126],
+      [-179.999999, 89.999999],
+      [179.999999, -89.999999],
+    ];
+    const line = roundShapeLine(raw);
+    expect(line[0]).toEqual([-58.370194, -34.603125]);
+    const bundle = tinyBundle([], [
+      { id: "amba:colectivos:s1", coordinates: line },
+      { id: "amba:subte:s2", coordinates: [] },
+    ]);
+    expect(overTheWire(bundle)).toStrictEqual(plainCopy(bundle));
+    // Unrounded points come back rounded.
+    expect(decodePolyline(encodePolyline(raw))).toEqual(line);
   });
 
   it("does not share mode lists between decoded stops", () => {

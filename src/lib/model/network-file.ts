@@ -1,16 +1,18 @@
 // The on-disk form of a NetworkBundle (public/data/<region>/network.json) and the only place that
-// turns one into the other. The client downloads the whole file, so the stops travel as columns:
-// no repeated keys, no repeated region, id prefixes factored out and route ids as indices into
-// `routes`. Everything else keeps the shape of NetworkBundle.
+// turns one into the other. The client downloads the whole file, so the stops travel as columns
+// (no repeated keys, no repeated region, id prefixes factored out and route ids as indices into
+// `routes`) and each shape as an encoded polyline. Everything else keeps the shape of NetworkBundle.
 //
-// decodeNetwork(encodeNetwork(bundle)) is deep-equal to `bundle`: nothing is rounded away.
+// decodeNetwork(encodeNetwork(bundle)) is deep-equal to `bundle` for every bundle the ingest
+// builds: stop coordinates keep all their decimals, and shapes are rounded to six decimals by the
+// ingest itself (roundShapeLine) before they get here.
 
-import type { Mode, NetworkBundle, Stop } from "./types";
+import type { Mode, NetworkBundle, Shape, Stop } from "./types";
 
 /** Bumped whenever the encoded layout changes. Files without `format` are plain NetworkBundles. */
-export const NETWORK_FORMAT = 2;
+export const NETWORK_FORMAT = 3;
 
-/** Coordinates are stored as integer microdegrees (~0.1 m) whenever that loses nothing. */
+/** Coordinates are stored as integer microdegrees (~0.1 m). */
 const MICRO = 1e6;
 
 /**
@@ -39,9 +41,19 @@ export interface EncodedStops {
   routes: number[][];
 }
 
-export interface EncodedNetwork extends Omit<NetworkBundle, "stops"> {
+/**
+ * Shape columns. Each line is Google's encoded polyline format with six decimals instead of five
+ * ("polyline6"): lat/lon pairs, in that order, of zigzag- and base64-ish-coded microdegree deltas.
+ */
+export interface EncodedShapes {
+  id: string[];
+  line: string[];
+}
+
+export interface EncodedNetwork extends Omit<NetworkBundle, "stops" | "shapes"> {
   format: typeof NETWORK_FORMAT;
   stops: EncodedStops;
+  shapes: EncodedShapes;
 }
 
 /** What network.json may hold: the current layout, or a plain bundle written before it existed. */
@@ -60,6 +72,65 @@ function dictionary<T>(keyOf: (value: T) => string = String) {
       return i;
     },
   };
+}
+
+/** A shape's [lon, lat] points rounded to the precision network.json stores them with. */
+export function roundShapeLine(points: [number, number][]): [number, number][] {
+  return points.map(([lon, lat]) => [Math.round(lon * MICRO) / MICRO, Math.round(lat * MICRO) / MICRO]);
+}
+
+/** Appends one signed integer to a polyline: zigzag, then 5-bit groups, low first, offset by 63. */
+function pushPolylineValue(chars: number[], value: number): void {
+  let v = value < 0 ? ~(value << 1) : value << 1;
+  while (v >= 0x20) {
+    chars.push((0x20 | (v & 0x1f)) + 63);
+    v >>>= 5;
+  }
+  chars.push(v + 63);
+}
+
+/** [lon, lat] points as a polyline6 string; points with more than six decimals are rounded. */
+export function encodePolyline(points: [number, number][]): string {
+  const chars: number[] = [];
+  let lat = 0;
+  let lon = 0;
+  for (const point of points) {
+    const y = Math.round(point[1] * MICRO);
+    const x = Math.round(point[0] * MICRO);
+    pushPolylineValue(chars, y - lat);
+    pushPolylineValue(chars, x - lon);
+    lat = y;
+    lon = x;
+  }
+  let text = "";
+  // In slices: String.fromCharCode with a whole long shape as arguments could overflow the stack.
+  for (let i = 0; i < chars.length; i += 4096) text += String.fromCharCode(...chars.slice(i, i + 4096));
+  return text;
+}
+
+/** The [lon, lat] points of a polyline6 string. */
+export function decodePolyline(text: string): [number, number][] {
+  const points: [number, number][] = [];
+  let lat = 0;
+  let lon = 0;
+  let i = 0;
+  while (i < text.length) {
+    for (let axis = 0; axis < 2; axis++) {
+      let result = 0;
+      let shift = 0;
+      let byte: number;
+      do {
+        byte = text.charCodeAt(i++) - 63;
+        result |= (byte & 0x1f) << shift;
+        shift += 5;
+      } while (byte >= 0x20);
+      const delta = result & 1 ? ~(result >>> 1) : result >>> 1;
+      if (axis === 0) lat += delta;
+      else lon += delta;
+    }
+    points.push([lon / MICRO, lat / MICRO]);
+  }
+  return points;
 }
 
 /** Delta-coded microdegrees, falling back to the raw value when it does not survive scaling. */
@@ -81,7 +152,7 @@ function encodeCoordinates(values: number[]): number[] {
 }
 
 export function encodeNetwork(bundle: NetworkBundle): EncodedNetwork {
-  const { stops, ...rest } = bundle;
+  const { stops, shapes, ...rest } = bundle;
   const routeIndex = new Map(bundle.routes.map((route, i) => [route.id, i]));
   const prefixes = dictionary<string>();
   const modeSets = dictionary<Mode[]>((modes) => modes.join(","));
@@ -113,7 +184,12 @@ export function encodeNetwork(bundle: NetworkBundle): EncodedNetwork {
       }),
     );
   }
-  return { format: NETWORK_FORMAT, ...rest, stops: columns };
+  return {
+    format: NETWORK_FORMAT,
+    ...rest,
+    stops: columns,
+    shapes: { id: shapes.map((shape) => shape.id), line: shapes.map((shape) => encodePolyline(shape.coordinates)) },
+  };
 }
 
 /**
@@ -148,6 +224,10 @@ export function decodeNetwork(file: NetworkFile): NetworkBundle {
       routeIds: ids,
     };
   }
+  const shapes = new Array<Shape>(file.shapes.id.length);
+  for (let i = 0; i < shapes.length; i++) {
+    shapes[i] = { id: file.shapes.id[i], coordinates: decodePolyline(file.shapes.line[i]) };
+  }
   return {
     region: file.region,
     generatedAt: file.generatedAt,
@@ -156,7 +236,7 @@ export function decodeNetwork(file: NetworkFile): NetworkBundle {
     agencies: file.agencies,
     routes: file.routes,
     stops,
-    shapes: file.shapes,
+    shapes,
     calendars: file.calendars,
     calendarDates: file.calendarDates,
   };
