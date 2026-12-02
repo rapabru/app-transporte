@@ -27,7 +27,7 @@ Variables de entorno: copiá `.env.example` a `.env.local` (todas son opcionales
 | --- | --- |
 | `npm run check` | typecheck + lint (sin avisos) + tests |
 | `npm test` | tests; antes regenera `public/data` **con los datos de ejemplo** (los tests de búsqueda lo leen) |
-| `npm run gtfs:fetch [región]` | baja y descomprime los GTFS reales que declara cada conector |
+| `npm run gtfs:fetch [región]` | baja y descomprime los GTFS reales que declara cada conector (reusa el zip si el portal dice que no cambió; `--force` lo baja igual) |
 | `npm run gtfs:ingest [-- --sample\|--real]` | GTFS -> `public/data`; por defecto, reales donde estén bajados |
 | `npm run data:upload [-- región\|--dry-run]` | sube las salidas por parada a un bucket público de Supabase (ver "Despliegue") |
 | `npm run lint` / `typecheck` / `build` | como indican sus nombres |
@@ -193,6 +193,14 @@ Se sirven desde un bucket público de Supabase Storage y el resto (`network.json
    la app los pide al bucket con `?v=<versión de los datos>` (el CDN lo trata como un objeto nuevo), el
    origen del bucket entra en `connect-src` y el service worker (registrado como
    `sw.js?departures=<base>`) los guarda para usarlos sin conexión.
+
+`gtfs:fetch` guarda cada zip con el `ETag` y el `Last-Modified` del portal (en Vercel, en
+`.next/cache/gtfs`, que su caché de build conserva) y la vez siguiente pregunta si cambió: si el
+portal responde 304 reusa el zip y el build no vuelve a bajar los 200 MB de colectivos (unos 8 minutos
+desde Vercel). Reintenta cada descarga hasta cuatro veces; si igual falla, usa el zip anterior.
+`npm run gtfs:fetch -- --force` baja todo de nuevo. Si un build trae un feed nuevo (el log dice
+`(nuevo)` en vez de `(sin cambios)`), hay que repetir los pasos 1 y 2: las salidas del bucket son
+las del feed anterior.
 
 Los archivos se sobrescriben en su lugar, así que entre la subida y el deploy nuevo la app vieja lee
 salidas nuevas; con los mismos feeds el contenido es idéntico. Plan gratis de Supabase: 1 GB de
