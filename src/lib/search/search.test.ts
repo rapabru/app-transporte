@@ -1,13 +1,27 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { amba } from "@/lib/connectors/amba";
+import { ingestRegion } from "@/lib/gtfs/pipeline";
 import type { NetworkBundle } from "@/lib/model/types";
 import { createIndex, search, toSearchDocs, type SearchDoc } from "./index";
 
-const bundle = JSON.parse(
-  readFileSync(join(process.cwd(), "public/data/amba/network.json"), "utf8"),
-) as NetworkBundle;
-const index = createIndex(toSearchDocs(bundle));
+// The AMBA sample feed committed in data/gtfs/amba/sample, ingested into a temporary directory:
+// public/data holds whatever was ingested last (the real CABA feeds, often), which these
+// expectations cannot depend on.
+const out = mkdtempSync(join(tmpdir(), "transito-search-"));
+let index: ReturnType<typeof createIndex>;
+
+beforeAll(async () => {
+  await ingestRegion(
+    { ...amba, feeds: amba.sampleFeeds },
+    { gtfsRoot: join(process.cwd(), "data", "gtfs"), outRoot: out, sample: true, departures: false },
+  );
+  const bundle = JSON.parse(readFileSync(join(out, "amba", "network.json"), "utf8")) as NetworkBundle;
+  index = createIndex(toSearchDocs(bundle));
+});
+afterAll(() => rmSync(out, { recursive: true, force: true }));
 
 describe("search", () => {
   it("ignores accents and matches prefixes", () => {
