@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { encodeNetwork } from "@/lib/model/network-file";
 import type { RegionId } from "@/lib/model/types";
 import {
   createKnownStops,
@@ -204,6 +205,30 @@ describe("getKnownStopIds, unusable data", () => {
     for (const text of ["{}", '{"stops":[]}', '{"stops":[{"name":"no id"}]}', "[]", "[1,2]", "not json", "null"]) {
       expect(await setup({ readFile: async () => text }).get("amba")).toBeNull();
     }
+  });
+
+  it("reads the ids of a network in the columnar layout, and gives up on an unknown layout", async () => {
+    const columnar = encodeNetwork({
+      region: "amba",
+      generatedAt: "2026-01-01T00:00:00.000Z",
+      agencies: [],
+      routes: [],
+      stops: ["amba:colectivos:1", "amba:subte:2"].map((id) => ({
+        id,
+        region: "amba" as const,
+        name: id,
+        lat: -34.6,
+        lon: -58.4,
+        modes: [],
+        routeIds: [],
+      })),
+      shapes: [],
+      calendars: [],
+      calendarDates: [],
+    });
+    const fromDisk = (text: string) => setup({ readFile: async (path) => (path.endsWith("network.json") ? text : "[]") });
+    expect([...(await fromDisk(JSON.stringify(columnar)).get("amba"))!]).toEqual(["amba:colectivos:1", "amba:subte:2"]);
+    expect(await fromDisk(JSON.stringify({ ...columnar, format: 99 })).get("amba")).toBeNull();
   });
 
   it("refuses a region it does not serve, without reading or fetching anything", async () => {
