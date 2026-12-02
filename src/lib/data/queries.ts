@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { decodeNetwork, type NetworkFile } from "@/lib/model/network-file";
 import type { NetworkBundle, RegionId } from "@/lib/model/types";
 import { withDataVersion } from "@/lib/pwa/dataVersion";
 import { departuresPath } from "./departuresUrl";
@@ -25,7 +26,7 @@ export function networkVersion(client: QueryClient, region: RegionId): string | 
 export function useNetwork(region: RegionId) {
   return useQuery({
     queryKey: networkKey(region),
-    queryFn: () => getJson<NetworkBundle>(`/data/${region}/network.json`),
+    queryFn: async () => decodeNetwork(await getJson<NetworkFile>(`/data/${region}/network.json`)),
     // Static GTFS only changes when the pipeline runs again.
     staleTime: Infinity,
   });

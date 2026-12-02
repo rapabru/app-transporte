@@ -6,6 +6,7 @@
 import { closeSync, existsSync, mkdirSync, openSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import type { RegionConnector, StaticFeed } from "@/lib/connectors/types";
+import { encodeNetwork } from "@/lib/model/network-file";
 import type { NetworkValidity, RegionId } from "@/lib/model/types";
 import { serializeRoutingBundle } from "@/lib/routing/build";
 import { encodeStopDepartures, stopFileName } from "@/lib/schedule/departures";
@@ -162,7 +163,7 @@ export async function ingestRegion(connector: RegionConnector, options: IngestOp
 
   let started = performance.now();
   const networkPath = join(outDir, "network.json");
-  writeFileSync(networkPath, JSON.stringify(bundle));
+  writeFileSync(networkPath, JSON.stringify(encodeNetwork(bundle)));
   // Ids only: the server checks user-supplied stop ids against this small file instead of parsing the whole network.
   writeFileSync(join(outDir, "stop-ids.json"), JSON.stringify(bundle.stops.map((stop) => stop.id)));
   onProgress?.(`${connector.id}: network.json escrito en ${seconds(started)} s`, timetable.rowCount);

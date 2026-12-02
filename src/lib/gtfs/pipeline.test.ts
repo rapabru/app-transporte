@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { laplata } from "@/lib/connectors/laplata";
-import type { NetworkBundle } from "@/lib/model/types";
+import { decodeNetwork, NETWORK_FORMAT, type NetworkFile } from "@/lib/model/network-file";
 import { amba } from "@/lib/connectors/amba";
 import { ingestRegion, selectFeeds } from "./pipeline";
 
@@ -14,7 +14,9 @@ describe("ingestRegion on the sample feeds", () => {
   it("writes a compact stop list that matches the network's stops, and the validity", async () => {
     await ingestRegion({ ...laplata, feeds: laplata.sampleFeeds }, { gtfsRoot: join(process.cwd(), "data", "gtfs"), outRoot: out });
     const dir = join(out, "laplata");
-    const network = JSON.parse(readFileSync(join(dir, "network.json"), "utf8")) as NetworkBundle;
+    const file = JSON.parse(readFileSync(join(dir, "network.json"), "utf8")) as NetworkFile;
+    expect(file).toMatchObject({ format: NETWORK_FORMAT });
+    const network = decodeNetwork(file);
     const ids = JSON.parse(readFileSync(join(dir, "stop-ids.json"), "utf8")) as string[];
 
     expect(ids.length).toBeGreaterThan(0);

@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { decodeNetwork, type NetworkFile } from "@/lib/model/network-file";
 import type { NetworkBundle, RegionId } from "@/lib/model/types";
 import { decodeStopDepartures, nextDepartures, stopFileName, type StopDeparturesFile } from "@/lib/schedule/departures";
 import type { ArrivalsSource } from "../types";
@@ -18,7 +19,7 @@ const networks = new Map<RegionId, Promise<NetworkBundle>>();
 function loadNetwork(region: RegionId) {
   let p = networks.get(region);
   if (!p) {
-    p = readFile(join(DATA_DIR, region, "network.json"), "utf8").then((t) => JSON.parse(t) as NetworkBundle);
+    p = readFile(join(DATA_DIR, region, "network.json"), "utf8").then((t) => decodeNetwork(JSON.parse(t) as NetworkFile));
     networks.set(region, p);
   }
   return p;

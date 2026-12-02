@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { REGION_IDS } from "@/lib/connectors";
+import { decodeNetwork, type NetworkFile } from "@/lib/model/network-file";
 import type { NetworkBundle, RegionId } from "@/lib/model/types";
 import { STOP_ID_MAX } from "@/lib/reports/types";
 import { warnOnce } from "./warn-once";
@@ -59,7 +60,14 @@ function toStopSet(data: unknown): Set<string> | null {
   if (Array.isArray(data)) {
     for (const id of data) if (typeof id === "string") ids.add(id);
   } else {
-    const stops = (data as Partial<NetworkBundle> | null)?.stops;
+    if (!data || typeof data !== "object") return null;
+    let stops: unknown;
+    try {
+      stops = (decodeNetwork(data as NetworkFile) as Partial<NetworkBundle>).stops;
+    } catch {
+      // A broken or unknown layout vouches for nothing.
+      return null;
+    }
     if (!Array.isArray(stops)) return null;
     for (const stop of stops) if (typeof stop?.id === "string") ids.add(stop.id);
   }
