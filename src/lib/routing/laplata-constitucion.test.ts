@@ -12,6 +12,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { amba } from "@/lib/connectors/amba";
 import type { StaticFeed } from "@/lib/connectors/types";
 import { ingestRegion } from "@/lib/gtfs/pipeline";
+import { decodeNetwork } from "@/lib/model/network-file";
 import type { NetworkBundle } from "@/lib/model/types";
 import { DEFAULT_TIME_ZONE, formatClock, zonedTimeToMs } from "@/lib/schedule/time";
 import { createEngine } from "./engine";
@@ -28,7 +29,7 @@ async function loadRegion(feeds: StaticFeed[], options: { sample?: boolean; toda
   const out = mkdtempSync(join(tmpdir(), "transito-laplata-"));
   try {
     await ingestRegion({ ...amba, feeds }, { gtfsRoot, outRoot: out, departures: false, ...options });
-    const network = JSON.parse(readFileSync(join(out, "amba", "network.json"), "utf8")) as NetworkBundle;
+    const network: NetworkBundle = decodeNetwork(JSON.parse(readFileSync(join(out, "amba", "network.json"), "utf8")));
     const routing = JSON.parse(readFileSync(join(out, "amba", "routing.json"), "utf8")) as PackedRoutingBundle;
     const engine = createEngine(routing, { calendars: network.calendars, calendarDates: network.calendarDates });
     const timeZone = network.agencies[0]?.timezone ?? TZ;
