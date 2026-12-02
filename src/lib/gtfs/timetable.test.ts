@@ -141,7 +141,8 @@ describe("iterateStopDepartures", () => {
     expect([...iterateStopDepartures(new Timetable(), [])]).toEqual([]);
   });
 
-  it("handles a timetable bigger than one default chunk", () => {
+  // A million rows and as many assertions: a few seconds alone, more while the suite runs in parallel.
+  it("handles a timetable bigger than one default chunk", { timeout: 30_000 }, () => {
     const tt = new Timetable();
     const trips = 11_000;
     const callsPerTrip = 100;
