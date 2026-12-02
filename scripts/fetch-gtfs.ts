@@ -5,7 +5,8 @@
 //   npm run gtfs:fetch -- amba         only these regions
 //   npm run gtfs:fetch -- amba/subte   only these feeds
 //
-// A feed that fails to download keeps its previous copy; the others still run.
+// A feed that fails to download keeps its previous copy; the others still run. Each download is
+// tried up to four times (network errors, a minute without data, 429 and 5xx).
 //
 // Uses the system `unzip`. A feed is replaced only once its new copy is complete. A zip that
 // only holds another zip is opened once more.
@@ -22,12 +23,66 @@ const gtfsRoot = join(process.cwd(), "data", "gtfs");
 const GTFS_ENTRY = /^[a-z_]+\.txt$/;
 const mb = (bytes: number) => (bytes / 1024 / 1024).toFixed(1).replace(".", ",");
 
-async function download(url: string, path: string): Promise<void> {
-  const res = await fetch(url, { redirect: "follow" });
-  if (!res.ok || !res.body) throw new Error(`${url}: HTTP ${res.status}`);
+const ATTEMPTS = 4;
+/** A download that receives nothing for this long is dropped and tried again. */
+const STALL_MS = 60_000;
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** "fetch failed" says nothing; the cause (ECONNRESET, ETIMEDOUT…) is what helps. */
+function describe(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  const cause = error.cause as { code?: string; message?: string } | undefined;
+  const detail = cause?.code ?? cause?.message;
+  return detail && !error.message.includes(detail) ? `${error.message} (${detail})` : error.message;
+}
+
+class HttpError extends Error {
+  constructor(
+    url: string,
+    readonly status: number,
+  ) {
+    super(`${url}: HTTP ${status}`);
+  }
+}
+
+async function downloadOnce(url: string, partial: string): Promise<void> {
+  const controller = new AbortController();
+  let timer = setTimeout(() => controller.abort(new Error(`sin datos durante ${STALL_MS / 1000} s`)), STALL_MS);
+  const alive = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => controller.abort(new Error(`sin datos durante ${STALL_MS / 1000} s`)), STALL_MS);
+  };
+  try {
+    const res = await fetch(url, { redirect: "follow", signal: controller.signal });
+    if (!res.ok || !res.body) {
+      await res.body?.cancel();
+      throw new HttpError(url, res.status);
+    }
+    const body = Readable.fromWeb(res.body as import("node:stream/web").ReadableStream);
+    body.on("data", alive);
+    await pipeline(body, createWriteStream(partial), { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Retries network errors, stalls, 429 and 5xx; the public portals drop connections now and then. */
+async function download(url: string, path: string, label: string): Promise<void> {
   const partial = `${path}.parcial`;
-  await pipeline(Readable.fromWeb(res.body as import("node:stream/web").ReadableStream), createWriteStream(partial));
-  renameSync(partial, path);
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await downloadOnce(url, partial);
+      renameSync(partial, path);
+      return;
+    } catch (error) {
+      rmSync(partial, { force: true });
+      const retriable = !(error instanceof HttpError) || error.status === 429 || error.status >= 500;
+      if (!retriable || attempt >= ATTEMPTS) throw new Error(describe(error), { cause: error });
+      const wait = 2000 * 2 ** (attempt - 1);
+      console.warn(`[${label}] intento ${attempt} de ${ATTEMPTS} falló: ${describe(error)}. Reintento en ${wait / 1000} s.`);
+      await sleep(wait);
+    }
+  }
 }
 
 const listZip = (zip: string) => execFileSync("unzip", ["-Z1", zip], { encoding: "utf8" }).split("\n").filter(Boolean);
@@ -70,12 +125,12 @@ async function main() {
       mkdirSync(dirname(zip), { recursive: true });
       console.log(`[${label}] descargando ${feed.download}`);
       try {
-        await download(feed.download, zip);
+        await download(feed.download, zip, label);
         const entries = unzipInto(zip, dir);
         console.log(`[${label}] ${mb(statSync(zip).size)} MB, ${entries.length} archivos en data/gtfs/${feed.dir}`);
         fetched++;
       } catch (error) {
-        console.error(`[${label}] FALLÓ: ${error instanceof Error ? error.message : error}`);
+        console.error(`[${label}] FALLÓ: ${describe(error)}`);
         failed.push(label);
       }
     }
