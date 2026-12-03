@@ -129,17 +129,27 @@ Decisiones:
   respuesta rápida y la reemplaza por la completa; el lector de pantalla anuncia la cantidad una sola
   vez, al final. Desde 2 caracteres hay una sola fase. La lógica está en `src/lib/search/phases.ts`.
 
-## Tiempo real (Fase 2, sin credenciales)
+## Tiempo real (Fase 2)
 
 - `GET /api/realtime/<región>/arrivals?stop=<id>` devuelve las llegadas y su estado
   (`live`, `stale` o `scheduled`). El servidor consulta la fuente como máximo una vez
   cada 15 s por parada (caché con coalescencia y tope de 2000 entradas), sin importar cuántos
   clientes consulten. Una parada que no existe en la red responde 404 sin consultar la fuente.
 - El panel consulta cada 20 s. Si no hay señal, muestra el horario programado.
-- `REALTIME_SOURCE=mock|off`: en desarrollo usa por defecto una fuente simulada
+- `REALTIME_SOURCE=mock|ba-transporte|off`: en desarrollo usa por defecto una fuente simulada
   (horario más una demora inventada, marcada "simulado" en la UI); en producción
-  queda en `off`. Los conectores reales se agregan en `src/lib/realtime/` cuando haya
-  credenciales de la API de Transporte BA.
+  queda en `off`.
+- **API de Transporte de la Ciudad (sin probar todavía con la API real):** con
+  `REALTIME_SOURCE=ba-transporte`, `BA_TRANSPORTE_CLIENT_ID` y `BA_TRANSPORTE_CLIENT_SECRET`, AMBA
+  muestra llegadas en vivo del subte (`/subtes/forecastGTFS`, JSON) y de los colectivos de la Ciudad
+  (`/colectivos/tripUpdates`, GTFS-Realtime, decodificado sin dependencias en
+  `src/lib/realtime/sources/`). Cada feed se baja entero como mucho una vez cada 15 s por instancia y
+  se reparte por parada; encima sigue la caché por parada. Si falta una credencial, avisa una vez y
+  queda apagado. Si la API falla o tarda más de 8 s, la app vuelve al último dato o al horario. Las
+  credenciales viajan en la URL, como pide la API, pero nunca aparecen en logs, errores ni respuestas.
+  `BA_TRANSPORTE_BASE_URL` (opcional, solo https) cambia la base si la API se muda. Las paradas del
+  feed en vivo que no existen en `stop-ids.json` se cuentan y se avisan una vez: así se ve el primer
+  día si los ids actuales no coinciden con los del GTFS de 2019. Los trenes no tienen conector.
 - **Caché y límites compartidos (Redis, opcional):** en Vercel cada instancia tiene su propia memoria.
   Con `UPSTASH_REDIS_REST_URL` y `UPSTASH_REDIS_REST_TOKEN` (o `KV_REST_API_URL` y `KV_REST_API_TOKEN`,
   los que carga la integración de Upstash en Vercel), la caché de llegadas y el límite de reportes
@@ -266,5 +276,7 @@ menos de 2 minutos, y una segunda pasada sin cambios no sube nada.
 3. Búsqueda: con los datos reales, "60" no muestra la línea 60 (el feed la parte en ramales 60C, 60F…)
    y "linea D" no encuentra el subte D. Planificador: después del último servicio no busca en el día
    siguiente.
-4. Fase 2: crear la base de Redis (Upstash) y cargar sus variables; conectores reales de tiempo real.
+4. Fase 2: crear la base de Redis (Upstash) y cargar sus variables; probar el conector de la API de
+   Transporte cuando lleguen las credenciales (data.buenosaires.gob.ar dice que la API está suspendida
+   y en revisión).
 5. Reportes: las tres migraciones de `supabase/migrations` ya están aplicadas (la tercera da permisos explícitos solo al rol del servidor, para proyectos creados sin "Grant API access to new tables automatically"); falta programar `purge_reports`.
