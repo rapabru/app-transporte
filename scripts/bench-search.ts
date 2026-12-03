@@ -5,12 +5,16 @@
 //
 // Reads public/data/<region>/network.json, so run `npm run gtfs:ingest` first (with the real
 // feeds in data/gtfs it measures the real network). The target is under 50 ms per query.
+//
+// One-character queries are answered in two phases (src/lib/search/phases.ts): the quick
+// exact-term answer is measured on its own, and so is the complete one that follows the pause.
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { decodeNetwork } from "../src/lib/model/network-file";
 import type { Mode } from "../src/lib/model/types";
 import { createIndex, search, toSearchDocs } from "../src/lib/search";
+import { FULL_SEARCH_PAUSE_MS, isShortQuery } from "../src/lib/search/phases";
 
 const TARGET_MS = 50;
 
@@ -52,27 +56,71 @@ const prefixes = QUERIES.flatMap(({ text, modes }) =>
   Array.from({ length: text.length }, (_, i) => ({ text: text.slice(0, i + 1), modes })),
 ).filter((q) => q.text.trim());
 
+const short = prefixes.filter((q) => isShortQuery(q.text));
+
 // Warm-up round: the first queries pay for JIT compilation.
 for (const q of prefixes) search(index, q.text, { modes: q.modes });
+for (const q of short) search(index, q.text, { modes: q.modes, exact: true });
+
+const time = (run: () => unknown) => {
+  const start = performance.now();
+  run();
+  return performance.now() - start;
+};
+const stats = (times: number[]) => {
+  const sorted = [...times].sort((a, b) => a - b);
+  return { p50: percentile(sorted, 50), p95: percentile(sorted, 95), max: sorted[sorted.length - 1] };
+};
+const line = ({ p50, p95, max }: ReturnType<typeof stats>) => `p50 ${ms(p50)} ms · p95 ${ms(p95)} ms · máx ${ms(max)} ms`;
 
 const all: number[] = [];
+// What the person sees first: the quick answer for short queries, the complete one otherwise.
+const first: number[] = [];
+const shortQuick: number[] = [];
+const shortFull: number[] = [];
 const perQuery = new Map<string, number[]>();
+const perShortQuick = new Map<string, number[]>();
 for (let round = 0; round < rounds; round++) {
   for (const q of prefixes) {
-    const start = performance.now();
-    search(index, q.text, { modes: q.modes });
-    const elapsed = performance.now() - start;
-    all.push(elapsed);
     const key = q.modes ? `${q.text} [${q.modes.join(",")}]` : q.text;
+    const elapsed = time(() => search(index, q.text, { modes: q.modes }));
+    all.push(elapsed);
     perQuery.set(key, [...(perQuery.get(key) ?? []), elapsed]);
+    if (!isShortQuery(q.text)) {
+      first.push(elapsed);
+      continue;
+    }
+    shortFull.push(elapsed);
+    const quick = time(() => search(index, q.text, { modes: q.modes, exact: true }));
+    shortQuick.push(quick);
+    first.push(quick);
+    perShortQuick.set(key, [...(perShortQuick.get(key) ?? []), quick]);
   }
 }
 
-all.sort((a, b) => a - b);
-const p50 = percentile(all, 50);
-const p95 = percentile(all, 95);
-const max = all[all.length - 1];
-console.log(`${all.length} consultas (${prefixes.length} prefijos × ${rounds} rondas): p50 ${ms(p50)} ms · p95 ${ms(p95)} ms · máx ${ms(max)} ms`);
+const { p95 } = stats(all);
+console.log(`${all.length} consultas completas (${prefixes.length} prefijos × ${rounds} rondas): ${line(stats(all))}`);
+const firstStats = stats(first);
+console.log(`Primera respuesta (la rápida en las de 1 carácter): ${line(firstStats)}`);
+if (short.length) {
+  const fullStats = stats(shortFull);
+  console.log(`Consultas de 1 carácter (${short.length} × ${rounds} rondas):`);
+  console.log(`  fase 1, término exacto: ${line(stats(shortQuick))}`);
+  console.log(`  fase 2, completa:       ${line(fullStats)}`);
+  for (const [query, times] of [...perShortQuick.entries()].sort()) {
+    const full = stats(perQuery.get(query) ?? []);
+    console.log(`  "${query}": fase 1 ${line(stats(times))} · completa p95 ${ms(full.p95)} ms`);
+  }
+  // The complete search of a short query starts after the pause and cannot be interrupted: a
+  // second key pressed while it runs waits for it. That happens when the gap between the first
+  // and the second key falls between the pause and the pause plus the search.
+  const slowestFull = Math.max(...[...perShortQuick.keys()].map((q) => stats(perQuery.get(q) ?? []).p95));
+  console.log(`La segunda tecla espera la fase 2 si llega en esta ventana (fase 2 más lenta, p95: ${ms(slowestFull)} ms):`);
+  for (const pause of [100, 150, 200, FULL_SEARCH_PAUSE_MS].filter((v, i, list) => list.indexOf(v) === i).sort((x, y) => x - y)) {
+    const mark = pause === FULL_SEARCH_PAUSE_MS ? " (en uso)" : "";
+    console.log(`  pausa ${pause} ms${mark}: entre ${pause} y ${Math.round(pause + slowestFull)} ms después de la primera, hasta ${ms(slowestFull)} ms de espera`);
+  }
+}
 
 const slowest = [...perQuery.entries()]
   .map(([query, times]) => ({ query, p95: percentile([...times].sort((a, b) => a - b), 95) }))
@@ -81,6 +129,10 @@ const slowest = [...perQuery.entries()]
 console.log("Las más lentas (p95):");
 for (const { query, p95: q95 } of slowest) console.log(`  "${query}": ${ms(q95)} ms`);
 
-const ok = p95 < TARGET_MS;
-console.log(ok ? `OK: p95 debajo de ${TARGET_MS} ms` : `FUERA DEL OBJETIVO: p95 ${ms(p95)} ms ≥ ${TARGET_MS} ms`);
+const ok = p95 < TARGET_MS && firstStats.p95 < TARGET_MS;
+console.log(
+  ok
+    ? `OK: p95 debajo de ${TARGET_MS} ms`
+    : `FUERA DEL OBJETIVO: p95 ${ms(p95)} ms (completa) / ${ms(firstStats.p95)} ms (primera respuesta), objetivo < ${TARGET_MS} ms`,
+);
 process.exitCode = ok ? 0 : 1;
