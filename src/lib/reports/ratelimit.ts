@@ -1,7 +1,11 @@
+import { redisKey, resolveRedis, type RedisSource } from "@/lib/server/redis";
+
 /**
- * Fixed-window counters, in memory. Best effort: on serverless each instance
- * keeps its own counts, so treat them as a brake against casual abuse and rely
- * on the moderation queue for the rest. Swap for Redis alongside the cache.
+ * Fixed-window counters. In memory they are best effort: on serverless each
+ * instance keeps its own counts, so treat them as a brake against casual abuse
+ * and rely on the moderation queue for the rest. `createSharedRateLimiter`
+ * keeps the counts in Redis instead when it is configured, so every instance
+ * shares one budget per key.
  */
 
 interface Hit {
@@ -83,6 +87,73 @@ export function createRateLimiter(
     return hit && hit.count >= limit ? counter.secondsLeft(hit) : 0;
   };
   return allow;
+}
+
+export type RateLimitResult = { ok: true } | { ok: false; retryAfterSec: number };
+
+export interface SharedRateLimiter {
+  /**
+   * Counts one hit for `key`. Refused once the key is over `limit` in the
+   * current window, with the seconds left until the window ends.
+   */
+  hit(key: string): Promise<RateLimitResult>;
+}
+
+/**
+ * Atomic fixed-window hit: counts one, starts the window on the first hit (a
+ * refused hit still counts but never extends it) and answers [count, ms left].
+ * The second PEXPIRE repairs a key that somehow lost its expiry, so a client
+ * can never be blocked for good.
+ */
+export const HIT_SCRIPT = `local c = redis.call('INCR', KEYS[1])
+if c == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]) end
+local t = redis.call('PTTL', KEYS[1])
+if t < 0 then redis.call('PEXPIRE', KEYS[1], ARGV[1]); t = tonumber(ARGV[1]) end
+return {c, t}`;
+
+export interface SharedRateLimiterOptions {
+  /** Name inside the Redis key: `transito:ratelimit:<name>:<key>`. */
+  name: string;
+  /** Redis to share the counts between instances. A getter is resolved on every hit. */
+  redis?: RedisSource;
+  clock?: () => number;
+  maxKeys?: number;
+}
+
+/**
+ * Same semantics as `createRateLimiter` (at most `limit` hits per key per
+ * fixed window of `windowMs`), asynchronous so the counts can live in Redis.
+ * Keys are stored as given, so pass something that is not personal data in
+ * the clear (the reports routes pass a salted IP hash).
+ *
+ * Without Redis it is the in-memory limiter. With Redis, a failed, slow or
+ * erroring request lets the hit through: an infrastructure problem must not
+ * block reports (the client logs the outage once).
+ */
+export function createSharedRateLimiter(
+  limit: number,
+  windowMs: number,
+  options: SharedRateLimiterOptions,
+): SharedRateLimiter {
+  const local = createRateLimiter(limit, windowMs, options.clock, options.maxKeys);
+  const ttl = Math.max(1, Math.ceil(windowMs));
+  return {
+    async hit(key) {
+      const redis = resolveRedis(options.redis);
+      if (!redis) return local(key) ? { ok: true } : { ok: false, retryAfterSec: local.retryAfterSec(key) };
+      let answer: unknown;
+      try {
+        answer = await redis.command(["EVAL", HIT_SCRIPT, 1, redisKey("ratelimit", options.name, key), ttl]);
+      } catch {
+        return { ok: true };
+      }
+      if (!Array.isArray(answer)) return { ok: true };
+      const count = Number(answer[0]);
+      const msLeft = Number(answer[1]);
+      if (!Number.isFinite(count) || count <= limit) return { ok: true };
+      return { ok: false, retryAfterSec: Math.max(1, Math.ceil((Number.isFinite(msLeft) ? msLeft : ttl) / 1000)) };
+    },
+  };
 }
 
 export interface FailureLimiter {

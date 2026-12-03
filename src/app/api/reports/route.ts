@@ -62,9 +62,9 @@ export async function POST(req: Request) {
 
   const ip = clientIp(req);
   const ipHash = hashIp(ip);
-  const limiter = reportLimiterFor(ip);
-  if (!limiter(ipHash)) {
-    const retryAfterSec = limiter.retryAfterSec(ipHash);
+  const limit = await reportLimiterFor(ip).hit(ipHash);
+  if (!limit.ok) {
+    const { retryAfterSec } = limit;
     return NextResponse.json(
       { error: "Llegaste al límite de reportes por hora", retryAfterSec },
       { status: 429, headers: { "Retry-After": String(retryAfterSec) } },

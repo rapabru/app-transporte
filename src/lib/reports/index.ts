@@ -1,7 +1,8 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { clientIp, UNKNOWN_IP } from "@/lib/server/client-ip";
+import { sharedRedis } from "@/lib/server/redis";
 import { warnOnce } from "@/lib/server/warn-once";
-import { createRateLimiter, type RateLimiter } from "./ratelimit";
+import { createSharedRateLimiter, type SharedRateLimiter } from "./ratelimit";
 import { createMemoryStore, createSupabaseStore } from "./store";
 import type { ReportStore } from "./types";
 
@@ -72,12 +73,17 @@ export function clientIpHash(req: Request, env: Env = process.env): string {
   return hashIp(clientIp(req), env);
 }
 
+const HOUR_MS = 60 * 60 * 1000;
+
 // Shared through globalThis, like the store: routes may be bundled separately (always in
-// dev), and compiling another route must not hand every client a fresh budget.
-const sharedLimiters = globalThis as { __reportLimiters?: { perClient: RateLimiter; unknown: RateLimiter } };
+// dev), and compiling another route must not hand every client a fresh budget. With
+// Redis configured the counts live there and every instance shares them.
+const sharedLimiters = globalThis as {
+  __reportLimiters?: { perClient: SharedRateLimiter; unknown: SharedRateLimiter };
+};
 const limiters = (sharedLimiters.__reportLimiters ??= {
-  perClient: createRateLimiter(5, 60 * 60 * 1000),
-  unknown: createRateLimiter(30, 60 * 60 * 1000),
+  perClient: createSharedRateLimiter(5, HOUR_MS, { name: "reports", redis: () => sharedRedis() }),
+  unknown: createSharedRateLimiter(30, HOUR_MS, { name: "reports-unknown", redis: () => sharedRedis() }),
 });
 
 /** 5 reports per hour per client. */
@@ -89,7 +95,7 @@ export const reportLimiter = limiters.perClient;
  */
 export const unknownIpLimiter = limiters.unknown;
 
-export function reportLimiterFor(ip: string): RateLimiter {
+export function reportLimiterFor(ip: string): SharedRateLimiter {
   return ip === UNKNOWN_IP ? unknownIpLimiter : reportLimiter;
 }
 
