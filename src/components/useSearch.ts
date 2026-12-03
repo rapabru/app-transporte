@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Mode, NetworkBundle } from "@/lib/model/types";
 import { toSearchDocs, type SearchHit } from "@/lib/search";
-import type { SearchRequest, SearchResponse } from "@/lib/search/search.worker";
+import type { SearchRequest, SearchResponse } from "@/lib/search/phases";
 
 /** Keys that move the highlighted option of the results list. */
 export type ListNavKey = "ArrowDown" | "ArrowUp" | "Home" | "End";
@@ -27,22 +27,59 @@ export function nextActiveIndex(key: ListNavKey, current: number, count: number)
   }
 }
 
-/** Debounce-free search backed by a Web Worker; stale responses are dropped by id. */
+/**
+ * Where the answer for the current query stands:
+ * - "idle": nothing to search.
+ * - "waiting": the query was sent and has no answer yet; the hits on screen belong to an earlier one.
+ * - "quick": the quick exact-term answer of a short query; the complete one is on its way.
+ * - "final": the complete answer.
+ */
+export type SearchPhase = "idle" | "waiting" | "quick" | "final";
+
+export interface SearchState {
+  hits: SearchHit[];
+  /** Time the worker spent on the answer being shown. */
+  ms: number | null;
+  phase: SearchPhase;
+}
+
+export const initialSearchState: SearchState = { hits: [], ms: null, phase: "idle" };
+
+export type SearchEvent =
+  | { type: "clear" }
+  | { type: "sent" }
+  | { type: "answer"; response: SearchResponse; currentId: number };
+
+/** Next search state. Answers to anything but the latest query are dropped. */
+export function nextSearchState(state: SearchState, event: SearchEvent): SearchState {
+  switch (event.type) {
+    case "clear":
+      return initialSearchState;
+    case "sent":
+      return { ...state, phase: "waiting" };
+    case "answer": {
+      const { response, currentId } = event;
+      // A late answer to an older query, or a quick answer that arrives after the complete one.
+      if (response.id !== currentId || (state.phase === "final" && !response.final)) return state;
+      return { hits: response.hits, ms: response.ms, phase: response.final ? "final" : "quick" };
+    }
+  }
+}
+
+/**
+ * Debounce-free search backed by a Web Worker; stale responses are dropped by id. A one-character
+ * query is answered twice: first with exact terms, then completely (see lib/search/phases.ts).
+ */
 export function useSearch(bundle: NetworkBundle | undefined, query: string, modes: Mode[]) {
   const worker = useRef<Worker | null>(null);
   const lastId = useRef(0);
-  const [hits, setHits] = useState<SearchHit[]>([]);
-  const [ms, setMs] = useState<number | null>(null);
-  // True from posting a query until its answer arrives: "no results" is not yet known.
-  const [pending, setPending] = useState(false);
+  const [state, setState] = useState<SearchState>(initialSearchState);
 
   useEffect(() => {
     const w = new Worker(new URL("../lib/search/search.worker.ts", import.meta.url));
     w.onmessage = (e: MessageEvent<SearchResponse>) => {
-      if (e.data.id !== lastId.current) return;
-      setHits(e.data.hits);
-      setMs(e.data.ms);
-      setPending(false);
+      const currentId = lastId.current;
+      setState((s) => nextSearchState(s, { type: "answer", response: e.data, currentId }));
     };
     worker.current = w;
     return () => w.terminate();
@@ -57,15 +94,13 @@ export function useSearch(bundle: NetworkBundle | undefined, query: string, mode
   useEffect(() => {
     const id = ++lastId.current;
     if (!bundle || !query.trim()) {
-      setHits([]);
-      setMs(null);
-      setPending(false);
+      setState((s) => nextSearchState(s, { type: "clear" }));
       return;
     }
-    setPending(true);
+    setState((s) => nextSearchState(s, { type: "sent" }));
     const msg: SearchRequest = { type: "query", id, region: bundle.region, query, modes };
     worker.current?.postMessage(msg);
   }, [bundle, query, modes]);
 
-  return { hits, ms, pending };
+  return state;
 }

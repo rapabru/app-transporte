@@ -58,16 +58,24 @@ export function createIndex(docs: SearchDoc[]) {
   return index;
 }
 
-export function search(
-  index: MiniSearch<SearchDoc>,
-  query: string,
-  opts: { modes?: Mode[]; limit?: number } = {},
-): SearchHit[] {
+export interface SearchOptions {
+  modes?: Mode[];
+  limit?: number;
+  /**
+   * Exact terms only: no prefix and no typo matching. A one-character query matches by prefix
+   * a large share of the index (every street number that starts with "1"), which is slow on the
+   * real networks; its exact term answers in well under a millisecond.
+   */
+  exact?: boolean;
+}
+
+export function search(index: MiniSearch<SearchDoc>, query: string, opts: SearchOptions = {}): SearchHit[] {
   const q = query.trim();
   if (!q) return [];
   const modes = opts.modes?.length ? new Set(opts.modes) : null;
   return index
     .search(q, {
+      ...(opts.exact ? { prefix: false, fuzzy: false } : {}),
       filter: modes ? (r) => (r.modes as Mode[]).some((m) => modes.has(m)) : undefined,
     })
     .slice(0, opts.limit ?? 12)

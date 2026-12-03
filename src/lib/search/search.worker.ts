@@ -2,16 +2,21 @@
 // Keeps index building and queries off the main thread so typing never janks.
 
 import type MiniSearch from "minisearch";
-import type { Mode } from "@/lib/model/types";
-import { createIndex, search, type SearchDoc, type SearchHit } from "./index";
+import { createIndex, search, type SearchDoc } from "./index";
+import { createPhasedSearch, type SearchRequest, type SearchResponse } from "./phases";
 
-export type SearchRequest =
-  | { type: "load"; region: string; docs: SearchDoc[] }
-  | { type: "query"; id: number; region: string; query: string; modes: Mode[] };
-
-export type SearchResponse = { type: "results"; id: number; hits: SearchHit[]; ms: number };
+export type { SearchRequest, SearchResponse } from "./phases";
 
 const indexes = new Map<string, MiniSearch<SearchDoc>>();
+
+// Short queries get a quick exact-term answer, then the complete one after a pause (see phases.ts).
+const phased = createPhasedSearch({
+  run: (request, exact) => {
+    const index = indexes.get(request.region);
+    return index ? search(index, request.query, { modes: request.modes, exact }) : [];
+  },
+  post: (response: SearchResponse) => self.postMessage(response),
+});
 
 self.onmessage = (event: MessageEvent<SearchRequest>) => {
   const msg = event.data;
@@ -19,9 +24,5 @@ self.onmessage = (event: MessageEvent<SearchRequest>) => {
     if (!indexes.has(msg.region)) indexes.set(msg.region, createIndex(msg.docs));
     return;
   }
-  const start = performance.now();
-  const index = indexes.get(msg.region);
-  const hits = index ? search(index, msg.query, { modes: msg.modes }) : [];
-  const response: SearchResponse = { type: "results", id: msg.id, hits, ms: performance.now() - start };
-  self.postMessage(response);
+  phased.query(msg);
 };
