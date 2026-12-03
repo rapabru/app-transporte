@@ -27,11 +27,14 @@ export type SearchResponse = { type: "results"; id: number; hits: SearchHit[]; m
 export const SHORT_QUERY_MAX_LENGTH = 1;
 
 /**
- * Quiet time after a short query before its complete search runs. Above the interval between
- * keystrokes of most people typing, so the second letter almost never waits behind a full search
- * of the first; `npm run bench:search` prints the wait for other pauses and typing speeds.
+ * Quiet time after a short query before its complete search runs. The second key waits only when
+ * it lands while that search runs, between the pause and the pause plus the search (~50 ms on a
+ * laptop with the AMBA network, several times that on a slow phone). 150 ms keeps fast typists
+ * (under 150 ms between keys) clear of it and lets the search end before the next key of someone
+ * typing at an average pace or on a phone (~250 ms or more). `npm run bench:search` prints the
+ * window for other pauses.
  */
-export const FULL_SEARCH_PAUSE_MS = 200;
+export const FULL_SEARCH_PAUSE_MS = 150;
 
 export const isShortQuery = (query: string) => {
   const length = query.trim().length;
