@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { nextActiveIndex } from "./useSearch";
+import type { SearchHit } from "@/lib/search";
+import type { SearchResponse } from "@/lib/search/phases";
+import { initialSearchState, nextActiveIndex, nextSearchState, type SearchState } from "./useSearch";
 
 describe("nextActiveIndex", () => {
   it("moves down one option and wraps from the last to the first", () => {
@@ -32,5 +34,59 @@ describe("nextActiveIndex", () => {
       expect(nextActiveIndex(key, -1, 1)).toBe(0);
       expect(nextActiveIndex(key, 0, 0)).toBe(-1);
     }
+  });
+});
+
+const hit = (name: string): SearchHit => ({ id: name, kind: "stop", name, detail: "", modes: ["colectivo"], score: 1 });
+const answer = (id: number, names: string[], final: boolean, ms = 1): SearchResponse => ({
+  type: "results",
+  id,
+  hits: names.map(hit),
+  ms,
+  final,
+});
+const shown = (s: SearchState) => [s.phase, s.hits.map((h) => h.name), s.ms];
+
+describe("nextSearchState", () => {
+  it("shows the quick answer, then replaces it with the complete one of the same query", () => {
+    let s = nextSearchState(initialSearchState, { type: "sent" });
+    expect(s.phase).toBe("waiting");
+    s = nextSearchState(s, { type: "answer", response: answer(1, ["Calle 1"], false, 0.2), currentId: 1 });
+    expect(shown(s)).toEqual(["quick", ["Calle 1"], 0.2]);
+    s = nextSearchState(s, { type: "answer", response: answer(1, ["Calle 1", "Calle 12"], true, 48), currentId: 1 });
+    expect(shown(s)).toEqual(["final", ["Calle 1", "Calle 12"], 48]);
+  });
+
+  it("drops answers to older queries, quick or complete", () => {
+    let s = nextSearchState(initialSearchState, { type: "sent" });
+    s = nextSearchState(s, { type: "answer", response: answer(1, ["Calle 1"], false), currentId: 1 });
+    // "12" was typed: id 2 is the current query now.
+    s = nextSearchState(s, { type: "sent" });
+    const before = s;
+    s = nextSearchState(s, { type: "answer", response: answer(1, ["Calle 1", "Calle 12"], true), currentId: 2 });
+    expect(s).toBe(before);
+    expect(s.phase).toBe("waiting");
+    s = nextSearchState(s, { type: "answer", response: answer(2, ["Calle 12"], true), currentId: 2 });
+    expect(shown(s)).toEqual(["final", ["Calle 12"], 1]);
+  });
+
+  it("keeps the earlier hits on screen while the next query is waiting", () => {
+    let s = nextSearchState(initialSearchState, { type: "answer", response: answer(1, ["Retiro"], true), currentId: 1 });
+    s = nextSearchState(s, { type: "sent" });
+    expect(shown(s)).toEqual(["waiting", ["Retiro"], 1]);
+  });
+
+  it("never goes back from the complete answer to the quick one", () => {
+    let s = nextSearchState(initialSearchState, { type: "answer", response: answer(1, ["A", "B"], true), currentId: 1 });
+    s = nextSearchState(s, { type: "answer", response: answer(1, ["A"], false), currentId: 1 });
+    expect(shown(s)).toEqual(["final", ["A", "B"], 1]);
+  });
+
+  it("clears everything when the query is emptied", () => {
+    const s = nextSearchState(
+      nextSearchState(initialSearchState, { type: "answer", response: answer(1, ["A"], true), currentId: 1 }),
+      { type: "clear" },
+    );
+    expect(s).toEqual(initialSearchState);
   });
 });

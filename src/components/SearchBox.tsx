@@ -13,6 +13,9 @@ const NAV_KEYS: readonly string[] = ["ArrowDown", "ArrowUp", "Home", "End"];
 const resultCount = (count: number) =>
   count === 0 ? "Sin resultados" : count === 1 ? "1 resultado" : `${count} resultados`;
 
+// A stop and a route can share an id, so the kind is part of the key.
+const hitKey = (hit: SearchHit) => `${hit.kind}|${hit.id}`;
+
 // ARIA 1.2 combobox with a listbox popup. Focus never leaves the input; the highlighted option is
 // announced through aria-activedescendant.
 export default function SearchBox({ bundle }: { bundle?: NetworkBundle }) {
@@ -25,15 +28,22 @@ export default function SearchBox({ bundle }: { bundle?: NetworkBundle }) {
   const [query, setQuery] = useState("");
   // Escape and blur close the popup but keep what was typed, so openness is tracked apart.
   const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(-1);
+  // The highlighted option is tracked by key: when the complete answer of a one-character query
+  // replaces the quick one, the same result stays highlighted if it is still listed.
+  const [activeKey, setActiveKey] = useState<string | null>(null);
   const { modes, select } = useAppStore();
-  const { hits, ms, pending } = useSearch(bundle, query, modes);
+  const { hits, ms, phase } = useSearch(bundle, query, modes);
 
   const hasQuery = query.trim() !== "";
-  // Until the first answer arrives "no results" is not known yet, so the popup stays hidden.
+  // The hits on screen answer what is typed now (quickly or completely), not an earlier query.
+  const fresh = phase === "quick" || phase === "final";
+  // Until the complete answer arrives the number of results is not known yet.
+  const pending = phase === "waiting" || phase === "quick";
+  // "No results" waits for the complete answer: a quick answer can be empty when the complete one is not.
   const showPopup = open && hasQuery && (hits.length > 0 || !pending);
   const expanded = showPopup && hits.length > 0;
-  const activeIndex = expanded && active < hits.length ? active : -1;
+  const activeIndex = expanded && activeKey !== null ? hits.findIndex((h) => hitKey(h) === activeKey) : -1;
+  // Announced once per query, with the complete answer, so screen readers do not hear two counts.
   const announcement = hasQuery && !pending ? resultCount(hits.length) : "";
 
   useEffect(() => {
@@ -43,7 +53,7 @@ export default function SearchBox({ bundle }: { bundle?: NetworkBundle }) {
   function choose(hit: SearchHit) {
     select({ kind: hit.kind, id: hit.id });
     setQuery("");
-    setActive(-1);
+    setActiveKey(null);
     setOpen(false);
   }
 
@@ -54,10 +64,11 @@ export default function SearchBox({ bundle }: { bundle?: NetworkBundle }) {
       if (e.shiftKey || !hasQuery || hits.length === 0) return;
       e.preventDefault();
       setOpen(true);
-      setActive(nextActiveIndex(e.key as ListNavKey, activeIndex, hits.length));
+      setActiveKey(hitKey(hits[nextActiveIndex(e.key as ListNavKey, activeIndex, hits.length)]));
     } else if (e.key === "Enter") {
-      // Without a highlighted option Enter takes the best match; never one from an outdated query.
-      const hit = expanded && !pending ? (hits[activeIndex] ?? hits[0]) : undefined;
+      // Without a highlighted option Enter takes the best match on screen; never one from an
+      // outdated query. A quick answer counts: it is what the person is looking at.
+      const hit = expanded && fresh ? (hits[activeIndex] ?? hits[0]) : undefined;
       if (hit) {
         e.preventDefault();
         choose(hit);
@@ -66,7 +77,7 @@ export default function SearchBox({ bundle }: { bundle?: NetworkBundle }) {
       if (showPopup) {
         e.preventDefault();
         setOpen(false);
-        setActive(-1);
+        setActiveKey(null);
       } else if (query) {
         e.preventDefault();
         setQuery("");
@@ -85,7 +96,7 @@ export default function SearchBox({ bundle }: { bundle?: NetworkBundle }) {
             onChange={(e) => {
               setQuery(e.target.value);
               setOpen(true);
-              setActive(-1);
+              setActiveKey(null);
             }}
             onFocus={() => setOpen(true)}
             onBlur={() => setOpen(false)}
@@ -107,7 +118,7 @@ export default function SearchBox({ bundle }: { bundle?: NetworkBundle }) {
             type="button"
             onClick={() => {
               setQuery("");
-              setActive(-1);
+              setActiveKey(null);
               inputRef.current?.focus();
             }}
             aria-label="Borrar búsqueda"
@@ -132,7 +143,7 @@ export default function SearchBox({ bundle }: { bundle?: NetworkBundle }) {
                 const Icon = h.kind === "stop" ? MapPin : MODE_META[h.modes[0]].icon;
                 return (
                   <li
-                    key={h.id}
+                    key={hitKey(h)}
                     id={optionId(i)}
                     role="option"
                     aria-selected={i === activeIndex}
@@ -161,7 +172,7 @@ export default function SearchBox({ bundle }: { bundle?: NetworkBundle }) {
           )}
           {ms !== null && (
             <p aria-hidden="true" className="border-t border-slate-100 px-3 py-1 text-right text-xs text-slate-500">
-              {ms.toFixed(1)} ms
+              {ms.toFixed(1)} ms{phase === "quick" && " · completando…"}
             </p>
           )}
         </div>
