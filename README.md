@@ -33,6 +33,7 @@ Variables de entorno: copiá `.env.example` a `.env.local` (todas son opcionales
 | `npm run lint` / `typecheck` / `build` | como indican sus nombres |
 | `npm run audit:prod` | `npm audit` solo de dependencias de producción |
 | `npm run bench:ingest [filas]` | mide tiempo y memoria de la ingesta con un GTFS sintético grande |
+| `npm run bench:search [región] [rondas]` | arma el índice de búsqueda con `public/data/<región>/network.json` y mide cada consulta letra por letra (objetivo: p95 < 50 ms) |
 | `npm run icons` | regenera los PNG de `public/icons` a partir de `public/icon.svg` |
 
 Los tests no dependen de la zona horaria del proceso (se corren en CI con UTC y Buenos Aires).
@@ -99,8 +100,11 @@ Decisiones:
   perdió la Ñ y el º ("SAENZ PE?A", "1? DE AGOSTO") y se reparan al ingerir.
 - Se descartan, con contador y aviso, paradas y puntos de recorrido con coordenadas inválidas.
 - Los recorridos se simplifican (Douglas-Peucker, 3 m): con los colectivos reales pasan de 884 mil a 226 mil puntos.
+- `network.json` (`format: 3`, `src/lib/model/network-file.ts`): las paradas van en columnas (tabla de
+  prefijos de id, líneas como índices, coordenadas en microgrados con deltas) y los recorridos como
+  polilíneas codificadas con 6 decimales. La app también lee el formato anterior, sin `format`.
 - Con los feeds reales de CABA (29,3 millones de filas de `stop_times`) la ingesta tarda ~33 s y usa ~1,3 GB.
-  Resultado: `network.json` 15 MB (2,8 MB con gzip), `routing.json` 7,4 MB (1,4 MB con gzip) y 43.287
+  Resultado: `network.json` 4,5 MB (1,5 MB con gzip), `routing.json` 7,4 MB (1,4 MB con gzip) y 43.287
   archivos de salidas (474 MB en total, el más grande 202 KB).
 
 ## Tiempo real (Fase 2, sin credenciales)
@@ -214,7 +218,8 @@ menos de 2 minutos, y una segunda pasada sin cambios no sube nada.
   porque Next no usa nonces aquí), `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`,
   COOP y HSTS (solo en producción). `/admin` y `/api/admin` salen con `noindex`.
 - CI (`.github/workflows/ci.yml`): typecheck, lint, tests con dos zonas horarias, build y auditoría de
-  dependencias. Las acciones están fijadas por versión mayor; lo ideal es fijarlas por SHA.
+  dependencias. Las acciones están fijadas por SHA, con la versión en un comentario; Dependabot las
+  propone una vez por mes.
 - `npm audit --omit=dev` da 0 vulnerabilidades. Next 15.5.29 fija `postcss` 8.4.31, por eso `package.json`
   fuerza `postcss` ^8.5.23 dentro de Next (`overrides`); revisar al subir de versión mayor.
 
@@ -222,10 +227,14 @@ menos de 2 minutos, y una segunda pasada sin cambios no sube nada.
 
 1. Fuentes: credenciales de la API de Transporte BA (tiempo real y feeds vigentes) y feeds de La Plata
    y Córdoba. Los servicios de feriados no se proyectan: en un feriado se muestran los horarios del día de la semana.
-2. Despliegue: crear el proyecto de Supabase (sirve para el bucket y para los reportes), subir las
-   salidas y configurar el build como dice "Despliegue con datos reales". Si el CDN de la Ciudad falla
-   durante el build, esa región cae a los datos de ejemplo (`--real` en vez de eso hace fallar el build).
-3. `network.json` sigue en 15 MB con los datos reales: las paradas (9,9 MB) podrían ir en columnas.
+2. Despliegue: el proyecto de Supabase ya existe, con el bucket de salidas y las migraciones de
+   reportes. Cada proyecto de Vercel tiene que configurarse como dice "Despliegue con datos reales".
+   Si el CDN de la Ciudad falla durante el build, esa región cae a los datos de ejemplo (`--real` en
+   vez de eso hace fallar el build).
+3. Búsqueda: con la red real de AMBA (45 mil documentos) `npm run bench:search` da p95 de 13 a 15 ms, pero
+   una consulta de una sola cifra ("1") tarda ~57 ms (p95, y más con la máquina cargada) porque busca
+   por prefijo en todos los números. Se podría no buscar por prefijo con un solo carácter. Planificador: después del último
+   servicio no busca en el día siguiente.
 4. Fase 2: conectores reales y caché en Redis (Upstash) con la misma interfaz que `createTtlCache`
    (los limitadores de reportes también pasarían a Redis).
-5. Reportes: crear el proyecto de Supabase, aplicar las tres migraciones de `supabase/migrations` (la tercera da permisos explícitos solo al rol del servidor, para proyectos creados sin "Grant API access to new tables automatically") y programar `purge_reports`.
+5. Reportes: las tres migraciones de `supabase/migrations` ya están aplicadas (la tercera da permisos explícitos solo al rol del servidor, para proyectos creados sin "Grant API access to new tables automatically"); falta programar `purge_reports`.
