@@ -57,6 +57,8 @@ export function useSearch(bundle: NetworkBundle | undefined, query: string, mode
   useEffect(() => {
     const id = ++lastId.current;
     if (!bundle || !query.trim()) {
+      // Clearing the results is what the empty query means; the worker is not asked.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setHits([]);
       setMs(null);
       setPending(false);
