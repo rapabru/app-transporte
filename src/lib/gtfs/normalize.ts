@@ -1,4 +1,5 @@
 import { defaultMode, type RawRoute, type RegionConnector, type StaticFeed } from "@/lib/connectors/types";
+import { roundShapeLine } from "@/lib/model/network-file";
 import type {
   Agency,
   Calendar,
@@ -527,6 +528,8 @@ export class FeedBuilder {
     if (shapes.length === 0) {
       for (const shape of this.shapesFromStops(stops, stopBase, tripEnd, rowEnd)) shapes.push(shape);
     }
+    // network.json stores shapes to six decimals: rounding here keeps the bundle equal to what the client decodes.
+    for (const shape of shapes) shape.coordinates = roundShapeLine(shape.coordinates);
     const trips = tt.trips.slice(this.tripStart, tripEnd);
     linkRouteShapes(this.routes, trips, new Set(shapes.map((s) => s.id)));
 

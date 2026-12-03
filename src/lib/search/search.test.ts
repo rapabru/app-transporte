@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { amba } from "@/lib/connectors/amba";
 import { ingestRegion } from "@/lib/gtfs/pipeline";
-import type { NetworkBundle } from "@/lib/model/types";
+import { decodeNetwork, type NetworkFile } from "@/lib/model/network-file";
 import { createIndex, search, toSearchDocs, type SearchDoc } from "./index";
 
 // The AMBA sample feed committed in data/gtfs/amba/sample, ingested into a temporary directory:
@@ -18,7 +18,7 @@ beforeAll(async () => {
     { ...amba, feeds: amba.sampleFeeds },
     { gtfsRoot: join(process.cwd(), "data", "gtfs"), outRoot: out, sample: true, departures: false },
   );
-  const bundle = JSON.parse(readFileSync(join(out, "amba", "network.json"), "utf8")) as NetworkBundle;
+  const bundle = decodeNetwork(JSON.parse(readFileSync(join(out, "amba", "network.json"), "utf8")) as NetworkFile);
   index = createIndex(toSearchDocs(bundle));
 });
 afterAll(() => rmSync(out, { recursive: true, force: true }));
