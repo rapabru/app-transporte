@@ -300,6 +300,68 @@ describe("planJourneysAt", () => {
     expect(formatClock(tokyo.dayStart + tokyo.journeys[0].arrive * 1000, "Asia/Tokyo")).toBe("00:40");
   });
 
+  describe("national holidays on a projected calendar", () => {
+    // Expired feeds are projected (calendars marked `projected`): on a holiday they run their Sunday.
+    const projected = (serviceId: string, days: Calendar["days"]): Calendar => ({
+      serviceId,
+      days,
+      start: "19700101",
+      end: "20991231",
+      projected: true,
+    });
+    const week = {
+      calendars: [
+        projected("LAB", [true, true, true, true, true, false, false]),
+        projected("DOM", [false, false, false, false, false, false, true]),
+      ],
+      calendarDates: [],
+    };
+    // Weekdays: a bus every hour from 05:30 and a night bus at 24:30. Sundays: 07:15 and 24:50.
+    const holidayRouter = createRouter({
+      region: "amba",
+      stopIds: ["A", "B"],
+      stopCoords: stops,
+      patterns: [
+        { routeId: "LAB-DAY", stops: [0, 1], trips: [5, 6, 7, 8].map((h) => ({ serviceId: "LAB", times: [t(h, 30), t(h, 40)] })) },
+        { routeId: "LAB-NIGHT", stops: [0, 1], trips: [{ serviceId: "LAB", times: [t(24, 30), t(24, 40)] }] },
+        { routeId: "DOM-DAY", stops: [0, 1], trips: [{ serviceId: "DOM", times: [t(7, 15), t(7, 25)] }] },
+        { routeId: "DOM-NIGHT", stops: [0, 1], trips: [{ serviceId: "DOM", times: [t(24, 50), t(25, 0)] }] },
+      ],
+    });
+    const routes = (journeys: Journey[]) => journeys.map((j) => j.legs.map((l) => (l.type === "ride" ? l.routeId : "walk")));
+
+    it("plans on Sunday's timetable on a weekday holiday", () => {
+      // Monday 17 August 2026 (San Martín), 06:00: no 06:30 weekday bus, the Sunday 07:15 one.
+      const { journeys } = planJourneysAt(holidayRouter, week, request, ba(2026, 8, 17, 6), BA);
+      expect(routes(journeys)).toEqual([["DOM-DAY"]]);
+      expect(summary(journeys)).toEqual([[0, t(7, 25)]]);
+      // The Monday after is an ordinary one.
+      expect(routes(planJourneysAt(holidayRouter, week, request, ba(2026, 8, 24, 6), BA).journeys)).toEqual([["LAB-DAY"]]);
+    });
+
+    it("still takes the weekday night bus of the day before a holiday", () => {
+      // Thursday 9 July 2026, 00:10: Wednesday's 24:30 runs; the holiday itself is on Sunday's timetable.
+      const { journeys } = planJourneysAt(holidayRouter, week, request, ba(2026, 7, 9, 0, 10), BA);
+      expect(routes(journeys)).toEqual([["LAB-NIGHT"]]);
+      expect(summary(journeys)).toEqual([[0, t(0, 40)]]);
+    });
+
+    it("takes the Sunday night bus of the holiday, not the weekday one", () => {
+      // Tuesday 24 November 2026, 00:10, after the Monday holiday (20/11 moved to the 23rd).
+      const { journeys } = planJourneysAt(holidayRouter, week, request, ba(2026, 11, 24, 0, 10), BA);
+      expect(routes(journeys)).toEqual([["DOM-NIGHT"]]);
+      expect(summary(journeys)).toEqual([[0, t(1, 0)]]);
+    });
+
+    it("does not touch calendars that are not projected", () => {
+      const real = {
+        calendars: week.calendars.map((c) => ({ serviceId: c.serviceId, days: c.days, start: c.start, end: c.end })),
+        calendarDates: [],
+      };
+      expect(routes(planJourneysAt(holidayRouter, real, request, ba(2026, 8, 17, 6), BA).journeys)).toEqual([["LAB-DAY"]]);
+    });
+  });
+
   describe("days the clocks change", () => {
     const every: Calendar = { ...lab, serviceId: "ALL", days: [true, true, true, true, true, true, true] };
     const nightRouter = createRouter({

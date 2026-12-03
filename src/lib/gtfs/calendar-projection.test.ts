@@ -32,7 +32,13 @@ describe("projectWeekPattern", () => {
     const removals: CalendarDate[] = [{ serviceId: "LAB", date: "20200210", exceptionType: 2 }];
     const { calendars: projected } = projectWeekPattern(calendars, removals, "20200203", "20200301");
     expect(projected).toEqual([
-      { serviceId: "LAB", days: [true, true, true, true, true, false, false], start: SYNTHETIC_CALENDAR_START, end: SYNTHETIC_CALENDAR_END },
+      {
+        serviceId: "LAB",
+        days: [true, true, true, true, true, false, false],
+        start: SYNTHETIC_CALENDAR_START,
+        end: SYNTHETIC_CALENDAR_END,
+        projected: true,
+      },
     ]);
   });
 

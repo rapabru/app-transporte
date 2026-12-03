@@ -229,6 +229,98 @@ describe("nextDepartures", () => {
   });
 });
 
+describe("national holidays on a projected calendar", () => {
+  // Shaped like the projected CABA feeds: weekdays, Saturday and Sunday each have their own service.
+  const week = (serviceId: string, days: Calendar["days"]): Calendar => ({
+    serviceId,
+    days,
+    start: "19700101",
+    end: "20991231",
+    projected: true,
+  });
+  const projected: Calendar[] = [
+    week("LAB", [true, true, true, true, true, false, false]),
+    week("SAB", [false, false, false, false, false, true, false]),
+    week("DOM", [false, false, false, false, false, false, true]),
+  ];
+  const real = (c: Calendar): Calendar => ({ serviceId: c.serviceId, days: c.days, start: c.start, end: c.end });
+  const on = (y: number, m: number, d: number, list: Calendar[], exceptions: CalendarDate[] = []) => [
+    ...activeServicesOn({ year: y, month: m, day: d }, list, exceptions),
+  ];
+
+  it("runs the Sunday services on a weekday holiday, not the weekday ones", () => {
+    expect(on(2026, 8, 17, projected)).toEqual(["DOM"]); // Monday, San Martín
+    expect(on(2026, 8, 24, projected)).toEqual(["LAB"]); // the Monday after, an ordinary one
+    expect(on(2026, 6, 15, projected)).toEqual(["DOM"]); // Güemes, moved from Wednesday the 17th...
+    expect(on(2026, 6, 17, projected)).toEqual(["LAB"]); // ...which is an ordinary Wednesday
+    expect(on(2026, 7, 10, projected)).toEqual(["DOM"]); // a bridge day "con fines turísticos"
+  });
+
+  it("runs the Sunday services on a Saturday holiday too", () => {
+    expect(on(2026, 6, 20, projected)).toEqual(["DOM"]); // Belgrano, a Saturday
+    expect(on(2026, 6, 27, projected)).toEqual(["SAB"]);
+  });
+
+  it("leaves a calendar that is not projected alone: a valid feed lists its own holidays", () => {
+    expect(on(2026, 8, 17, projected.map(real))).toEqual(["LAB"]);
+    // It still gets its calendar_dates, as always.
+    const holiday: CalendarDate[] = [
+      { serviceId: "LAB", date: "20260817", exceptionType: 2 },
+      { serviceId: "DOM", date: "20260817", exceptionType: 1 },
+    ];
+    expect(on(2026, 8, 17, projected.map(real), holiday)).toEqual(["DOM"]);
+  });
+
+  it("switches only the projected calendars of a region that mixes both", () => {
+    const mixed = [...projected, { ...real(projected[0]), serviceId: "VIGENTE" }];
+    expect(on(2026, 8, 17, mixed)).toEqual(["DOM", "VIGENTE"]);
+  });
+
+  it("still applies calendar_dates on top of a projected holiday", () => {
+    expect(on(2026, 8, 17, projected, [{ serviceId: "DOM", date: "20260817", exceptionType: 2 }])).toEqual([]);
+  });
+
+  it("reads the holiday in the agency's zone", () => {
+    // Tuesday 18 August, 02:30 UTC: Monday the 17th (San Martín) 23:30 in Buenos Aires, Tuesday in Tokyo.
+    expect([...activeServices(utc(2026, 8, 18, 2, 30), projected, [], BA)]).toEqual(["DOM"]);
+    expect([...activeServices(utc(2026, 8, 18, 2, 30), projected, [], TOKYO)]).toEqual(["LAB"]);
+    // An hour later it is Tuesday in Buenos Aires too.
+    expect([...activeServices(utc(2026, 8, 18, 3, 30), projected, [], BA)]).toEqual(["LAB"]);
+  });
+
+  it("shows the Sunday departures at a stop on a holiday", () => {
+    const departures = [dep("LAB", 8), dep("SAB", 8, 10), dep("DOM", 8, 20)];
+    const now = ba(2026, 8, 17, 7); // Monday 07:00, San Martín
+    expect(nextDepartures(departures, now, projected, [], 2).map((d) => [d.serviceId, new Date(d.at)])).toEqual([
+      ["DOM", ba(2026, 8, 17, 8, 20)],
+      ["LAB", ba(2026, 8, 18, 8)], // Tuesday is an ordinary weekday again
+    ]);
+  });
+
+  it("keeps a 24:30 trip of the day before the holiday on that day's pattern", () => {
+    // Thursday 9 July is a holiday; Wednesday the 8th was not, so its weekday night trip runs.
+    const night = [dep("LAB", 24, 30), dep("DOM", 24, 40), dep("DOM", 8)];
+    const now = ba(2026, 7, 9, 0, 10);
+    expect(nextDepartures(night, now, projected, [], 2).map((d) => [d.serviceId, new Date(d.at)])).toEqual([
+      ["LAB", ba(2026, 7, 9, 0, 30)], // Wednesday's 24:30
+      ["DOM", ba(2026, 7, 9, 8)], // the holiday's own morning, on Sunday's timetable
+    ]);
+  });
+
+  it("runs a 24:30 trip of the holiday on the Sunday pattern", () => {
+    // Monday 23 November is a holiday (20/11 moved); the small hours of Tuesday get its Sunday night trips.
+    const night = [dep("LAB", 24, 30), dep("DOM", 24, 40)];
+    const now = ba(2026, 11, 24, 0, 10);
+    expect(nextDepartures(night, now, projected, [], 1).map((d) => [d.serviceId, new Date(d.at)])).toEqual([
+      ["DOM", ba(2026, 11, 24, 0, 40)],
+    ]);
+    // On an ordinary Tuesday the Monday night trip is the weekday one.
+    expect(
+      nextDepartures(night, ba(2026, 12, 1, 0, 10), projected, [], 1).map((d) => [d.serviceId, new Date(d.at)]),
+    ).toEqual([["LAB", ba(2026, 12, 1, 0, 30)]]);
+  });
+});
+
 describe("stop departures files", () => {
   it("round-trips through the dictionary encoding", () => {
     const list = [dep("LAB", 8), dep("FDS", 9), dep("LAB", 10)];

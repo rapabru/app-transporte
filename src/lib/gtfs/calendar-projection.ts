@@ -4,7 +4,9 @@
 //
 // The pattern is learned from the dates the feed covers: a service belongs to a weekday when
 // it runs on at least half of that weekday's dates. Services that only run on a few dates
-// (holidays, one-off events) belong to no weekday and are dropped.
+// (holidays, one-off events) belong to no weekday and are dropped. The projected calendars are
+// marked `projected`, so that on this year's national holidays they run their Sunday instead
+// (see activeServicesOn in schedule/departures).
 
 import type { Calendar, CalendarDate } from "@/lib/model/types";
 import { activeServicesOn } from "@/lib/schedule/departures";
@@ -29,7 +31,8 @@ function parseGtfsDate(value: string): CivilDate {
 /**
  * Week pattern of the calendar between `start` and `end` (YYYYMMDD, inclusive), as calendars
  * that run every matching weekday from SYNTHETIC_CALENDAR_START to SYNTHETIC_CALENDAR_END.
- * Exceptions are applied while learning the pattern and are not carried over.
+ * Exceptions are applied while learning the pattern and are not carried over; the calendars
+ * are marked `projected` instead (holidays then follow the Sunday pattern).
  */
 export function projectWeekPattern(
   calendars: Calendar[],
@@ -64,7 +67,7 @@ export function projectWeekPattern(
     const runs = runsPerWeekday.get(serviceId)!;
     const days = runs.map((n, w) => datesPerWeekday[w] > 0 && n * 2 >= datesPerWeekday[w]) as Calendar["days"];
     if (days.some(Boolean)) {
-      projected.push({ serviceId, days, start: SYNTHETIC_CALENDAR_START, end: SYNTHETIC_CALENDAR_END });
+      projected.push({ serviceId, days, start: SYNTHETIC_CALENDAR_START, end: SYNTHETIC_CALENDAR_END, projected: true });
     } else {
       dropped.push(serviceId);
     }
