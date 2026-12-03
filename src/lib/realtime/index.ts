@@ -1,6 +1,7 @@
 import { sharedRedis } from "@/lib/server/redis";
 import { createTtlCache, DEFAULT_MAX_ENTRIES } from "./cache";
 import { STALE_MAX_AGE_MS } from "./freshness";
+import { baTransporteFromEnv } from "./sources/ba-transporte";
 import { mockSource } from "./sources/mock";
 import type { Arrival, ArrivalsSource } from "./types";
 
@@ -22,11 +23,14 @@ export const arrivalsCache = createTtlCache<Arrival[]>(CACHE_TTL_MS, undefined, 
 });
 
 /**
- * `REALTIME_SOURCE=mock|off`. Defaults to the demo source in development and
- * to off in production, so simulated data never ships by accident. Real
- * connectors plug in here once API credentials exist.
+ * `REALTIME_SOURCE=mock|ba-transporte|off`. Defaults to the demo source in
+ * development and to off in production, so simulated data never ships by
+ * accident. `ba-transporte` needs BA_TRANSPORTE_CLIENT_ID and
+ * BA_TRANSPORTE_CLIENT_SECRET; without them it warns once and stays off.
  */
 export function activeSource(env: Record<string, string | undefined> = process.env): ArrivalsSource | null {
   const choice = env.REALTIME_SOURCE ?? (env.NODE_ENV === "production" ? "off" : "mock");
-  return choice === "mock" ? mockSource : null;
+  if (choice === "mock") return mockSource;
+  if (choice === "ba-transporte") return baTransporteFromEnv(env);
+  return null;
 }
