@@ -90,6 +90,17 @@ Decisiones:
   menos la mitad de esas fechas (se mira el último año del calendario, que es lo que informa `projectedFrom`). Los de fechas sueltas, como el
   servicio de feriados de los colectivos, se descartan y se avisa. La vigencia queda `assumed` con
   `projectedFrom`, y la app muestra "Horarios de referencia: se repiten los de … según el día de la semana".
+- **Feriados:** un calendario proyectado no sabe nada de los feriados de este año. En un feriado nacional
+  argentino corren los servicios de su patrón del domingo, como el "domingos y feriados" de las líneas
+  del AMBA, y el aviso lo dice. Los feeds vigentes no se tocan: traen sus feriados en `calendar_dates`.
+  La regla se aplica al leer, en `activeServicesOn` (`src/lib/schedule/departures.ts`), así que vale igual
+  para las próximas salidas, el planificador y los viajes que pasan la medianoche (un 24:30 pertenece al
+  día en que sale). La ingesta marca esos calendarios con `projected: true` en `network.json`;
+  `routing.json` y las salidas por parada no cambian. La lista está en `src/lib/schedule/holidays.ts`:
+  inamovibles, Carnaval y Viernes Santo (desde Pascua) y trasladables de la Ley 27.399 se calculan para
+  cualquier año; los días turísticos, los extraordinarios y los traslados por decreto se cargan a mano
+  en la tabla `DECREED` desde argentina.gob.ar/jefatura/feriados-nacionales-<año> (hoy 2025 y 2026).
+  Los días turísticos también usan el horario de domingo.
 - **Reales o de ejemplo:** una región usa sus feeds reales solo si están todos bajados (nunca mezcla);
   si no, los de ejemplo, y `network.json` lleva `sample: true` para que la app lo diga.
 - **`frequencies.txt`:** un viaje con frecuencias se repite desde `start_time`, cada `headway_secs`, mientras
@@ -107,6 +118,17 @@ Decisiones:
   Resultado: `network.json` 4,5 MB (1,5 MB con gzip), `routing.json` 7,4 MB (1,4 MB con gzip) y 43.287
   archivos de salidas (474 MB en total, el más grande 202 KB).
 
+## Búsqueda
+
+- Índice MiniSearch en un Web Worker, con las líneas y las paradas de la región. `npm run bench:search`
+  mide cada consulta letra por letra con la red real.
+- **Dos fases para un solo carácter:** "1" coincide por prefijo con ~22.000 documentos de AMBA (50–100 ms).
+  El worker contesta primero con el término exacto, sin prefijo ni errores de tipeo (menos de 1 ms), y
+  si pasan 150 ms sin otra tecla contesta con la búsqueda completa, con el mismo id. Una tecla nueva
+  cancela la búsqueda completa pendiente, así quien escribe rápido nunca la espera. La lista muestra la
+  respuesta rápida y la reemplaza por la completa; el lector de pantalla anuncia la cantidad una sola
+  vez, al final. Desde 2 caracteres hay una sola fase. La lógica está en `src/lib/search/phases.ts`.
+
 ## Tiempo real (Fase 2, sin credenciales)
 
 - `GET /api/realtime/<región>/arrivals?stop=<id>` devuelve las llegadas y su estado
@@ -118,6 +140,16 @@ Decisiones:
   (horario más una demora inventada, marcada "simulado" en la UI); en producción
   queda en `off`. Los conectores reales se agregan en `src/lib/realtime/` cuando haya
   credenciales de la API de Transporte BA.
+- **Caché y límites compartidos (Redis, opcional):** en Vercel cada instancia tiene su propia memoria.
+  Con `UPSTASH_REDIS_REST_URL` y `UPSTASH_REDIS_REST_TOKEN` (o `KV_REST_API_URL` y `KV_REST_API_TOKEN`,
+  los que carga la integración de Upstash en Vercel), la caché de llegadas y el límite de reportes
+  pasan a Redis, por la API REST de Upstash con `fetch` (`src/lib/server/redis.ts`). Sin esas
+  variables, o con una sola (se avisa una vez), todo sigue en memoria. Si Redis falla, tarda más de
+  300 ms o responde un error, la caché sigue en memoria y el límite vuelve al contador en memoria de
+  la instancia: una falla de infraestructura nunca bloquea reportes por sí sola. Se avisa una vez por
+  caída y Redis no se vuelve a consultar durante 30 s. Las claves llevan el prefijo `transito:` y el
+  límite usa el hash salado de la IP. Las llegadas se conservan 10 min en Redis, así otra instancia
+  puede mostrar el último dato como "señal vieja" si la fuente falla.
 
 ## Ruteo (Fase 3)
 
@@ -178,8 +210,8 @@ Decisiones:
 - **Retención:** `public.purge_reports(retention)` borra los rechazados y blanquea el hash de IP de los
   reportes más viejos que la retención (30 días por defecto). Se dispara con
   `POST /api/admin/reports/purge` (`{"retentionDays": 30}`, opcional) o programándola en Supabase.
-- Limitación: los límites de intentos y de reportes, y el tope de pendientes, son por instancia (en
-  memoria); con varias instancias conviene Redis.
+- Limitación: sin Redis, los límites de reportes son por instancia (en memoria); con Redis (ver "Tiempo
+  real") se comparten. El límite de intentos del admin y el tope de pendientes siguen en memoria.
 
 ## Despliegue con datos reales
 
@@ -226,15 +258,13 @@ menos de 2 minutos, y una segunda pasada sin cambios no sube nada.
 ## Próximos pasos
 
 1. Fuentes: credenciales de la API de Transporte BA (tiempo real y feeds vigentes) y feeds de La Plata
-   y Córdoba. Los servicios de feriados no se proyectan: en un feriado se muestran los horarios del día de la semana.
+   y Córdoba. Feriados: cargar los días turísticos de 2027 en `DECREED` cuando se publiquen.
 2. Despliegue: el proyecto de Supabase ya existe, con el bucket de salidas y las migraciones de
    reportes. Cada proyecto de Vercel tiene que configurarse como dice "Despliegue con datos reales".
    Si el CDN de la Ciudad falla durante el build, esa región cae a los datos de ejemplo (`--real` en
    vez de eso hace fallar el build).
-3. Búsqueda: con la red real de AMBA (45 mil documentos) `npm run bench:search` da p95 de 13 a 15 ms, pero
-   una consulta de una sola cifra ("1") tarda ~57 ms (p95, y más con la máquina cargada) porque busca
-   por prefijo en todos los números. Se podría no buscar por prefijo con un solo carácter. Planificador: después del último
-   servicio no busca en el día siguiente.
-4. Fase 2: conectores reales y caché en Redis (Upstash) con la misma interfaz que `createTtlCache`
-   (los limitadores de reportes también pasarían a Redis).
+3. Búsqueda: con los datos reales, "60" no muestra la línea 60 (el feed la parte en ramales 60C, 60F…)
+   y "linea D" no encuentra el subte D. Planificador: después del último servicio no busca en el día
+   siguiente.
+4. Fase 2: crear la base de Redis (Upstash) y cargar sus variables; conectores reales de tiempo real.
 5. Reportes: las tres migraciones de `supabase/migrations` ya están aplicadas (la tercera da permisos explícitos solo al rol del servidor, para proyectos creados sin "Grant API access to new tables automatically"); falta programar `purge_reports`.
