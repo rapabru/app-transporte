@@ -89,14 +89,17 @@ describe("createSharedRateLimiter, with Redis", () => {
 
   const outages: FakeRedisMode[] = ["down", "slow", "error", "error-200", "unauthorized"];
   for (const mode of outages) {
-    it(`lets hits through when Redis is ${mode}, warning once without the token`, async () => {
+    it(`falls back to the in-memory budget when Redis is ${mode}, warning once without the token`, async () => {
       const { fake, limiter, advance } = world();
       const l = limiter(1, 60_000);
       fake.setMode(mode);
-      for (let i = 0; i < 3; i++) {
-        expect(await l.hit("k")).toEqual({ ok: true });
-        advance(DEFAULT_COOLDOWN_MS);
+      expect(await l.hit("k")).toEqual({ ok: true });
+      for (let i = 0; i < 2; i++) {
+        advance(DEFAULT_COOLDOWN_MS / 2);
+        expect((await l.hit("k")).ok).toBe(false);
       }
+      // A different key still has its own in-memory budget: the outage never blocks by itself.
+      expect(await l.hit("other")).toEqual({ ok: true });
       expect(warn).toHaveBeenCalledTimes(1);
       expect(String(warn.mock.calls[0][0])).not.toContain(TOKEN);
     });

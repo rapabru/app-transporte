@@ -381,14 +381,15 @@ describe("POST /api/reports, limits shared through Redis", () => {
     expect([...fake.data.keys()]).toEqual([`transito:ratelimit:reports-unknown:${hashIp("unknown")}`]);
   });
 
-  it("lets reports through when Redis is down, warning once and never printing the token", async () => {
+  it("keeps the in-memory limit when Redis is down, warning once and never printing the token", async () => {
     const fake = createFakeRedis(TOKEN);
     fake.setMode("down");
     vi.stubGlobal("fetch", fake.fetch);
     vi.stubEnv("UPSTASH_REDIS_REST_URL", FAKE_URL);
     vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", TOKEN);
     const { POST } = await instance();
-    for (let i = 0; i < 8; i++) expect((await POST(post({ "x-real-ip": "192.0.2.31" }))).status).toBe(201);
+    for (let i = 0; i < 5; i++) expect((await POST(post({ "x-real-ip": "192.0.2.31" }))).status).toBe(201);
+    expect((await POST(post({ "x-real-ip": "192.0.2.31" }))).status).toBe(429);
     const redisWarnings = warn.mock.calls.map((c: unknown[]) => String(c[0])).filter((m: string) => m.includes("[redis]"));
     expect(redisWarnings).toHaveLength(1);
     expect(warn.mock.calls.flat().join(" ")).not.toContain(TOKEN);

@@ -127,8 +127,9 @@ export interface SharedRateLimiterOptions {
  * the clear (the reports routes pass a salted IP hash).
  *
  * Without Redis it is the in-memory limiter. With Redis, a failed, slow or
- * erroring request lets the hit through: an infrastructure problem must not
- * block reports (the client logs the outage once).
+ * erroring request falls back to that same in-memory limiter: an infrastructure
+ * problem never blocks reports by itself, and each instance still applies its
+ * own budget during the outage (the client logs the outage once).
  */
 export function createSharedRateLimiter(
   limit: number,
@@ -139,18 +140,21 @@ export function createSharedRateLimiter(
   const ttl = Math.max(1, Math.ceil(windowMs));
   return {
     async hit(key) {
+      const inMemory = (): RateLimitResult =>
+        local(key) ? { ok: true } : { ok: false, retryAfterSec: local.retryAfterSec(key) };
       const redis = resolveRedis(options.redis);
-      if (!redis) return local(key) ? { ok: true } : { ok: false, retryAfterSec: local.retryAfterSec(key) };
+      if (!redis) return inMemory();
       let answer: unknown;
       try {
         answer = await redis.command(["EVAL", HIT_SCRIPT, 1, redisKey("ratelimit", options.name, key), ttl]);
       } catch {
-        return { ok: true };
+        return inMemory();
       }
-      if (!Array.isArray(answer)) return { ok: true };
+      if (!Array.isArray(answer)) return inMemory();
       const count = Number(answer[0]);
       const msLeft = Number(answer[1]);
-      if (!Number.isFinite(count) || count <= limit) return { ok: true };
+      if (!Number.isFinite(count)) return inMemory();
+      if (count <= limit) return { ok: true };
       return { ok: false, retryAfterSec: Math.max(1, Math.ceil((Number.isFinite(msLeft) ? msLeft : ttl) / 1000)) };
     },
   };
