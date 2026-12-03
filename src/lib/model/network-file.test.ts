@@ -142,6 +142,21 @@ describe("network.json layout", () => {
     expect(decodeNetwork(old)).toBe(old);
   });
 
+  it("keeps the mark of projected calendars, and reads files written before it as real calendars", () => {
+    const days: [boolean, boolean, boolean, boolean, boolean, boolean, boolean] = [true, true, true, true, true, false, false];
+    const bundle = {
+      ...tinyBundle([]),
+      calendars: [
+        { serviceId: "amba:colectivos:3", days, start: "19700101", end: "20991231", projected: true as const },
+        { serviceId: "amba:subte:LAB", days, start: "20260101", end: "20271231" },
+      ],
+    };
+    expect(overTheWire(bundle).calendars).toEqual(bundle.calendars);
+    // A network.json of the same format written before the mark existed: no calendar is projected.
+    const before = { ...encodeNetwork(bundle), calendars: bundle.calendars.map(({ serviceId, start, end }) => ({ serviceId, days, start, end })) };
+    expect(decodeNetwork(JSON.parse(JSON.stringify(before)) as NetworkFile).calendars.some((c) => c.projected)).toBe(false);
+  });
+
   it("rejects a layout it does not know", () => {
     const file = { ...encodeNetwork(tinyBundle([])), format: 99 } as unknown as NetworkFile;
     expect(() => decodeNetwork(file)).toThrow(/formato 99/);

@@ -66,6 +66,13 @@ export interface Calendar {
   days: [boolean, boolean, boolean, boolean, boolean, boolean, boolean];
   start: string; // YYYYMMDD
   end: string; // YYYYMMDD
+  /**
+   * Set on the calendars the ingest projected from an expired feed (see gtfs/calendar-projection):
+   * their week pattern is years old and carries no holidays, so on an Argentine national holiday
+   * they run their Sunday (see activeServicesOn). Absent on real calendars, which bring their own
+   * holidays in calendar_dates, and in network.json files written before the flag existed.
+   */
+  projected?: true;
 }
 
 export interface CalendarDate {

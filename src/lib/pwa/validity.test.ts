@@ -6,13 +6,25 @@ const TODAY = "20261109";
 const validity = (over: Partial<NetworkValidity>): NetworkValidity => ({ start: null, end: null, assumed: false, ...over });
 
 describe("describeValidity", () => {
+  const projected = validity({ assumed: true, projectedFrom: { start: "20190928", end: "20200430" } });
+
   it("presents a projected timetable as a reference, with the dates it repeats", () => {
-    expect(
-      describeValidity(validity({ assumed: true, projectedFrom: { start: "20190928", end: "20200430" } }), TODAY),
-    ).toBe(
+    expect(describeValidity(projected, "20261110")).toBe(
       "Horarios de referencia: se repiten los de 28/09/2019 a 30/04/2020 según el día de la semana. " +
         "Pueden no coincidir con el servicio actual.",
     );
+  });
+
+  it("says that a projected timetable runs its Sunday on a national holiday", () => {
+    expect(describeValidity(projected, "20261123")).toBe(
+      "Horarios de referencia: se repiten los de 28/09/2019 a 30/04/2020 según el día de la semana. " +
+        "Hoy es feriado: se usa el horario de domingo. Pueden no coincidir con el servicio actual.",
+    );
+    expect(describeValidity(projected, "20261207")).toMatch(
+      /Hoy es día no laborable con fines turísticos: se usa el horario de domingo\./,
+    );
+    // A valid timetable says nothing on a holiday: it brings its own.
+    expect(describeValidity(validity({ start: "20260101", end: "20261231" }), "20261123")).toBeNull();
   });
 
   it("warns that an expired timetable may not match reality", () => {

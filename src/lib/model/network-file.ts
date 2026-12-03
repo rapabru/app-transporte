@@ -9,7 +9,11 @@
 
 import type { Mode, NetworkBundle, Shape, Stop } from "./types";
 
-/** Bumped whenever the encoded layout changes. Files without `format` are plain NetworkBundles. */
+/**
+ * Bumped whenever the encoded layout changes. Files without `format` are plain NetworkBundles.
+ * An optional field in the parts that keep the bundle's shape (Calendar.projected, for one) does
+ * not bump it: files written before it simply lack it, and older clients ignore it.
+ */
 export const NETWORK_FORMAT = 3;
 
 /** Coordinates are stored as integer microdegrees (~0.1 m). */
