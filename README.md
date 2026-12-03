@@ -262,8 +262,11 @@ menos de 2 minutos, y una segunda pasada sin cambios no sube nada.
 - CI (`.github/workflows/ci.yml`): typecheck, lint, tests con dos zonas horarias, build y auditoría de
   dependencias. Las acciones están fijadas por SHA, con la versión en un comentario; Dependabot las
   propone una vez por mes.
-- `npm audit --omit=dev` da 0 vulnerabilidades. Next 15.5.29 fija `postcss` 8.4.31, por eso `package.json`
-  fuerza `postcss` ^8.5.23 dentro de Next (`overrides`); revisar al subir de versión mayor.
+- `npm audit --omit=dev` da 0 vulnerabilidades. Next 16.5.0 ya trae `postcss` 8.5.23, así que no hace falta
+  ningún `overrides`.
+- Next 16 compila con Turbopack. Los 4 avisos "file pattern … matches N files" del build son esperados:
+  `next.config.ts` saca de todas las funciones de `/api/**` las salidas por parada, `routing.json` y
+  `network.json`, y cada función lleva unos 115 archivos (sin eso, `/api/reports` arrastraba 43 mil).
 
 ## Próximos pasos
 
