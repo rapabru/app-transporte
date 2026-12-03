@@ -28,7 +28,7 @@
     "lucide-react": "^1.55.0",
     "maplibre-gl": "^6.14.0",
     "minisearch": "^7.2.0",
-    "next": "15.5.29",
+    "next": "16.4.6",
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "zustand": "^5.0.15"
