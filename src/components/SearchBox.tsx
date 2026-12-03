@@ -37,8 +37,10 @@ export default function SearchBox({ bundle }: { bundle?: NetworkBundle }) {
   const hasQuery = query.trim() !== "";
   // The hits on screen answer what is typed now (quickly or completely), not an earlier query.
   const fresh = phase === "quick" || phase === "final";
-  // Until the complete answer arrives the number of results is not known yet.
-  const pending = phase === "waiting" || phase === "quick";
+  // Until the complete answer arrives the number of results is not known yet. That includes the
+  // render right after the first keystroke, before the query is sent ("idle" with text typed), so
+  // neither the popup nor the live region flash "Sin resultados" for an instant.
+  const pending = hasQuery && phase !== "final";
   // "No results" waits for the complete answer: a quick answer can be empty when the complete one is not.
   const showPopup = open && hasQuery && (hits.length > 0 || !pending);
   const expanded = showPopup && hits.length > 0;
