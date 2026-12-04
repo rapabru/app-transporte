@@ -133,6 +133,11 @@ export function adminToken(env: Env = process.env): string | null {
 export function isAdmin(req: Request, env: Env = process.env): boolean {
   const expected = adminToken(env);
   if (!expected) return false;
+  return bearerMatches(req, expected);
+}
+
+/** Whether the request carries `Authorization: Bearer <expected>`, compared in constant time. */
+export function bearerMatches(req: Request, expected: string): boolean {
   const given = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
   const a = createHash("sha256").update(given).digest();
   const b = createHash("sha256").update(expected).digest();

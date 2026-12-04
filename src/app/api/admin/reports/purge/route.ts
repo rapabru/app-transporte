@@ -1,5 +1,6 @@
 import { reportStore } from "@/lib/reports";
 import { adminJson, guardAdmin } from "@/lib/reports/admin";
+import { purgeResponse } from "@/lib/reports/purge";
 import { DEFAULT_RETENTION_DAYS, MAX_RETENTION_DAYS, MIN_RETENTION_DAYS } from "@/lib/reports/types";
 
 export const dynamic = "force-dynamic";
@@ -39,10 +40,5 @@ export async function POST(req: Request) {
       400,
     );
   }
-  try {
-    return adminJson({ ok: true, retentionDays, ...(await store.purge(retentionDays)) });
-  } catch (e) {
-    console.error("[reports] purge failed:", e instanceof Error ? e.message : "unknown");
-    return adminJson({ error: "No se pudo completar la operación" }, 502);
-  }
+  return purgeResponse(store, retentionDays);
 }
