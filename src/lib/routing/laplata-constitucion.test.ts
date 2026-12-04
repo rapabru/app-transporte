@@ -157,6 +157,27 @@ describe("La Plata <-> Constitución and Retiro, AMBA sample feed", () => {
     expect(legs.map((leg) => leg.routeId)).toEqual([S.subteC, S.roca]);
     expect(legs[0].toStop).toBe(S.constitucion);
   });
+
+  it("offers the first Roca of the next morning after the last one has left", () => {
+    // Weekday trains leave La Plata every 20 minutes from 04:30 to 22:50.
+    const result = plan(region, S.laPlata, S.constitucion, weekday(23, 30));
+    expectWellFormed(result, S.laPlata, S.constitucion, 0);
+    expect(result.nextDay).toBe(true);
+    expect(result.serviceDate).toEqual({ year: 2026, month: 11, day: 19 });
+    const [ride] = rides(result.journeys[0]);
+    expect(ride.routeId).toBe(S.roca);
+    expect(clock(result, ride.depart, TZ)).toBe("04:30");
+    expect(ride.depart).toBe(28 * HOUR + 30 * MINUTE);
+  });
+
+  it("keeps the same day while a train is left, and in the small hours", () => {
+    const evening = plan(region, S.laPlata, S.constitucion, weekday(22, 40));
+    expect(evening.nextDay).toBe(false);
+    expect(clock(evening, rides(evening.journeys[0])[0].depart, TZ)).toBe("22:50");
+    const smallHours = plan(region, S.laPlata, S.constitucion, weekday(1, 30));
+    expect(smallHours.nextDay).toBe(false);
+    expect(clock(smallHours, rides(smallHours.journeys[0])[0].depart, TZ)).toBe("04:30");
+  });
 });
 
 // The real feeds: trains (and the subte, for Retiro) of the City's open data. Only the trains are
@@ -207,6 +228,24 @@ describe.skipIf(!onDisk(trenes))("La Plata <-> Constitución, real trains feed",
       expect(journey.arrive - journey.legs[0].depart).toBeLessThan(2 * HOUR);
     });
   }
+
+  it("after the last train, offers the first Roca of the next morning", () => {
+    // Monday 23:59: no train leaves La Plata for Constitución until Tuesday morning.
+    const night = plan(region, R.laPlata, R.constitucion, realWeekday(23, 59));
+    expectWellFormed(night, R.laPlata, R.constitucion, 3);
+    expect(night.nextDay).toBe(true);
+    expect(night.serviceDate).toEqual({ year: 2026, month: 12, day: 1 });
+    const first = night.journeys.find((journey) => journey.transfers === 0)!;
+    expect(rides(first).map((leg) => shortNameOf(region.network, leg.routeId))).toEqual(["Roca"]);
+    const boardsAt = night.dayStart + first.legs[0].depart * 1000;
+    expect(formatClock(boardsAt, TZ) >= "04:00" && formatClock(boardsAt, TZ) < "06:00").toBe(true);
+
+    // The same train as someone asking on Tuesday at 01:30, which is already Tuesday's service day.
+    const smallHours = plan(region, R.laPlata, R.constitucion, { year: 2026, month: 12, day: 1, hour: 1, minute: 30 });
+    expect(smallHours.nextDay).toBe(false);
+    const sameDay = smallHours.journeys.find((journey) => journey.transfers === 0)!;
+    expect(smallHours.dayStart + sameDay.legs[0].depart * 1000).toBe(boardsAt);
+  });
 });
 
 describe.skipIf(!onDisk(trenes) || !onDisk(subte))("La Plata <-> Retiro, real trains and subte feeds", () => {
