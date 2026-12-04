@@ -1,6 +1,6 @@
 import type { Calendar, CalendarDate } from "@/lib/model/types";
 import { activeServicesOn } from "@/lib/schedule/departures";
-import { DEFAULT_TIME_ZONE, addDays, serviceDayStart, zonedCivilDate } from "@/lib/schedule/time";
+import { DEFAULT_TIME_ZONE, addDays, serviceDayStart, zonedCivilDate, type CivilDate } from "@/lib/schedule/time";
 import type { Journey, Leg, PlanQuery, Router } from "./types";
 
 const DAY_SECONDS = 86_400;
@@ -81,6 +81,13 @@ export interface DatedJourneys {
   journeys: Journey[];
   /** Instant (ms) that the seconds in `journeys` count from: the start of the departure's service day. */
   dayStart: number;
+  /**
+   * True when nothing was left on the departure's service day from the departure on, and
+   * `journeys` are the first ones of the following service day instead.
+   */
+  nextDay: boolean;
+  /** Date of the service day the journeys were planned on: the departure's, or the following one when `nextDay`. */
+  serviceDate: CivilDate;
 }
 
 /**
@@ -89,7 +96,15 @@ export interface DatedJourneys {
  * `timeZone`, and the length of the previous day is measured rather than assumed, so a DST
  * change does not shift yesterday's night trips by an hour.
  *
- * Times in the result are seconds from `dayStart`: `dayStart + seconds * 1000` is the instant.
+ * When that finds no journey at all (the last trip of the day has left), it plans once more on
+ * the following service day only, and flags the result with `nextDay`. That run keeps the real
+ * departure instant on the next day's clock (a negative time) instead of starting at its 00:00:
+ * no trip of a service day leaves before its start, so it boards the same first trips, and on a
+ * spring-forward day, whose service day starts an hour before local midnight, it cannot offer a
+ * trip that left before the departure.
+ *
+ * Times in the result are seconds from `dayStart`, also for a next-day result (they run past
+ * 86400): `dayStart + seconds * 1000` is the instant.
  */
 export function planJourneysAt(
   router: Router,
@@ -101,14 +116,26 @@ export function planJourneysAt(
   const today = zonedCivilDate(departureMs, timeZone);
   const yesterday = addDays(today, -1);
   const dayStart = serviceDayStart(today, timeZone);
+  const servicesOn = (day: CivilDate) => activeServicesOn(day, schedule.calendars, schedule.calendarDates);
+  const departAt = Math.floor((departureMs - dayStart) / 1000);
   const journeys = planAcrossServiceDays(
     router,
-    { ...request, departAt: Math.floor((departureMs - dayStart) / 1000) },
-    {
-      today: activeServicesOn(today, schedule.calendars, schedule.calendarDates),
-      yesterday: activeServicesOn(yesterday, schedule.calendars, schedule.calendarDates),
-    },
+    { ...request, departAt },
+    { today: servicesOn(today), yesterday: servicesOn(yesterday) },
     Math.round((dayStart - serviceDayStart(yesterday, timeZone)) / 1000),
   );
-  return { journeys, dayStart };
+  if (journeys.length > 0) return { journeys, dayStart, nextDay: false, serviceDate: today };
+
+  const tomorrow = addDays(today, 1);
+  const services = servicesOn(tomorrow);
+  const dayLength = Math.round((serviceDayStart(tomorrow, timeZone) - dayStart) / 1000);
+  const next =
+    services.size > 0
+      ? router
+          .plan({ ...request, departAt: departAt - dayLength, services })
+          .map((journey) => shiftJourney(journey, dayLength))
+      : [];
+  return next.length > 0
+    ? { journeys: next, dayStart, nextDay: true, serviceDate: tomorrow }
+    : { journeys: [], dayStart, nextDay: false, serviceDate: today };
 }

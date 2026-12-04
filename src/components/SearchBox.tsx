@@ -1,12 +1,11 @@
 "use client";
 
-import { MapPin, Search, X } from "lucide-react";
+import { ChevronDown, MapPin, Search, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { MODE_META } from "@/lib/model/modes";
 import type { NetworkBundle } from "@/lib/model/types";
-import type { SearchHit } from "@/lib/search";
 import { useAppStore } from "@/lib/state/store";
-import { nextActiveIndex, useSearch, type ListNavKey } from "./useSearch";
+import { listOptions, nextActiveIndex, useSearch, type ListNavKey, type SearchOption } from "./useSearch";
 
 const NAV_KEYS: readonly string[] = ["ArrowDown", "ArrowUp", "Home", "End"];
 
@@ -25,51 +24,83 @@ export default function SearchBox({ bundle }: { bundle?: NetworkBundle }) {
   const [query, setQuery] = useState("");
   // Escape and blur close the popup but keep what was typed, so openness is tracked apart.
   const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(-1);
+  // The highlighted option is tracked by key: when the complete answer of a one-character query
+  // replaces the quick one, the same result stays highlighted if it is still listed.
+  const [activeKey, setActiveKey] = useState<string | null>(null);
+  // The line whose branches are listed below it. Opening a line never draws it on the map: a line
+  // like the 60 has 19 branches.
+  const [openLine, setOpenLine] = useState<string | null>(null);
   const { modes, select } = useAppStore();
-  const { hits, ms, pending } = useSearch(bundle, query, modes);
+  const { hits, ms, phase } = useSearch(bundle, query, modes);
+  const options = listOptions(hits, openLine);
+  const openHit = options.find((o) => o.key === openLine)?.hit;
 
   const hasQuery = query.trim() !== "";
-  // Until the first answer arrives "no results" is not known yet, so the popup stays hidden.
+  // The hits on screen answer what is typed now (quickly or completely), not an earlier query.
+  const fresh = phase === "quick" || phase === "final";
+  // Until the complete answer arrives the number of results is not known yet. That includes the
+  // render right after the first keystroke, before the query is sent ("idle" with text typed), so
+  // neither the popup nor the live region flash "Sin resultados" for an instant.
+  const pending = hasQuery && phase !== "final";
+  // "No results" waits for the complete answer: a quick answer can be empty when the complete one is not.
   const showPopup = open && hasQuery && (hits.length > 0 || !pending);
   const expanded = showPopup && hits.length > 0;
-  const activeIndex = expanded && active < hits.length ? active : -1;
-  const announcement = hasQuery && !pending ? resultCount(hits.length) : "";
+  const activeIndex = expanded && activeKey !== null ? options.findIndex((o) => o.key === activeKey) : -1;
+  // Announced once per query, with the complete answer, so screen readers do not hear two counts.
+  const announcement = !hasQuery || pending ? "" : openHit ? `${openHit.name}, ${openHit.detail}` : resultCount(hits.length);
 
   useEffect(() => {
     if (activeIndex >= 0) listRef.current?.children[activeIndex]?.scrollIntoView({ block: "nearest" });
   }, [activeIndex]);
 
-  function choose(hit: SearchHit) {
+  function choose({ key, hit }: SearchOption) {
+    if (hit.kind === "line") {
+      setOpenLine(openLine === key ? null : key);
+      setActiveKey(key);
+      setOpen(true);
+      return;
+    }
     select({ kind: hit.kind, id: hit.id });
     setQuery("");
-    setActive(-1);
+    setActiveKey(null);
+    setOpenLine(null);
     setOpen(false);
+  }
+
+  function changeQuery(text: string) {
+    setQuery(text);
+    setActiveKey(null);
+    setOpenLine(null);
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (NAV_KEYS.includes(e.key)) {
       // Shift+Home/End keep extending the text selection; with nothing to list the keys stay native.
-      if (e.shiftKey || !hasQuery || hits.length === 0) return;
+      if (e.shiftKey || !hasQuery || options.length === 0) return;
       e.preventDefault();
       setOpen(true);
-      setActive(nextActiveIndex(e.key as ListNavKey, activeIndex, hits.length));
+      setActiveKey(options[nextActiveIndex(e.key as ListNavKey, activeIndex, options.length)].key);
     } else if (e.key === "Enter") {
-      // Without a highlighted option Enter takes the best match; never one from an outdated query.
-      const hit = expanded && !pending ? (hits[activeIndex] ?? hits[0]) : undefined;
-      if (hit) {
+      // Without a highlighted option Enter takes the best match on screen; never one from an
+      // outdated query. A quick answer counts: it is what the person is looking at.
+      const option = expanded && fresh ? (options[activeIndex] ?? options[0]) : undefined;
+      if (option) {
         e.preventDefault();
-        choose(hit);
+        choose(option);
       }
     } else if (e.key === "Escape") {
-      if (showPopup) {
+      if (showPopup && openHit) {
+        e.preventDefault();
+        setActiveKey(openLine);
+        setOpenLine(null);
+      } else if (showPopup) {
         e.preventDefault();
         setOpen(false);
-        setActive(-1);
+        setActiveKey(null);
       } else if (query) {
         e.preventDefault();
-        setQuery("");
+        changeQuery("");
       }
     }
   }
@@ -83,9 +114,8 @@ export default function SearchBox({ bundle }: { bundle?: NetworkBundle }) {
             ref={inputRef}
             value={query}
             onChange={(e) => {
-              setQuery(e.target.value);
+              changeQuery(e.target.value);
               setOpen(true);
-              setActive(-1);
             }}
             onFocus={() => setOpen(true)}
             onBlur={() => setOpen(false)}
@@ -106,8 +136,7 @@ export default function SearchBox({ bundle }: { bundle?: NetworkBundle }) {
           <button
             type="button"
             onClick={() => {
-              setQuery("");
-              setActive(-1);
+              changeQuery("");
               inputRef.current?.focus();
             }}
             aria-label="Borrar búsqueda"
@@ -128,32 +157,40 @@ export default function SearchBox({ bundle }: { bundle?: NetworkBundle }) {
             <p className="px-3 py-2 text-sm text-slate-600">Sin resultados</p>
           ) : (
             <ul id={listId} ref={listRef} role="listbox" aria-label="Resultados de búsqueda" className="max-h-80 overflow-y-auto">
-              {hits.map((h, i) => {
+              {options.map((option, i) => {
+                const { key, hit: h, line } = option;
                 const Icon = h.kind === "stop" ? MapPin : MODE_META[h.modes[0]].icon;
                 return (
                   <li
-                    key={h.id}
+                    key={key}
                     id={optionId(i)}
                     role="option"
                     aria-selected={i === activeIndex}
                     // Keep focus in the input so the click lands before the blur closes the list.
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => {
-                      choose(h);
-                      // Pointer users expect the on-screen keyboard to go away; keyboard users keep focus.
-                      inputRef.current?.blur();
+                      choose(option);
+                      // Pointer users expect the on-screen keyboard to go away; keyboard users keep
+                      // focus. Opening a line keeps the list, and so the keyboard, on screen.
+                      if (h.kind !== "line") inputRef.current?.blur();
                     }}
-                    className={`flex cursor-pointer items-center gap-3 px-3 py-2 ${
+                    className={`flex cursor-pointer items-center gap-3 py-2 pr-3 ${line ? "pl-9" : "pl-3"} ${
                       i === activeIndex ? "bg-sky-100 ring-2 ring-inset ring-sky-500" : "hover:bg-slate-50"
                     }`}
                   >
                     <Icon className="size-4 shrink-0 text-slate-600" aria-hidden />
-                    <span className="min-w-0">
+                    <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium">{h.name}</span>
                       <span className="block truncate text-xs text-slate-600">
                         {h.kind === "stop" ? `Líneas: ${h.detail}` : h.detail}
                       </span>
                     </span>
+                    {h.kind === "line" && (
+                      <ChevronDown
+                        className={`size-4 shrink-0 text-slate-500 transition-transform ${key === openLine ? "rotate-180" : ""}`}
+                        aria-hidden
+                      />
+                    )}
                   </li>
                 );
               })}
@@ -161,7 +198,7 @@ export default function SearchBox({ bundle }: { bundle?: NetworkBundle }) {
           )}
           {ms !== null && (
             <p aria-hidden="true" className="border-t border-slate-100 px-3 py-1 text-right text-xs text-slate-500">
-              {ms.toFixed(1)} ms
+              {ms.toFixed(1)} ms{phase === "quick" && " · completando…"}
             </p>
           )}
         </div>

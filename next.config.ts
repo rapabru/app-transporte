@@ -70,11 +70,13 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/**": ["./public/data/*/stop-ids.json"],
   },
-  // The demo arrivals source reads files with a computed path, which makes the tracer
-  // pull every generated file into the function. Production runs with that source off,
-  // and only the stop list is needed there.
+  // The demo arrivals source and the stop list loader read files with computed paths,
+  // which makes the tracer (Turbopack's above all) pull every generated file into the
+  // functions: about 475 MB of departures for AMBA. The API routes only need the stop
+  // list; production runs with the demo source off.
   outputFileTracingExcludes: {
-    "/api/realtime/**": [
+    "/api/**": [
+      "./src/**/__fixtures__/**",
       "./public/data/*/departures/**",
       "./public/data/*/routing.json",
       "./public/data/*/network.json",

@@ -1,0 +1,48 @@
+{
+  "Header": { "timestamp": 1764763200 },
+  "Entity": [
+    {
+      "ID": "LineaA_A101",
+      "Linea": {
+        "Trip_Id": "A101",
+        "Route_Id": "LineaA",
+        "Direction_ID": 0,
+        "start_time": "11:55:00",
+        "start_date": "20251203",
+        "Estaciones": [
+          { "stop_id": "1076N", "stop_name": "Plaza de Mayo", "arrival": { "time": 0, "delay": 0 }, "departure": { "time": 0, "delay": 0 } },
+          { "stop_id": "1075N", "stop_name": "Perú", "arrival": { "time": 1764763200, "delay": 0 }, "departure": { "time": 1764763200, "delay": 0 } },
+          { "stop_id": "1074N", "stop_name": "Piedras", "arrival": { "time": 1764763290, "delay": 30 }, "departure": { "time": 1764763310, "delay": 30 } },
+          { "stop_id": "1073N", "stop_name": "Lima", "arrival": { "time": 1764763380, "delay": 30 }, "departure": { "time": 1764763400, "delay": 30 } },
+          { "stop_id": "1059N", "stop_name": "San Pedrito", "arrival": { "time": 1764764400, "delay": 0 }, "departure": { "time": 1764764420, "delay": 0 } }
+        ]
+      }
+    },
+    {
+      "ID": "LineaA_A102",
+      "Linea": {
+        "Trip_Id": "A102",
+        "Route_Id": "LineaA",
+        "Direction_ID": 1,
+        "start_time": "11:50:00",
+        "start_date": "20251203",
+        "Estaciones": [
+          { "stop_id": "1073S", "stop_name": "Lima", "arrival": { "time": 1764763500, "delay": -15 }, "departure": { "time": 1764763520, "delay": -15 } },
+          { "stop_id": "1076S", "stop_name": "Plaza de Mayo", "arrival": { "time": 1764763800, "delay": 0 }, "departure": { "time": 1764763820, "delay": 0 } }
+        ]
+      }
+    },
+    {
+      "ID": "PM-Civico_P1",
+      "Linea": {
+        "Trip_Id": "P1",
+        "Route_Id": "PM-Civico",
+        "Direction_ID": 0,
+        "Estaciones": [
+          { "stop_name": "Sin id", "arrival": { "time": 1764763600 } },
+          { "stop_id": "9999N", "stop_name": "Centro Cívico", "arrival": { "time": 1764763700 } }
+        ]
+      }
+    }
+  ]
+}

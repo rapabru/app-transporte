@@ -47,6 +47,8 @@ export function useJourneys(
   // The network is replaced only by a re-ingest; the worker keeps its engine per region otherwise.
   useEffect(() => {
     if (!enabled) return;
+    // The engine is not ready until the worker answers this load, so plan requests wait for it.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setState("loading");
     const msg: RoutingRequest = {
       type: "load",
@@ -59,7 +61,10 @@ export function useJourneys(
 
   const key = request ? `${request.from}|${request.to}|${request.allowedRoutes?.join(",") ?? ""}` : "";
   const requestRef = useRef(request);
-  requestRef.current = request;
+  // Effects run in declaration order, so the plan effect below reads the current request.
+  useEffect(() => {
+    requestRef.current = request;
+  });
   useEffect(() => {
     const id = ++lastId.current;
     const req = requestRef.current;

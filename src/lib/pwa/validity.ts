@@ -1,4 +1,5 @@
 import type { NetworkValidity } from "@/lib/model/types";
+import { argentineHolidayOn } from "@/lib/schedule/holidays";
 
 /** Zone used when the bundle's agencies do not declare one (every region in Argentina shares it). */
 export const DEFAULT_TIMEZONE = "America/Argentina/Buenos_Aires";
@@ -31,6 +32,18 @@ export function formatYmd(ymd: string): string {
   return `${ymd.slice(6, 8)}/${ymd.slice(4, 6)}/${ymd.slice(0, 4)}`;
 }
 
+/** On a national holiday a projected timetable runs its Sunday (see activeServicesOn): say so. */
+function holidayNote(todayYmd: string): string {
+  const holiday = argentineHolidayOn({
+    year: Number(todayYmd.slice(0, 4)),
+    month: Number(todayYmd.slice(4, 6)),
+    day: Number(todayYmd.slice(6, 8)),
+  });
+  if (!holiday) return "";
+  const today = holiday.kind === "turistico" ? "Hoy es día no laborable con fines turísticos" : "Hoy es feriado";
+  return ` ${today}: se usa el horario de domingo.`;
+}
+
 /**
  * Warning to show when the loaded timetable should not be trusted today, or null when it is valid
  * (or there is nothing to say). `todayYmd` is the date in the feed's own time zone.
@@ -47,7 +60,7 @@ export function describeValidity(validity: NetworkValidity | null | undefined, t
   if (assumed && projectedFrom && isYmd(projectedFrom.start) && isYmd(projectedFrom.end)) {
     return (
       `Horarios de referencia: se repiten los de ${formatYmd(projectedFrom.start)} a ${formatYmd(projectedFrom.end)} ` +
-      "según el día de la semana. Pueden no coincidir con el servicio actual."
+      `según el día de la semana.${holidayNote(todayYmd)} Pueden no coincidir con el servicio actual.`
     );
   }
   if (assumed) {

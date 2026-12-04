@@ -90,6 +90,17 @@ Decisiones:
   menos la mitad de esas fechas (se mira el último año del calendario, que es lo que informa `projectedFrom`). Los de fechas sueltas, como el
   servicio de feriados de los colectivos, se descartan y se avisa. La vigencia queda `assumed` con
   `projectedFrom`, y la app muestra "Horarios de referencia: se repiten los de … según el día de la semana".
+- **Feriados:** un calendario proyectado no sabe nada de los feriados de este año. En un feriado nacional
+  argentino corren los servicios de su patrón del domingo, como el "domingos y feriados" de las líneas
+  del AMBA, y el aviso lo dice. Los feeds vigentes no se tocan: traen sus feriados en `calendar_dates`.
+  La regla se aplica al leer, en `activeServicesOn` (`src/lib/schedule/departures.ts`), así que vale igual
+  para las próximas salidas, el planificador y los viajes que pasan la medianoche (un 24:30 pertenece al
+  día en que sale). La ingesta marca esos calendarios con `projected: true` en `network.json`;
+  `routing.json` y las salidas por parada no cambian. La lista está en `src/lib/schedule/holidays.ts`:
+  inamovibles, Carnaval y Viernes Santo (desde Pascua) y trasladables de la Ley 27.399 se calculan para
+  cualquier año; los días turísticos, los extraordinarios y los traslados por decreto se cargan a mano
+  en la tabla `DECREED` desde argentina.gob.ar/jefatura/feriados-nacionales-<año> (hoy 2025 y 2026).
+  Los días turísticos también usan el horario de domingo.
 - **Reales o de ejemplo:** una región usa sus feeds reales solo si están todos bajados (nunca mezcla);
   si no, los de ejemplo, y `network.json` lleva `sample: true` para que la app lo diga.
 - **`frequencies.txt`:** un viaje con frecuencias se repite desde `start_time`, cada `headway_secs`, mientras
@@ -107,17 +118,62 @@ Decisiones:
   Resultado: `network.json` 4,5 MB (1,5 MB con gzip), `routing.json` 7,4 MB (1,4 MB con gzip) y 43.287
   archivos de salidas (474 MB en total, el más grande 202 KB).
 
-## Tiempo real (Fase 2, sin credenciales)
+## Búsqueda
+
+- Índice MiniSearch en un Web Worker, con las líneas y las paradas de la región. `npm run bench:search`
+  mide cada consulta letra por letra con la red real.
+- **Dos fases para un solo carácter:** "1" coincide por prefijo con ~22.000 documentos de AMBA (50–100 ms).
+  El worker contesta primero con el término exacto, sin prefijo ni errores de tipeo (menos de 1 ms), y
+  si pasan 150 ms sin otra tecla contesta con la búsqueda completa, con el mismo id. Una tecla nueva
+  cancela la búsqueda completa pendiente, así quien escribe rápido nunca la espera. La lista muestra la
+  respuesta rápida y la reemplaza por la completa; el lector de pantalla anuncia la cantidad una sola
+  vez, al final. Desde 2 caracteres hay una sola fase. La lógica está en `src/lib/search/phases.ts`.
+- **Números de línea:** el feed de colectivos de la Ciudad no tiene una línea "60", sino sus ramales
+  (60C, 60F…). Cada ramal se indexa también con su número, así "60" los encuentra a todos.
+- **Las líneas primero:** con un término de línea (con una cifra, o de hasta dos caracteres: "60",
+  "D"), las líneas pesan 3 veces más que las paradas. Las paradas guardan los nombres de sus líneas, y
+  una de Cabildo, con 19 ramales del 60, ganaba por sumar un prefijo por ramal. Las búsquedas por
+  palabra ("constitucion") no cambian.
+- **Ramales agrupados:** si una línea tiene 2 o más ramales del mismo modo, la lista muestra un solo
+  resultado ("Línea 60 · 19 ramales") en el lugar de su mejor ramal; al elegirlo se despliegan los
+  ramales debajo, sin dibujarlos en el mapa (Escape los pliega). Un ramal escrito completo ("60C") va
+  primero, solo. Se agrupan los nombres de número más una o dos letras: "60ENIE", "96Ñ" o "505R3"
+  quedan sueltos.
+- **Palabras de tipo:** "línea", "ramal", "estación" y "parada" no se buscan; "subte", "tren" y
+  "colectivo" (también "bondi" y "micro") tampoco, y además filtran por modo, aunque haya otra pestaña
+  elegida: "subte d" busca "d" solo en el subte. Si la consulta es solo esa palabra, se busca tal cual.
+
+## Tiempo real (Fase 2)
 
 - `GET /api/realtime/<región>/arrivals?stop=<id>` devuelve las llegadas y su estado
   (`live`, `stale` o `scheduled`). El servidor consulta la fuente como máximo una vez
   cada 15 s por parada (caché con coalescencia y tope de 2000 entradas), sin importar cuántos
   clientes consulten. Una parada que no existe en la red responde 404 sin consultar la fuente.
 - El panel consulta cada 20 s. Si no hay señal, muestra el horario programado.
-- `REALTIME_SOURCE=mock|off`: en desarrollo usa por defecto una fuente simulada
+- `REALTIME_SOURCE=mock|ba-transporte|off`: en desarrollo usa por defecto una fuente simulada
   (horario más una demora inventada, marcada "simulado" en la UI); en producción
-  queda en `off`. Los conectores reales se agregan en `src/lib/realtime/` cuando haya
-  credenciales de la API de Transporte BA.
+  queda en `off`.
+- **API de Transporte de la Ciudad (sin probar todavía con la API real):** con
+  `REALTIME_SOURCE=ba-transporte`, `BA_TRANSPORTE_CLIENT_ID` y `BA_TRANSPORTE_CLIENT_SECRET`, AMBA
+  muestra llegadas en vivo del subte (`/subtes/forecastGTFS`, JSON) y de los colectivos de la Ciudad
+  (`/colectivos/tripUpdates`, GTFS-Realtime, decodificado sin dependencias en
+  `src/lib/realtime/sources/`). Cada feed se baja entero como mucho una vez cada 15 s por instancia y
+  se reparte por parada; encima sigue la caché por parada. Si falta una credencial, avisa una vez y
+  queda apagado. Si la API falla o tarda más de 8 s, la app vuelve al último dato o al horario. Las
+  credenciales viajan en la URL, como pide la API, pero nunca aparecen en logs, errores ni respuestas.
+  `BA_TRANSPORTE_BASE_URL` (opcional, solo https) cambia la base si la API se muda. Las paradas del
+  feed en vivo que no existen en `stop-ids.json` se cuentan y se avisan una vez: así se ve el primer
+  día si los ids actuales no coinciden con los del GTFS de 2019. Los trenes no tienen conector.
+- **Caché y límites compartidos (Redis, opcional):** en Vercel cada instancia tiene su propia memoria.
+  Con `UPSTASH_REDIS_REST_URL` y `UPSTASH_REDIS_REST_TOKEN` (o `KV_REST_API_URL` y `KV_REST_API_TOKEN`,
+  los que carga la integración de Upstash en Vercel), la caché de llegadas, el límite de reportes y el de intentos del admin
+  pasan a Redis, por la API REST de Upstash con `fetch` (`src/lib/server/redis.ts`). Sin esas
+  variables, o con una sola (se avisa una vez), todo sigue en memoria. Si Redis falla, tarda más de
+  300 ms o responde un error, la caché sigue en memoria y el límite vuelve al contador en memoria de
+  la instancia: una falla de infraestructura nunca bloquea reportes por sí sola. Se avisa una vez por
+  caída y Redis no se vuelve a consultar durante 30 s. Las claves llevan el prefijo `transito:` y el
+  límite usa el hash salado de la IP. Las llegadas se conservan 10 min en Redis, así otra instancia
+  puede mostrar el último dato como "señal vieja" si la fuente falla.
 
 ## Ruteo (Fase 3)
 
@@ -129,6 +185,9 @@ Decisiones:
 - La UI ("Salir de acá" / "Llegar acá" en una parada) muestra el viaje más rápido y el de menos
   combinaciones, con filtro "solo líneas con monitoreo en vivo" y selector de salida
   (ahora, o una hora de hoy o de mañana). Las llegadas después de medianoche se marcan "día siguiente".
+- **Después del último servicio:** si en el día pedido no queda ningún viaje, se planifica una vez más
+  con el día de servicio siguiente (uno solo, no se encadenan más) y la UI avisa "No quedan más viajes
+  hoy. Estos son los primeros de mañana, <día y fecha>".
 - Se calcula en un Web Worker (`routing.worker.ts`): descarga `routing.json` solo al abrir un plan y el mapa no se traba.
 - **Formato compacto de `routing.json` (versión 2):** los viajes de un patrón casi siempre comparten los
   tiempos entre paradas, así que cada juego distinto de tiempos se guarda una vez (perfil) y cada viaje es
@@ -177,9 +236,15 @@ Decisiones:
   variables, usa memoria. En producción sin configurar, los reportes quedan deshabilitados.
 - **Retención:** `public.purge_reports(retention)` borra los rechazados y blanquea el hash de IP de los
   reportes más viejos que la retención (30 días por defecto). Se dispara con
-  `POST /api/admin/reports/purge` (`{"retentionDays": 30}`, opcional) o programándola en Supabase.
-- Limitación: los límites de intentos y de reportes, y el tope de pendientes, son por instancia (en
-  memoria); con varias instancias conviene Redis.
+  `POST /api/admin/reports/purge` (`{"retentionDays": 30}`, opcional) o, todos los días, con el cron de
+  Vercel de `vercel.json`: `GET /api/cron/purge-reports` a las 06:17 UTC (03:17 en Argentina; en el
+  plan Hobby puede correr en cualquier minuto de esa hora). Hace falta `CRON_SECRET` (24 caracteres o
+  más) en las variables del proyecto: Vercel lo manda como `Authorization: Bearer`, y sin él la ruta
+  responde 401 y no purga.
+- Limitación: sin Redis, el límite de reportes y el de intentos del admin son por instancia (en memoria);
+  con Redis (ver "Tiempo real") se comparten. El del admin guarda el hash de la IP (con la sal de los
+  reportes si está), nunca la IP. Si Redis falla, los dos vuelven a la memoria de la instancia. El tope
+  de pendientes sigue en memoria.
 
 ## Despliegue con datos reales
 
@@ -220,21 +285,23 @@ menos de 2 minutos, y una segunda pasada sin cambios no sube nada.
 - CI (`.github/workflows/ci.yml`): typecheck, lint, tests con dos zonas horarias, build y auditoría de
   dependencias. Las acciones están fijadas por SHA, con la versión en un comentario; Dependabot las
   propone una vez por mes.
-- `npm audit --omit=dev` da 0 vulnerabilidades. Next 15.5.29 fija `postcss` 8.4.31, por eso `package.json`
-  fuerza `postcss` ^8.5.23 dentro de Next (`overrides`); revisar al subir de versión mayor.
+- `npm audit --omit=dev` da 0 vulnerabilidades. Next 16.5.0 ya trae `postcss` 8.5.23, así que no hace falta
+  ningún `overrides`.
+- Next 16 compila con Turbopack. Los 4 avisos "file pattern … matches N files" del build son esperados:
+  `next.config.ts` saca de todas las funciones de `/api/**` las salidas por parada, `routing.json` y
+  `network.json`, y cada función lleva unos 115 archivos (sin eso, `/api/reports` arrastraba 43 mil).
 
 ## Próximos pasos
 
 1. Fuentes: credenciales de la API de Transporte BA (tiempo real y feeds vigentes) y feeds de La Plata
-   y Córdoba. Los servicios de feriados no se proyectan: en un feriado se muestran los horarios del día de la semana.
+   y Córdoba. Feriados: cargar los días turísticos de 2027 en `DECREED` cuando se publiquen.
 2. Despliegue: el proyecto de Supabase ya existe, con el bucket de salidas y las migraciones de
    reportes. Cada proyecto de Vercel tiene que configurarse como dice "Despliegue con datos reales".
    Si el CDN de la Ciudad falla durante el build, esa región cae a los datos de ejemplo (`--real` en
    vez de eso hace fallar el build).
-3. Búsqueda: con la red real de AMBA (45 mil documentos) `npm run bench:search` da p95 de 13 a 15 ms, pero
-   una consulta de una sola cifra ("1") tarda ~57 ms (p95, y más con la máquina cargada) porque busca
-   por prefijo en todos los números. Se podría no buscar por prefijo con un solo carácter. Planificador: después del último
-   servicio no busca en el día siguiente.
-4. Fase 2: conectores reales y caché en Redis (Upstash) con la misma interfaz que `createTtlCache`
-   (los limitadores de reportes también pasarían a Redis).
-5. Reportes: las tres migraciones de `supabase/migrations` ya están aplicadas (la tercera da permisos explícitos solo al rol del servidor, para proyectos creados sin "Grant API access to new tables automatically"); falta programar `purge_reports`.
+3. Búsqueda: decidir si se agrupan también los ramales con nombres largos ("60ENIE", "505R3", "96Ñ").
+   Planificador: un viaje que combine el último servicio de hoy con uno de mañana no se encuentra.
+4. Fase 2: crear la base de Redis (Upstash) y cargar sus variables; probar el conector de la API de
+   Transporte cuando lleguen las credenciales (data.buenosaires.gob.ar dice que la API está suspendida
+   y en revisión).
+5. Reportes: las tres migraciones de `supabase/migrations` ya están aplicadas (la tercera da permisos explícitos solo al rol del servidor, para proyectos creados sin "Grant API access to new tables automatically"); para que corra la purga diaria falta cargar `CRON_SECRET` en Vercel.

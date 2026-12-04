@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { hashIp } from "@/lib/reports";
 import type { ReportStore } from "@/lib/reports/types";
+import { createFakeRedis, FAKE_URL } from "@/lib/server/__fixtures__/fake-redis";
 import { resetWarnOnce } from "@/lib/server/warn-once";
 
-const g = globalThis as { __reportStore?: unknown; __reportLimiters?: unknown };
+const g = globalThis as { __reportStore?: unknown; __reportLimiters?: unknown; __redisClient?: unknown };
 
 // The stop list is the unit under test elsewhere; here it is whatever the test says.
 const stops = vi.hoisted(() => ({ ids: null as Set<string> | null }));
@@ -41,6 +42,7 @@ let warn: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   delete g.__reportStore;
   delete g.__reportLimiters;
+  delete g.__redisClient;
   resetWarnOnce();
   stops.ids = new Set(["amba:s:1"]);
   warn = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -51,6 +53,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   delete g.__reportStore;
   delete g.__reportLimiters;
+  delete g.__redisClient;
 });
 
 describe("POST /api/reports, fail closed", () => {
@@ -336,5 +339,71 @@ describe("POST /api/reports, body size", () => {
     const res = await POST(req);
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: "Cuerpo inválido" });
+  });
+});
+
+describe("POST /api/reports, limits shared through Redis", () => {
+  const TOKEN = "tok-very-secret-123456";
+
+  /** A new "instance": fresh module copies and process globals, same Redis. */
+  async function instance() {
+    delete g.__reportLimiters;
+    delete g.__redisClient;
+    return load();
+  }
+
+  it("shares the 5/hour budget between instances, keyed by the IP hash and never by the IP", async () => {
+    const fake = createFakeRedis(TOKEN);
+    vi.stubGlobal("fetch", fake.fetch);
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", FAKE_URL);
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", TOKEN);
+
+    const a = await instance();
+    for (let i = 0; i < 3; i++) expect((await a.POST(post({ "x-real-ip": "192.0.2.30" }))).status).toBe(201);
+    const b = await instance();
+    for (let i = 0; i < 2; i++) expect((await b.POST(post({ "x-real-ip": "192.0.2.30" }))).status).toBe(201);
+    const res = await b.POST(post({ "x-real-ip": "192.0.2.30" }));
+    expect(res.status).toBe(429);
+    expect(Number(res.headers.get("retry-after"))).toBe(3600);
+
+    const keys = [...fake.data.keys()];
+    expect(keys).toEqual([`transito:ratelimit:reports:${hashIp("192.0.2.30")}`]);
+    expect(JSON.stringify(fake.calls)).not.toContain("192.0.2.30");
+  });
+
+  it("also reads the variables Vercel's integration sets", async () => {
+    const fake = createFakeRedis(TOKEN);
+    vi.stubGlobal("fetch", fake.fetch);
+    vi.stubEnv("KV_REST_API_URL", FAKE_URL);
+    vi.stubEnv("KV_REST_API_TOKEN", TOKEN);
+    const { POST } = await instance();
+    expect((await POST(post())).status).toBe(201);
+    expect([...fake.data.keys()]).toEqual([`transito:ratelimit:reports-unknown:${hashIp("unknown")}`]);
+  });
+
+  it("keeps the in-memory limit when Redis is down, warning once and never printing the token", async () => {
+    const fake = createFakeRedis(TOKEN);
+    fake.setMode("down");
+    vi.stubGlobal("fetch", fake.fetch);
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", FAKE_URL);
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", TOKEN);
+    const { POST } = await instance();
+    for (let i = 0; i < 5; i++) expect((await POST(post({ "x-real-ip": "192.0.2.31" }))).status).toBe(201);
+    expect((await POST(post({ "x-real-ip": "192.0.2.31" }))).status).toBe(429);
+    const redisWarnings = warn.mock.calls.map((c: unknown[]) => String(c[0])).filter((m: string) => m.includes("[redis]"));
+    expect(redisWarnings).toHaveLength(1);
+    expect(warn.mock.calls.flat().join(" ")).not.toContain(TOKEN);
+  });
+
+  it("stays in memory with only half of the configuration, and says so once", async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", FAKE_URL);
+    const { POST } = await instance();
+    for (let i = 0; i < 5; i++) expect((await POST(post({ "x-real-ip": "192.0.2.32" }))).status).toBe(201);
+    expect((await POST(post({ "x-real-ip": "192.0.2.32" }))).status).toBe(429);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    const partial = warn.mock.calls.filter((c: unknown[]) => String(c[0]).includes("UPSTASH_REDIS_REST_TOKEN"));
+    expect(partial).toHaveLength(1);
   });
 });

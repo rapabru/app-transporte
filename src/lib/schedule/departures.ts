@@ -1,4 +1,5 @@
 import type { Calendar, CalendarDate, Departure } from "@/lib/model/types";
+import { isArgentineHoliday } from "./holidays";
 import { type CivilDate, DEFAULT_TIME_ZONE, addDays, serviceDayStart, toGtfsDate, weekdayOf, zonedCivilDate } from "./time";
 
 // The time zone helpers live in ./time; they are re-exported here because this is the module
@@ -64,13 +65,30 @@ export function stopFileName(stopId: string): string {
   return `${stopId.replace(/:/g, "__").replace(/[^A-Za-z0-9._-]/g, "_")}.json`;
 }
 
-/** Service ids running on a calendar date, applying calendar_dates exceptions. */
+/** GTFS index (Monday = 0) of Sunday in Calendar.days. */
+const SUNDAY = 6;
+
+/**
+ * Service ids running on a calendar date, applying calendar_dates exceptions.
+ *
+ * On an Argentine national holiday (see ./holidays) the calendars marked `projected` run as on a
+ * Sunday: their week pattern was learned from an expired feed and knows nothing of this year's
+ * holidays, and the lines run their "domingos y feriados" timetable on them. Real calendars are
+ * left alone, since a valid feed lists its holidays in calendar_dates. Every caller (the next
+ * departures, the route planner, the trips of the day before that run past midnight) goes through
+ * here, so they all agree on which day a holiday is: a 24:30 trip belongs to the day it starts on.
+ */
 export function activeServicesOn(day: CivilDate, calendars: Calendar[], exceptions: CalendarDate[]): Set<string> {
   const key = toGtfsDate(day);
   const weekday = (weekdayOf(day) + 6) % 7; // JS Sunday=0 -> GTFS Monday=0
-  const active = new Set(
-    calendars.filter((c) => c.days[weekday] && c.start <= key && key <= c.end).map((c) => c.serviceId),
-  );
+  let holiday: boolean | undefined;
+  const active = new Set<string>();
+  for (const c of calendars) {
+    if (key < c.start || key > c.end) continue;
+    let index = weekday;
+    if (c.projected && (holiday ??= isArgentineHoliday(day))) index = SUNDAY;
+    if (c.days[index]) active.add(c.serviceId);
+  }
   for (const e of exceptions) {
     if (e.date !== key) continue;
     if (e.exceptionType === 1) active.add(e.serviceId);
