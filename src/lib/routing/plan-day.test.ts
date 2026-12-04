@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Calendar, CalendarDate } from "@/lib/model/types";
-import { formatClock } from "@/lib/schedule/time";
+import { dayDifference, formatClock, zonedTimeToMs } from "@/lib/schedule/time";
 import { paretoJourneys, planAcrossServiceDays, planJourneysAt, shiftJourney } from "./plan-day";
 import { createRouter } from "./raptor";
 import type { Journey, Router, RoutingBundle } from "./types";
@@ -290,12 +290,16 @@ describe("planJourneysAt", () => {
   });
 
   it("works out the day in the zone it is given", () => {
-    // Monday 02:30 UTC: Sunday 23:30 in Buenos Aires (no service Sunday or Saturday)...
+    // Monday 02:30 UTC: Sunday 23:30 in Buenos Aires (no service Sunday or Saturday), so the
+    // first bus of Monday morning, as a next-day result...
     const instant = utc(2026, 10, 12, 2, 30);
-    expect(planJourneysAt(weekdayRouter, schedule(), request, instant, BA).journeys).toEqual([]);
+    const buenosAires = planJourneysAt(weekdayRouter, schedule(), request, instant, BA);
+    expect(buenosAires.nextDay).toBe(true);
+    expect(summary(buenosAires.journeys)).toEqual([[0, t(29, 40)]]);
     // ...and Monday 11:30 in Tokyo, where today's night bus is the next trip, after midnight (+1).
     const tokyo = planJourneysAt(weekdayRouter, schedule(), request, instant, "Asia/Tokyo");
     expect(tokyo.dayStart).toBe(utc(2026, 10, 11, 15));
+    expect(tokyo.nextDay).toBe(false);
     expect(summary(tokyo.journeys)).toEqual([[0, t(24, 40)]]);
     expect(formatClock(tokyo.dayStart + tokyo.journeys[0].arrive * 1000, "Asia/Tokyo")).toBe("00:40");
   });
@@ -359,6 +363,109 @@ describe("planJourneysAt", () => {
         calendarDates: [],
       };
       expect(routes(planJourneysAt(holidayRouter, real, request, ba(2026, 8, 17, 6), BA).journeys)).toEqual([["LAB-DAY"]]);
+    });
+  });
+
+  describe("after the last trip of the day", () => {
+    // Weekdays only: 05:30 and 22:00 from A, ten minutes to B; no night trips.
+    const dayRouter = createRouter({
+      region: "amba",
+      stopIds: ["A", "B"],
+      stopCoords: stops,
+      patterns: [
+        { routeId: "DAY", stops: [0, 1], trips: [5, 22].map((h) => ({ serviceId: "LAB", times: [t(h, h === 5 ? 30 : 0), t(h, h === 5 ? 40 : 10)] })) },
+      ],
+    });
+
+    for (const zone of [BA, "UTC"]) {
+      describe(`in ${zone}`, () => {
+        const at = (day: number, hour: number, minute = 0) => zonedTimeToMs({ year: 2026, month: 11, day, hour, minute }, zone);
+
+        it("plans the first trips of the next day and flags them", () => {
+          // Wednesday 18 November, 23:00: the 22:00 has left; Thursday's 05:30 is next.
+          const departure = at(18, 23);
+          const result = planJourneysAt(dayRouter, schedule(), request, departure, zone);
+          expect(result.nextDay).toBe(true);
+          expect(result.serviceDate).toEqual({ year: 2026, month: 11, day: 19 });
+          expect(result.dayStart).toBe(zonedTimeToMs({ year: 2026, month: 11, day: 18 }, zone));
+          expect(result.journeys).toHaveLength(1);
+          const [journey] = result.journeys;
+          // Still on the departure day's timeline: 05:30 of the next day is 29:30.
+          expect(journey.depart).toBe(t(23));
+          expect(journey.legs).toEqual([
+            { type: "ride", routeId: "DAY", fromStop: "A", toStop: "B", depart: t(29, 30), arrive: t(29, 40) },
+          ]);
+          expect(formatClock(result.dayStart + journey.legs[0].depart * 1000, zone)).toBe("05:30");
+          expect(dayDifference(departure, result.dayStart + journey.arrive * 1000, zone)).toBe(1);
+        });
+
+        it("changes nothing while a trip of the day is still ahead", () => {
+          const result = planJourneysAt(dayRouter, schedule(), request, at(18, 21), zone);
+          expect(result).toMatchObject({ nextDay: false, serviceDate: { year: 2026, month: 11, day: 18 } });
+          expect(summary(result.journeys)).toEqual([[0, t(22, 10)]]);
+        });
+
+        it("finds the morning trip in the small hours without looking at the next day", () => {
+          // Thursday 01:30 is already Thursday's service day, whose 05:30 is ahead.
+          const result = planJourneysAt(dayRouter, schedule(), request, at(19, 1, 30), zone);
+          expect(result).toMatchObject({ nextDay: false, serviceDate: { year: 2026, month: 11, day: 19 } });
+          expect(summary(result.journeys)).toEqual([[0, t(5, 40)]]);
+        });
+
+        it("looks one day ahead only", () => {
+          // Friday 23:00: Saturday has no service, and Monday is not searched.
+          const result = planJourneysAt(dayRouter, schedule(), request, at(20, 23), zone);
+          expect(result).toMatchObject({ journeys: [], nextDay: false, serviceDate: { year: 2026, month: 11, day: 20 } });
+        });
+
+        it("does not move to the next day while a night trip past 24:00 is ahead", () => {
+          // Tuesday 23:00: Tuesday's own 24:30 is still ahead.
+          const tonight = planJourneysAt(weekdayRouter, schedule(), request, at(17, 23), zone);
+          expect(tonight.nextDay).toBe(false);
+          expect(summary(tonight.journeys)).toEqual([[0, t(24, 40)]]);
+          // Wednesday 00:10: the same trip, as the previous day's, is ahead too.
+          const after = planJourneysAt(weekdayRouter, schedule(), request, at(18, 0, 10), zone);
+          expect(after.nextDay).toBe(false);
+          expect(summary(after.journeys)).toEqual([[0, t(0, 40)]]);
+        });
+      });
+    }
+
+    it("runs the next-day query only when the day has nothing left", () => {
+      const calls: { departAt: number; services: Set<string> }[] = [];
+      const spy: Router = {
+        plan: (q) => {
+          calls.push({ departAt: q.departAt, services: q.services });
+          return dayRouter.plan(q);
+        },
+      };
+      planJourneysAt(spy, schedule(), request, ba(2026, 11, 18, 21), BA);
+      expect(calls.map((c) => c.departAt)).toEqual([t(21), t(21) + DAY]);
+
+      calls.length = 0;
+      planJourneysAt(spy, schedule(), request, ba(2026, 11, 18, 23), BA);
+      // Today's and yesterday's runs, then the next day's on its own clock, an hour before its start.
+      expect(calls.map((c) => c.departAt)).toEqual([t(23), t(23) + DAY, -t(1)]);
+      expect([...calls[2].services]).toEqual(["LAB"]);
+    });
+
+    it("plans the next day from the departure when its service day starts before it (spring forward)", () => {
+      // New York, Saturday 7 March 2026, 23:30 EST. Sunday's service day starts at 23:00 EST
+      // (noon minus 12 hours on a 23-hour day), so its 00:15 trip left at 23:15, before the departure.
+      const every: Calendar = { ...lab, serviceId: "ALL", days: [true, true, true, true, true, true, true] };
+      const router = createRouter({
+        region: "amba",
+        stopIds: ["A", "B"],
+        stopCoords: stops,
+        patterns: [{ routeId: "R", stops: [0, 1], trips: [[0, 15], [5, 0]].map(([h, m]) => ({ serviceId: "ALL", times: [t(h, m), t(h, m + 10)] })) }],
+      });
+      const result = planJourneysAt(router, { calendars: [every], calendarDates: [] }, request, utc(2026, 3, 8, 4, 30), NY);
+      expect(result.nextDay).toBe(true);
+      expect(result.serviceDate).toEqual({ year: 2026, month: 3, day: 8 });
+      expect(result.journeys).toHaveLength(1);
+      const leg = result.journeys[0].legs[0];
+      expect(formatClock(result.dayStart + leg.depart * 1000, NY)).toBe("05:00");
+      expect(result.dayStart + leg.depart * 1000).toBe(utc(2026, 3, 8, 9));
     });
   });
 
