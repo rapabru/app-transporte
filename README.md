@@ -134,6 +134,11 @@ Decisiones:
   "D"), las líneas pesan 3 veces más que las paradas. Las paradas guardan los nombres de sus líneas, y
   una de Cabildo, con 19 ramales del 60, ganaba por sumar un prefijo por ramal. Las búsquedas por
   palabra ("constitucion") no cambian.
+- **Ramales agrupados:** si una línea tiene 2 o más ramales del mismo modo, la lista muestra un solo
+  resultado ("Línea 60 · 19 ramales") en el lugar de su mejor ramal; al elegirlo se despliegan los
+  ramales debajo, sin dibujarlos en el mapa (Escape los pliega). Un ramal escrito completo ("60C") va
+  primero, solo. Se agrupan los nombres de número más una o dos letras: "60ENIE", "96Ñ" o "505R3"
+  quedan sueltos.
 - **Palabras de tipo:** "línea", "ramal", "estación" y "parada" no se buscan; "subte", "tren" y
   "colectivo" (también "bondi" y "micro") tampoco, y además filtran por modo, aunque haya otra pestaña
   elegida: "subte d" busca "d" solo en el subte. Si la consulta es solo esa palabra, se busca tal cual.
@@ -180,6 +185,9 @@ Decisiones:
 - La UI ("Salir de acá" / "Llegar acá" en una parada) muestra el viaje más rápido y el de menos
   combinaciones, con filtro "solo líneas con monitoreo en vivo" y selector de salida
   (ahora, o una hora de hoy o de mañana). Las llegadas después de medianoche se marcan "día siguiente".
+- **Después del último servicio:** si en el día pedido no queda ningún viaje, se planifica una vez más
+  con el día de servicio siguiente (uno solo, no se encadenan más) y la UI avisa "No quedan más viajes
+  hoy. Estos son los primeros de mañana, <día y fecha>".
 - Se calcula en un Web Worker (`routing.worker.ts`): descarga `routing.json` solo al abrir un plan y el mapa no se traba.
 - **Formato compacto de `routing.json` (versión 2):** los viajes de un patrón casi siempre comparten los
   tiempos entre paradas, así que cada juego distinto de tiempos se guarda una vez (perfil) y cada viaje es
@@ -228,7 +236,11 @@ Decisiones:
   variables, usa memoria. En producción sin configurar, los reportes quedan deshabilitados.
 - **Retención:** `public.purge_reports(retention)` borra los rechazados y blanquea el hash de IP de los
   reportes más viejos que la retención (30 días por defecto). Se dispara con
-  `POST /api/admin/reports/purge` (`{"retentionDays": 30}`, opcional) o programándola en Supabase.
+  `POST /api/admin/reports/purge` (`{"retentionDays": 30}`, opcional) o, todos los días, con el cron de
+  Vercel de `vercel.json`: `GET /api/cron/purge-reports` a las 06:17 UTC (03:17 en Argentina; en el
+  plan Hobby puede correr en cualquier minuto de esa hora). Hace falta `CRON_SECRET` (24 caracteres o
+  más) en las variables del proyecto: Vercel lo manda como `Authorization: Bearer`, y sin él la ruta
+  responde 401 y no purga.
 - Limitación: sin Redis, el límite de reportes y el de intentos del admin son por instancia (en memoria);
   con Redis (ver "Tiempo real") se comparten. El del admin guarda el hash de la IP (con la sal de los
   reportes si está), nunca la IP. Si Redis falla, los dos vuelven a la memoria de la instancia. El tope
@@ -287,10 +299,9 @@ menos de 2 minutos, y una segunda pasada sin cambios no sube nada.
    reportes. Cada proyecto de Vercel tiene que configurarse como dice "Despliegue con datos reales".
    Si el CDN de la Ciudad falla durante el build, esa región cae a los datos de ejemplo (`--real` en
    vez de eso hace fallar el build).
-3. Búsqueda: agrupar los ramales de una línea en un solo resultado ("Línea 60, 19 ramales"); hoy "60"
-   llena la lista con los ramales. Planificador: después del último servicio no busca en el día
-   siguiente.
+3. Búsqueda: decidir si se agrupan también los ramales con nombres largos ("60ENIE", "505R3", "96Ñ").
+   Planificador: un viaje que combine el último servicio de hoy con uno de mañana no se encuentra.
 4. Fase 2: crear la base de Redis (Upstash) y cargar sus variables; probar el conector de la API de
    Transporte cuando lleguen las credenciales (data.buenosaires.gob.ar dice que la API está suspendida
    y en revisión).
-5. Reportes: las tres migraciones de `supabase/migrations` ya están aplicadas (la tercera da permisos explícitos solo al rol del servidor, para proyectos creados sin "Grant API access to new tables automatically"); falta programar `purge_reports`.
+5. Reportes: las tres migraciones de `supabase/migrations` ya están aplicadas (la tercera da permisos explícitos solo al rol del servidor, para proyectos creados sin "Grant API access to new tables automatically"); para que corra la purga diaria falta cargar `CRON_SECRET` en Vercel.
