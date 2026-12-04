@@ -128,6 +128,15 @@ Decisiones:
   cancela la búsqueda completa pendiente, así quien escribe rápido nunca la espera. La lista muestra la
   respuesta rápida y la reemplaza por la completa; el lector de pantalla anuncia la cantidad una sola
   vez, al final. Desde 2 caracteres hay una sola fase. La lógica está en `src/lib/search/phases.ts`.
+- **Números de línea:** el feed de colectivos de la Ciudad no tiene una línea "60", sino sus ramales
+  (60C, 60F…). Cada ramal se indexa también con su número, así "60" los encuentra a todos.
+- **Las líneas primero:** con un término de línea (con una cifra, o de hasta dos caracteres: "60",
+  "D"), las líneas pesan 3 veces más que las paradas. Las paradas guardan los nombres de sus líneas, y
+  una de Cabildo, con 19 ramales del 60, ganaba por sumar un prefijo por ramal. Las búsquedas por
+  palabra ("constitucion") no cambian.
+- **Palabras de tipo:** "línea", "ramal", "estación" y "parada" no se buscan; "subte", "tren" y
+  "colectivo" (también "bondi" y "micro") tampoco, y además filtran por modo, aunque haya otra pestaña
+  elegida: "subte d" busca "d" solo en el subte. Si la consulta es solo esa palabra, se busca tal cual.
 
 ## Tiempo real (Fase 2)
 
@@ -152,7 +161,7 @@ Decisiones:
   día si los ids actuales no coinciden con los del GTFS de 2019. Los trenes no tienen conector.
 - **Caché y límites compartidos (Redis, opcional):** en Vercel cada instancia tiene su propia memoria.
   Con `UPSTASH_REDIS_REST_URL` y `UPSTASH_REDIS_REST_TOKEN` (o `KV_REST_API_URL` y `KV_REST_API_TOKEN`,
-  los que carga la integración de Upstash en Vercel), la caché de llegadas y el límite de reportes
+  los que carga la integración de Upstash en Vercel), la caché de llegadas, el límite de reportes y el de intentos del admin
   pasan a Redis, por la API REST de Upstash con `fetch` (`src/lib/server/redis.ts`). Sin esas
   variables, o con una sola (se avisa una vez), todo sigue en memoria. Si Redis falla, tarda más de
   300 ms o responde un error, la caché sigue en memoria y el límite vuelve al contador en memoria de
@@ -220,8 +229,10 @@ Decisiones:
 - **Retención:** `public.purge_reports(retention)` borra los rechazados y blanquea el hash de IP de los
   reportes más viejos que la retención (30 días por defecto). Se dispara con
   `POST /api/admin/reports/purge` (`{"retentionDays": 30}`, opcional) o programándola en Supabase.
-- Limitación: sin Redis, los límites de reportes son por instancia (en memoria); con Redis (ver "Tiempo
-  real") se comparten. El límite de intentos del admin y el tope de pendientes siguen en memoria.
+- Limitación: sin Redis, el límite de reportes y el de intentos del admin son por instancia (en memoria);
+  con Redis (ver "Tiempo real") se comparten. El del admin guarda el hash de la IP (con la sal de los
+  reportes si está), nunca la IP. Si Redis falla, los dos vuelven a la memoria de la instancia. El tope
+  de pendientes sigue en memoria.
 
 ## Despliegue con datos reales
 
@@ -276,8 +287,8 @@ menos de 2 minutos, y una segunda pasada sin cambios no sube nada.
    reportes. Cada proyecto de Vercel tiene que configurarse como dice "Despliegue con datos reales".
    Si el CDN de la Ciudad falla durante el build, esa región cae a los datos de ejemplo (`--real` en
    vez de eso hace fallar el build).
-3. Búsqueda: con los datos reales, "60" no muestra la línea 60 (el feed la parte en ramales 60C, 60F…)
-   y "linea D" no encuentra el subte D. Planificador: después del último servicio no busca en el día
+3. Búsqueda: agrupar los ramales de una línea en un solo resultado ("Línea 60, 19 ramales"); hoy "60"
+   llena la lista con los ramales. Planificador: después del último servicio no busca en el día
    siguiente.
 4. Fase 2: crear la base de Redis (Upstash) y cargar sus variables; probar el conector de la API de
    Transporte cuando lleguen las credenciales (data.buenosaires.gob.ar dice que la API está suspendida
