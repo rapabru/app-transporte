@@ -3,6 +3,7 @@
 import { ArrowUpDown, Footprints, Star, X } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import type { NetworkBundle } from "@/lib/model/types";
+import { serviceDayLabel } from "@/lib/routing/day-label";
 import { dayDifference, formatClock, parseClock, resolveTimeZone, zonedInstantOn } from "@/lib/schedule/time";
 import { hasTrip, useFavorites } from "@/lib/state/favorites";
 import { useAppStore } from "@/lib/state/store";
@@ -127,6 +128,8 @@ function PlannerCard({ bundle }: { bundle: NetworkBundle }) {
       <Clock ms={result.dayStart + seconds * 1000} from={departureMs} timeZone={timeZone} verbose={verbose} />
     ) : null;
   const pastTime = departure.kind === "at" && departureMs !== null && departureMs < nowMs - PAST_TOLERANCE_MS;
+  const departureDay = departure.kind === "at" && departure.day === "tomorrow" ? "mañana" : "hoy";
+  const nextDay = result?.nextDay ? serviceDayLabel(result.serviceDate, nowMs, timeZone) : null;
 
   return (
     <section className="pointer-events-auto rounded-2xl bg-white p-4 shadow-lg ring-1 ring-slate-200">
@@ -218,44 +221,55 @@ function PlannerCard({ bundle }: { bundle: NetworkBundle }) {
             <p className="mt-3 text-sm text-red-600">No se pudieron cargar los datos de ruteo.</p>
           ) : departureMs === null ? null : journeys.length === 0 ? (
             <p className="mt-3 text-sm text-slate-500">
-              No hay viajes para {departure.kind === "at" && departure.day === "tomorrow" ? "mañana" : "hoy"} entre estas paradas.
+              No hay viajes para {departureDay} ni para {departureDay === "hoy" ? "mañana" : "pasado mañana"} entre estas paradas.
             </p>
           ) : (
-            <ul className="mt-3 space-y-3">
-              {journeys.map((j, i) => (
-                // Each journey in the Pareto set has its own number of transfers, so it is a stable key between refreshes.
-                <li key={j.transfers} className="rounded-xl bg-slate-50 p-3">
-                  <p className="text-sm font-semibold">
-                    Llegás a las {clock(j.arrive, true)} · {j.transfers === 0 ? "directo" : `${j.transfers} combinación${j.transfers > 1 ? "es" : ""}`}
-                    {i === journeys.length - 1 && journeys.length > 1 ? " · más rápido" : i === 0 && journeys.length > 1 ? " · menos combinaciones" : ""}
-                  </p>
-                  <ol className="mt-2 space-y-1 text-sm">
-                    {j.legs.map((leg, li) =>
-                      leg.type === "walk" ? (
-                        <li key={li} className="flex items-center gap-2 text-slate-500">
-                          <Footprints className="size-4" aria-hidden /> Caminar a {stopName(leg.toStop)}
-                        </li>
-                      ) : (
-                        <li key={li} className="flex items-center gap-2">
-                          <span
-                            className="inline-flex min-w-8 justify-center rounded-md px-1.5 py-0.5 text-xs font-bold"
-                            style={{ background: routeById.get(leg.routeId)?.color, color: routeById.get(leg.routeId)?.textColor }}
-                          >
-                            {routeById.get(leg.routeId)?.shortName ?? "?"}
-                          </span>
-                          <span className="min-w-0 flex-1 truncate">
-                            {stopName(leg.fromStop)} → {stopName(leg.toStop)}
-                          </span>
-                          <span className="tabular-nums text-xs text-slate-500">
-                            {clock(leg.depart)}–{clock(leg.arrive)}
-                          </span>
-                        </li>
-                      ),
-                    )}
-                  </ol>
-                </li>
-              ))}
-            </ul>
+            <>
+              {nextDay && (
+                <p role="status" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                  No quedan más viajes {departureDay}. Estos son los primeros{" "}
+                  <strong className="font-semibold">
+                    {nextDay.relative ? `de ${nextDay.relative}, ${nextDay.date}` : `del ${nextDay.date}`}
+                  </strong>
+                  .
+                </p>
+              )}
+              <ul className="mt-3 space-y-3">
+                {journeys.map((j, i) => (
+                  // Each journey in the Pareto set has its own number of transfers, so it is a stable key between refreshes.
+                  <li key={j.transfers} className="rounded-xl bg-slate-50 p-3">
+                    <p className="text-sm font-semibold">
+                      Llegás a las {clock(j.arrive, true)} · {j.transfers === 0 ? "directo" : `${j.transfers} combinación${j.transfers > 1 ? "es" : ""}`}
+                      {i === journeys.length - 1 && journeys.length > 1 ? " · más rápido" : i === 0 && journeys.length > 1 ? " · menos combinaciones" : ""}
+                    </p>
+                    <ol className="mt-2 space-y-1 text-sm">
+                      {j.legs.map((leg, li) =>
+                        leg.type === "walk" ? (
+                          <li key={li} className="flex items-center gap-2 text-slate-500">
+                            <Footprints className="size-4" aria-hidden /> Caminar a {stopName(leg.toStop)}
+                          </li>
+                        ) : (
+                          <li key={li} className="flex items-center gap-2">
+                            <span
+                              className="inline-flex min-w-8 justify-center rounded-md px-1.5 py-0.5 text-xs font-bold"
+                              style={{ background: routeById.get(leg.routeId)?.color, color: routeById.get(leg.routeId)?.textColor }}
+                            >
+                              {routeById.get(leg.routeId)?.shortName ?? "?"}
+                            </span>
+                            <span className="min-w-0 flex-1 truncate">
+                              {stopName(leg.fromStop)} → {stopName(leg.toStop)}
+                            </span>
+                            <span className="tabular-nums text-xs text-slate-500">
+                              {clock(leg.depart)}–{clock(leg.arrive)}
+                            </span>
+                          </li>
+                        ),
+                      )}
+                    </ol>
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
         </>
       )}
