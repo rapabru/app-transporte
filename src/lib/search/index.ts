@@ -15,8 +15,12 @@ export interface SearchDoc {
   keywords?: string;
 }
 
-export interface SearchHit extends SearchDoc {
+export interface SearchHit extends Omit<SearchDoc, "kind" | "keywords"> {
+  /** "line": every branch of one line, listed once in place of its branches. */
+  kind: SearchDoc["kind"] | "line";
   score: number;
+  /** The branches of a "line" hit, by name. Their score is 0: they are listed, not ranked. */
+  branches?: SearchHit[];
 }
 
 /** Lowercase and strip accents so "constitucion" finds "Constitución". */
@@ -124,6 +128,40 @@ export function parseQuery(query: string): ParsedQuery {
   return { text: kept.join(" "), modes: [...modes] };
 }
 
+/**
+ * The line each branch belongs to, by index key of the branch. Only lines with two or more
+ * branches of the same mode: a line with a single branch is listed as that branch.
+ */
+function lineGroups(docs: SearchDoc[]): Map<string, SearchHit> {
+  const byLine = new Map<string, { number: string; branches: SearchDoc[] }>();
+  for (const doc of docs) {
+    const number = doc.kind === "route" ? lineNumberOf(doc.name) : undefined;
+    if (!number) continue;
+    const id = `${doc.modes[0]}:${number}`;
+    const line = byLine.get(id);
+    if (line) line.branches.push(doc);
+    else byLine.set(id, { number, branches: [doc] });
+  }
+  const byBranch = new Map<string, SearchHit>();
+  for (const [id, { number, branches }] of byLine) {
+    if (branches.length < 2) continue;
+    branches.sort((a, b) => a.name.localeCompare(b.name, "es", { numeric: true }));
+    const line: SearchHit = {
+      id,
+      kind: "line",
+      name: `Línea ${number}`,
+      detail: `${branches.length} ramales`,
+      modes: branches[0].modes,
+      score: 0,
+      branches: branches.map(({ id, kind, name, detail, modes }) => ({ id, kind, name, detail, modes, score: 0 })),
+    };
+    for (const branch of branches) byBranch.set(docKey(branch), line);
+  }
+  return byBranch;
+}
+
+const linesByIndex = new WeakMap<MiniSearch<SearchDoc>, Map<string, SearchHit>>();
+
 export function createIndex(docs: SearchDoc[]) {
   const index = new MiniSearch<SearchDoc>({
     idField: "key",
@@ -142,6 +180,7 @@ export function createIndex(docs: SearchDoc[]) {
     },
   });
   index.addAll(docs);
+  linesByIndex.set(index, lineGroups(docs));
   return index;
 }
 
@@ -163,18 +202,34 @@ export function search(index: MiniSearch<SearchDoc>, query: string, opts: Search
   // A mode named in the query wins over the selected tabs: "subte d" asks for the subte.
   const wanted = parsed.modes.length ? parsed.modes : opts.modes;
   const modes = wanted?.length ? new Set(wanted) : null;
-  return index
-    .search(q, {
-      ...(opts.exact ? { prefix: false, fuzzy: false } : {}),
-      filter: modes ? (r) => (r.modes as Mode[]).some((m) => modes.has(m)) : undefined,
-    })
-    .slice(0, opts.limit ?? 12)
-    .map((r) => ({
+  const results = index.search(q, {
+    ...(opts.exact ? { prefix: false, fuzzy: false } : {}),
+    filter: modes ? (r) => (r.modes as Mode[]).some((m) => modes.has(m)) : undefined,
+  });
+  const lines = linesByIndex.get(index);
+  const typed = foldTerm(q);
+  const limit = opts.limit ?? 12;
+  const hits: SearchHit[] = [];
+  const listedLines = new Set<string>();
+  for (const r of results) {
+    if (hits.length >= limit) break;
+    const line = r.kind === "route" ? lines?.get(r.id as string) : undefined;
+    // A branch typed in full ("60C") is what was asked for: it keeps its own place.
+    if (line && foldTerm(r.name as string) !== typed) {
+      if (!listedLines.has(line.id)) {
+        listedLines.add(line.id);
+        hits.push({ ...line, score: r.score });
+      }
+      continue;
+    }
+    hits.push({
       id: (r.id as string).slice(`${r.kind}|`.length),
       kind: r.kind,
       name: r.name,
       detail: r.detail,
       modes: r.modes,
       score: r.score,
-    }));
+    });
+  }
+  return hits;
 }
