@@ -161,3 +161,12 @@ describe("phased search", () => {
     expect(responses.map((r) => r.ms)).toEqual([1, 50]);
   });
 });
+
+describe("short queries with kind words", () => {
+  it("counts only the searched text", () => {
+    expect(isShortQuery("linea 1")).toBe(true);
+    expect(isShortQuery("subte d")).toBe(true);
+    expect(isShortQuery("subte")).toBe(false);
+    expect(isShortQuery("linea 60")).toBe(false);
+  });
+});

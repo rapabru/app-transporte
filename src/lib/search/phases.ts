@@ -9,7 +9,7 @@
 // that has already started cannot be interrupted, so someone typing fast must never queue one.
 
 import type { Mode } from "@/lib/model/types";
-import type { SearchDoc, SearchHit } from "./index";
+import { parseQuery, type SearchDoc, type SearchHit } from "./index";
 
 export type SearchRequest =
   | { type: "load"; region: string; docs: SearchDoc[] }
@@ -23,7 +23,10 @@ export type QueryRequest = Extract<SearchRequest, { type: "query" }>;
  */
 export type SearchResponse = { type: "results"; id: number; hits: SearchHit[]; ms: number; final: boolean };
 
-/** Queries up to this many characters (after trimming) are answered in two phases. */
+/**
+ * Queries up to this many characters are answered in two phases. Counted on the searched text,
+ * without kind words: "linea 1" searches "1".
+ */
 export const SHORT_QUERY_MAX_LENGTH = 1;
 
 /**
@@ -37,7 +40,7 @@ export const SHORT_QUERY_MAX_LENGTH = 1;
 export const FULL_SEARCH_PAUSE_MS = 150;
 
 export const isShortQuery = (query: string) => {
-  const length = query.trim().length;
+  const length = parseQuery(query).text.length;
   return length > 0 && length <= SHORT_QUERY_MAX_LENGTH;
 };
 
