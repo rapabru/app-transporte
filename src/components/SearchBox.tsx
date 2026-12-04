@@ -53,6 +53,7 @@ export default function SearchBox({ bundle }: { bundle?: NetworkBundle }) {
   }, [activeIndex]);
 
   function choose(hit: SearchHit) {
+    if (hit.kind === "line") return;
     select({ kind: hit.kind, id: hit.id });
     setQuery("");
     setActiveKey(null);
