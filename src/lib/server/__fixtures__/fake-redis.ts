@@ -1,6 +1,6 @@
 // A stand-in for the Upstash REST endpoint, for tests: a fetch that answers the
 // few commands this app sends, against an in-memory map. No network involved.
-import { HIT_SCRIPT } from "@/lib/reports/ratelimit";
+import { HIT_SCRIPT, PEEK_SCRIPT } from "@/lib/reports/ratelimit";
 
 export type FakeRedisMode = "up" | "down" | "slow" | "error" | "error-200" | "unauthorized";
 
@@ -31,7 +31,13 @@ export function createFakeRedis(token: string, clock: () => number = () => Date.
         return "OK";
       }
       case "EVAL": {
-        // Only the rate limiter's script, run in TypeScript with the same steps.
+        // Only the rate limiters' scripts, run in TypeScript with the same steps.
+        if (args[0] === PEEK_SCRIPT) {
+          const entry = live(args[2]);
+          if (Number(entry?.value ?? 0) < Number(args[3])) return 0;
+          if (entry!.expiresAt === null) entry!.expiresAt = clock() + Number(args[4]);
+          return entry!.expiresAt - clock();
+        }
         if (args[0] !== HIT_SCRIPT) throw new Error("ERR unknown script");
         const key = args[2];
         const ms = Number(args[3]);

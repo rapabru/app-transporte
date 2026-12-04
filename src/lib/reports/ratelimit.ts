@@ -189,3 +189,65 @@ export function createFailureLimiter(
     },
   };
 }
+
+export interface SharedFailureLimiter {
+  /** Seconds `key` stays blocked; 0 while it has attempts left. Consumes nothing. */
+  retryAfterSec(key: string): Promise<number>;
+  /** Records one failed attempt. Successful ones are simply never recorded. */
+  fail(key: string): Promise<void>;
+}
+
+/**
+ * Seconds left on a key that reached the limit, 0 below it. Like `HIT_SCRIPT`, a key that lost
+ * its expiry gets the window again, so nobody is locked out for good.
+ */
+export const PEEK_SCRIPT = `local c = tonumber(redis.call('GET', KEYS[1]) or '0')
+if c < tonumber(ARGV[1]) then return 0 end
+local t = redis.call('PTTL', KEYS[1])
+if t < 0 then redis.call('PEXPIRE', KEYS[1], ARGV[2]); t = tonumber(ARGV[2]) end
+return t`;
+
+/**
+ * Same semantics as `createFailureLimiter`, with the counts in Redis when it is configured, so a
+ * guesser gets `limit` failures in total instead of `limit` per instance.
+ *
+ * Every failure is also counted in memory. When Redis fails, is slow or answers something else,
+ * the check falls back to those in-memory counts of the instance, like the reports limiter. When
+ * Redis answers, the stricter of the two wins.
+ */
+export function createSharedFailureLimiter(
+  limit: number,
+  windowMs: number,
+  options: SharedRateLimiterOptions,
+): SharedFailureLimiter {
+  const local = createFailureLimiter(limit, windowMs, options.clock, options.maxKeys);
+  const ttl = Math.max(1, Math.ceil(windowMs));
+  const key = (k: string) => redisKey("ratelimit", options.name, k);
+  return {
+    async retryAfterSec(k) {
+      const inMemory = local.retryAfterSec(k);
+      const redis = resolveRedis(options.redis);
+      if (!redis) return inMemory;
+      let answer: unknown;
+      try {
+        answer = await redis.command(["EVAL", PEEK_SCRIPT, 1, key(k), limit, ttl]);
+      } catch {
+        return inMemory;
+      }
+      const msLeft = Number(answer);
+      if (answer === null || typeof answer === "object" || !Number.isFinite(msLeft)) return inMemory;
+      const shared = msLeft > 0 ? Math.max(1, Math.ceil(msLeft / 1000)) : 0;
+      return Math.max(shared, inMemory);
+    },
+    async fail(k) {
+      local.fail(k);
+      const redis = resolveRedis(options.redis);
+      if (!redis) return;
+      try {
+        await redis.command(["EVAL", HIT_SCRIPT, 1, key(k), ttl]);
+      } catch {
+        // Counted in memory already; the client logs the outage once.
+      }
+    },
+  };
+}

@@ -12,7 +12,7 @@ function logFailure(e: unknown): void {
 }
 
 export async function GET(req: Request) {
-  const denied = guardAdmin(req);
+  const denied = await guardAdmin(req);
   if (denied) return denied;
   const store = reportStore();
   if (!store) return adminJson({ error: NO_STORAGE }, 503);
@@ -25,7 +25,7 @@ export async function GET(req: Request) {
 }
 
 export async function PATCH(req: Request) {
-  const denied = guardAdmin(req);
+  const denied = await guardAdmin(req);
   if (denied) return denied;
   const store = reportStore();
   if (!store) return adminJson({ error: NO_STORAGE }, 503);

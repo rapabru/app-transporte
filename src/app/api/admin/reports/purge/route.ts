@@ -28,7 +28,7 @@ async function readRetentionDays(req: Request): Promise<number | null> {
  * rules and attempt limit as the rest of the admin API.
  */
 export async function POST(req: Request) {
-  const denied = guardAdmin(req);
+  const denied = await guardAdmin(req);
   if (denied) return denied;
   const store = reportStore();
   if (!store) return adminJson({ error: "Sin almacenamiento configurado" }, 503);
