@@ -304,4 +304,7 @@ menos de 2 minutos, y una segunda pasada sin cambios no sube nada.
 4. Fase 2: crear la base de Redis (Upstash) y cargar sus variables; probar el conector de la API de
    Transporte cuando lleguen las credenciales (data.buenosaires.gob.ar dice que la API está suspendida
    y en revisión).
-5. Reportes: las tres migraciones de `supabase/migrations` ya están aplicadas (la tercera da permisos explícitos solo al rol del servidor, para proyectos creados sin "Grant API access to new tables automatically"); para que corra la purga diaria falta cargar `CRON_SECRET` en Vercel.
+5. Reportes: las tres migraciones de `supabase/migrations` ya están aplicadas (la tercera da permisos explícitos solo al rol del servidor, para proyectos creados sin "Grant API access to new tables automatically"); la purga corre todos los días con el cron de Vercel.
+6. Dependencias: TypeScript 7 queda en espera. `eslint-config-next` 16.5 acepta TypeScript menor a 6.1, así
+   que Dependabot lo ignora (`.github/dependabot.yml`). Cuando `eslint-config-next` y typescript-eslint
+   lo soporten, sacar esa regla y probar la actualización.

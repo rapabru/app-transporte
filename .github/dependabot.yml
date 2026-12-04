@@ -12,6 +12,12 @@ updates:
         update-types:
           - minor
           - patch
+    ignore:
+      # eslint-config-next 16.5 accepts typescript >=4.8.4 <6.1.0, so npm cannot install 7.x
+      # next to it and every such pull request fails to build. Drop this once a release of
+      # eslint-config-next (and typescript-eslint) supports TypeScript 7.
+      - dependency-name: typescript
+        versions: [">=6.1.0"]
 
   - package-ecosystem: github-actions
     directory: /
