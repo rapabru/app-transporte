@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SearchHit } from "@/lib/search";
 import type { SearchResponse } from "@/lib/search/phases";
-import { initialSearchState, nextActiveIndex, nextSearchState, type SearchState } from "./useSearch";
+import { initialSearchState, listOptions, nextActiveIndex, nextSearchState, type SearchState } from "./useSearch";
 
 describe("nextActiveIndex", () => {
   it("moves down one option and wraps from the last to the first", () => {
@@ -88,5 +88,43 @@ describe("nextSearchState", () => {
       { type: "clear" },
     );
     expect(s).toEqual(initialSearchState);
+  });
+});
+
+describe("listOptions", () => {
+  const branch = (name: string): SearchHit => ({ id: `r:${name}`, kind: "route", name, detail: "JNAMBA060", modes: ["colectivo"], score: 0 });
+  const line: SearchHit = {
+    id: "colectivo:60",
+    kind: "line",
+    name: "Línea 60",
+    detail: "2 ramales",
+    modes: ["colectivo"],
+    score: 9,
+    branches: [branch("60C"), branch("60F")],
+  };
+  const keys = (hits: SearchHit[], open: string | null) => listOptions(hits, open).map((o) => o.key);
+
+  it("lists a closed line as one option", () => {
+    expect(keys([line, hit("Cabildo")], null)).toEqual(["line|colectivo:60", "stop|Cabildo"]);
+  });
+
+  it("lists the branches of the open line right below it", () => {
+    const options = listOptions([line, hit("Cabildo")], "line|colectivo:60");
+    expect(options.map((o) => [o.hit.name, o.line?.name])).toEqual([
+      ["Línea 60", undefined],
+      ["60C", "Línea 60"],
+      ["60F", "Línea 60"],
+      ["Cabildo", undefined],
+    ]);
+  });
+
+  it("keeps keys apart when a branch is also a result of its own", () => {
+    const k = keys([branch("60C"), line], "line|colectivo:60");
+    expect(k).toEqual(["route|r:60C", "line|colectivo:60", "line|colectivo:60>route|r:60C", "line|colectivo:60>route|r:60F"]);
+    expect(new Set(k).size).toBe(k.length);
+  });
+
+  it("ignores an open line that is no longer listed", () => {
+    expect(keys([hit("Retiro")], "line|colectivo:60")).toEqual(["stop|Retiro"]);
   });
 });

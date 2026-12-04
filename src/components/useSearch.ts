@@ -27,6 +27,30 @@ export function nextActiveIndex(key: ListNavKey, current: number, count: number)
   }
 }
 
+/** A stop and a route can share an id, so the kind is part of the key. */
+export const hitKey = (hit: SearchHit) => `${hit.kind}|${hit.id}`;
+
+export interface SearchOption {
+  key: string;
+  hit: SearchHit;
+  /** Set on a branch listed under its open line. */
+  line?: SearchHit;
+}
+
+/**
+ * The options of the results list: the hits, with the branches of the open line (by `hitKey`)
+ * right below it. A branch can also be a hit of its own ("60C" typed in full), so its key
+ * carries the line's.
+ */
+export function listOptions(hits: SearchHit[], openLine: string | null): SearchOption[] {
+  return hits.flatMap((hit) => {
+    const key = hitKey(hit);
+    const option: SearchOption = { key, hit };
+    if (key !== openLine || !hit.branches) return [option];
+    return [option, ...hit.branches.map((branch) => ({ key: `${key}>${hitKey(branch)}`, hit: branch, line: hit }))];
+  });
+}
+
 /**
  * Where the answer for the current query stands:
  * - "idle": nothing to search.
