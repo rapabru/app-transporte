@@ -28,12 +28,20 @@ export const foldTerm = (term: string) =>
   term.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 /**
- * The line number of a lettered branch: the CABA bus feed has no line "60", only its branches
- * "60C", "60F"… whose long name ("JNAMBA060") is no help either.
+ * The line number of a branch: the CABA bus feed has no line "60", only its branches "60C",
+ * "60F"… whose long name ("JNAMBA060") is no help either. Branch suffixes start with a letter but
+ * take many shapes: "707AZU", "505R3", "96Ñ", "242R8_99".
  */
 export function lineNumberOf(shortName: string): string | undefined {
-  return /^(\d+)\s*[a-z]{1,2}$/i.exec(shortName.trim())?.[1];
+  return /^(\d+)\s*[a-zñ][a-zñ0-9_]*$/i.exec(shortName.trim())?.[1];
 }
+
+/**
+ * Who runs the line, from a CABA long name: "JNAMBA" (national), "JPBSAS" (province) or "JM" and
+ * the district ("JMALBR506"). Municipal lines of two districts share numbers: the 506 of Almirante
+ * Brown and the 506 of La Plata are different lines.
+ */
+const jurisdictionOf = (longName: string) => /^J[A-Z]{5}(?=\d)/.exec(longName)?.[0] ?? "";
 
 export function toSearchDocs(bundle: NetworkBundle): SearchDoc[] {
   const routeById = new Map(bundle.routes.map((r) => [r.id, r]));
@@ -133,24 +141,34 @@ export function parseQuery(query: string): ParsedQuery {
  * branches of the same mode: a line with a single branch is listed as that branch.
  */
 function lineGroups(docs: SearchDoc[]): Map<string, SearchHit> {
-  const byLine = new Map<string, { number: string; branches: SearchDoc[] }>();
+  const byLine = new Map<string, { number: string; jurisdiction: string; branches: SearchDoc[] }>();
   for (const doc of docs) {
     const number = doc.kind === "route" ? lineNumberOf(doc.name) : undefined;
     if (!number) continue;
-    const id = `${doc.modes[0]}:${number}`;
-    const line = byLine.get(id);
+    const jurisdiction = jurisdictionOf(doc.detail);
+    const key = `${doc.modes[0]}:${number}:${jurisdiction}`;
+    const line = byLine.get(key);
     if (line) line.branches.push(doc);
-    else byLine.set(id, { number, branches: [doc] });
+    else byLine.set(key, { number, jurisdiction, branches: [doc] });
+  }
+  const groups = [...byLine.values()].filter((line) => line.branches.length >= 2);
+  const sharedNumbers = new Set<string>();
+  const seenNumbers = new Set<string>();
+  for (const { number, branches } of groups) {
+    const id = `${branches[0].modes[0]}:${number}`;
+    if (seenNumbers.has(id)) sharedNumbers.add(id);
+    seenNumbers.add(id);
   }
   const byBranch = new Map<string, SearchHit>();
-  for (const [id, { number, branches }] of byLine) {
-    if (branches.length < 2) continue;
+  for (const { number, jurisdiction, branches } of groups) {
+    const plainId = `${branches[0].modes[0]}:${number}`;
+    const shared = sharedNumbers.has(plainId);
     branches.sort((a, b) => a.name.localeCompare(b.name, "es", { numeric: true }));
     const line: SearchHit = {
-      id,
+      id: shared ? `${plainId}:${jurisdiction}` : plainId,
       kind: "line",
       name: `Línea ${number}`,
-      detail: `${branches.length} ramales`,
+      detail: shared ? `${branches.length} ramales · ${branches[0].detail}` : `${branches.length} ramales`,
       modes: branches[0].modes,
       score: 0,
       branches: branches.map(({ id, kind, name, detail, modes }) => ({ id, kind, name, detail, modes, score: 0 })),

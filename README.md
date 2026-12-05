@@ -137,8 +137,9 @@ Decisiones:
 - **Ramales agrupados:** si una línea tiene 2 o más ramales del mismo modo, la lista muestra un solo
   resultado ("Línea 60 · 19 ramales") en el lugar de su mejor ramal; al elegirlo se despliegan los
   ramales debajo, sin dibujarlos en el mapa (Escape los pliega). Un ramal escrito completo ("60C") va
-  primero, solo. Se agrupan los nombres de número más una o dos letras: "60ENIE", "96Ñ" o "505R3"
-  quedan sueltos.
+  primero, solo. Se agrupa todo nombre de número seguido de letras ("60C", "707AZU", "505R3", "96Ñ").
+  Los municipios repiten números: el 506 de Almirante Brown y el de La Plata son dos grupos, y cuando
+  pasa eso cada uno muestra su nombre largo ("Línea 506 · 6 ramales · JMALBR506").
 - **Palabras de tipo:** "línea", "ramal", "estación" y "parada" no se buscan; "subte", "tren" y
   "colectivo" (también "bondi" y "micro") tampoco, y además filtran por modo, aunque haya otra pestaña
   elegida: "subte d" busca "d" solo en el subte. Si la consulta es solo esa palabra, se busca tal cual.
@@ -299,8 +300,7 @@ menos de 2 minutos, y una segunda pasada sin cambios no sube nada.
    reportes. Cada proyecto de Vercel tiene que configurarse como dice "Despliegue con datos reales".
    Si el CDN de la Ciudad falla durante el build, esa región cae a los datos de ejemplo (`--real` en
    vez de eso hace fallar el build).
-3. Búsqueda: decidir si se agrupan también los ramales con nombres largos ("60ENIE", "505R3", "96Ñ").
-   Planificador: un viaje que combine el último servicio de hoy con uno de mañana no se encuentra.
+3. Planificador: un viaje que combine el último servicio de hoy con uno de mañana no se encuentra.
 4. Fase 2: crear la base de Redis (Upstash) y cargar sus variables; probar el conector de la API de
    Transporte cuando lleguen las credenciales (data.buenosaires.gob.ar dice que la API está suspendida
    y en revisión).
