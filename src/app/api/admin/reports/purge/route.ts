@@ -25,8 +25,10 @@ async function readRetentionDays(req: Request): Promise<number | null> {
 /**
  * Applies the retention policy: blanks the client address hash of reports
  * older than the retention and deletes the old rejected ones. Meant for a
- * scheduled task (see the migration for the pg_cron alternative). Same access
- * rules and attempt limit as the rest of the admin API.
+ * scheduled task (see the migration for the pg_cron alternative). The daily
+ * Vercel cron does not call this route: it uses /api/cron/purge-reports (see
+ * vercel.json). Same access rules and attempt limit as the rest of the admin
+ * API.
  */
 export async function POST(req: Request) {
   const denied = await guardAdmin(req);
