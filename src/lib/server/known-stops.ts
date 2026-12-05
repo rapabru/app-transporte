@@ -109,7 +109,11 @@ export function createKnownStops(deps: KnownStopsDeps = {}) {
     const cwd = deps.cwd ?? (() => process.cwd());
     for (const file of STOP_FILES) {
       try {
-        const fromDisk = toStopSet(JSON.parse(await read(join(cwd(), "public", "data", region, file))));
+        // turbopackIgnore keeps Turbopack from tracing this join: with the region unknown it walks all
+        // of public/data at build time. The stop lists reach the functions through
+        // outputFileTracingIncludes in next.config.ts instead.
+        const path = join(/* turbopackIgnore: true */ cwd(), "public", "data", region, file);
+        const fromDisk = toStopSet(JSON.parse(await read(path)));
         if (fromDisk) return fromDisk;
       } catch {
         // Not on disk (serverless output does not carry public/ unless traced): next candidate.
