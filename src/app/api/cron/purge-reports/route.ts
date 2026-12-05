@@ -16,5 +16,7 @@ export async function GET(req: Request) {
   if (!isCronRequest(req)) return adminJson({ error: "No autorizado" }, 401);
   const store = reportStore();
   if (!store) return adminJson({ error: "Sin almacenamiento configurado" }, 503);
-  return purgeResponse(store, DEFAULT_RETENTION_DAYS);
+  return purgeResponse(store, DEFAULT_RETENTION_DAYS, ({ anonymized, deleted }) => {
+    console.info(`[reports] cron purge: anonymized ${anonymized}, deleted ${deleted}`);
+  });
 }
