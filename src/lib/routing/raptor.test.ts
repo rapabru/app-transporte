@@ -140,6 +140,73 @@ describe("RAPTOR", () => {
     }
   });
 
+  describe("several service days in one run", () => {
+    // X -> Y -> Z, 11 km apart. The trips run on service "S"; the days differ only in the offset.
+    const days: RoutingBundle = {
+      region: "amba",
+      stopIds: ["X", "Y", "Z"],
+      stopCoords: [[-58, -34.5], [-58, -34.6], [-58, -34.7]],
+      patterns: [
+        { routeId: "XY", stops: [0, 1], trips: [{ serviceId: "S", times: [t(23), t(23, 30)] }] },
+        { routeId: "YZ", stops: [1, 2], trips: [{ serviceId: "S", times: [t(0, 10), t(0, 40)] }, { serviceId: "S", times: [t(6), t(6, 30)] }] },
+        { routeId: "XZ", stops: [0, 2], trips: [{ serviceId: "N", times: [t(23, 10), t(25)] }] },
+      ],
+    };
+    const DAY = t(24);
+    const services = new Set(["S"]);
+    const q = { from: "X", to: "Z", departAt: t(22), services };
+
+    for (const [label, r] of [["expanded", createRouter(days)], ["packed", createRouter(packRoutingBundle(days))]] as const) {
+      it(`changes to a trip of the next day, moved by its offset (${label})`, () => {
+        expect(r.plan(q)).toEqual([]);
+        const js = r.plan({ ...q, otherDays: [{ offset: DAY, services }] });
+        expect(js).toHaveLength(1);
+        expect(js[0]).toMatchObject({ depart: t(22), arrive: t(24, 40), transfers: 1 });
+        expect(js[0].legs).toEqual([
+          { type: "ride", routeId: "XY", fromStop: "X", toStop: "Y", depart: t(23), arrive: t(23, 30) },
+          { type: "ride", routeId: "YZ", fromStop: "Y", toStop: "Z", depart: t(24, 10), arrive: t(24, 40), dayOffset: DAY },
+        ]);
+      });
+
+      it(`uses the offset it is given, e.g. a 25-hour day (${label})`, () => {
+        const [j] = r.plan({ ...q, otherDays: [{ offset: DAY + 3600, services }] });
+        expect(j.legs[1]).toMatchObject({ depart: t(25, 10), arrive: t(25, 40), dayOffset: DAY + 3600 });
+      });
+
+      it(`changes from a trip of the day before to one of the query's day (${label})`, () => {
+        // 23:00 of the day before is -01:00 here: ready at -01:30 at Y, today's 00:10 goes on.
+        const js = r.plan({ ...q, departAt: -t(1, 30), otherDays: [{ offset: -DAY, services }] });
+        expect(js[0].legs).toEqual([
+          { type: "ride", routeId: "XY", fromStop: "X", toStop: "Y", depart: -t(1), arrive: -t(0, 30), dayOffset: -DAY },
+          { type: "ride", routeId: "YZ", fromStop: "Y", toStop: "Z", depart: t(0, 10), arrive: t(0, 40) },
+        ]);
+      });
+
+      it(`rides a fallback day only when nothing else gets there (${label})`, () => {
+        const tomorrow = [{ offset: DAY, services, fallback: true }];
+        expect(r.plan({ ...q, otherDays: tomorrow }).map((j) => j.arrive)).toEqual([t(24, 40)]);
+        // The direct XZ of the query's day arrives at 25:00, later than 24:40, and still wins:
+        // the journey on the fallback day is not returned next to it, though it has a transfer more.
+        const js = r.plan({ ...q, services: new Set(["S", "N"]), otherDays: tomorrow });
+        expect(js.map((j) => [j.transfers, j.arrive])).toEqual([[0, t(25)]]);
+        // Without the fallback flag the faster one is there too.
+        const plain = r.plan({ ...q, services: new Set(["S", "N"]), otherDays: [{ offset: DAY, services }] });
+        expect(plain.map((j) => [j.transfers, j.arrive])).toEqual([[0, t(25)], [1, t(24, 40)]]);
+      });
+    }
+
+    it("ignores days with no services and boards nothing that left before the departure", () => {
+      const r = createRouter(days);
+      expect(r.plan({ ...q, otherDays: [{ offset: DAY, services: new Set() }] })).toEqual([]);
+      // On a day that starts two hours later, its 00:10 is 02:10 here; from 01:00 that is still ahead...
+      const late = r.plan({ ...q, from: "Y", departAt: t(1), otherDays: [{ offset: t(2), services }] });
+      expect(late[0].legs[0]).toMatchObject({ depart: t(2, 10), dayOffset: t(2) });
+      // ...and from 02:20 it has left, so the 06:00 of that day (08:00 here) is next.
+      const later = r.plan({ ...q, from: "Y", departAt: t(2, 20), services: new Set(), otherDays: [{ offset: t(2), services }] });
+      expect(later[0].legs[0]).toMatchObject({ depart: t(8), arrive: t(8, 30) });
+    });
+  });
+
   describe("timeline past midnight", () => {
     // planAcrossServiceDays relies on the router working with times beyond 24:00, and with a
     // departAt before the start of the day (a service day can begin after local midnight).

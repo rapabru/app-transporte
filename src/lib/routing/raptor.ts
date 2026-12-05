@@ -183,8 +183,30 @@ const isPacked = (bundle: RoutingBundle | PackedRoutingBundle): bundle is Packed
 
 const departure = (p: CompiledPattern, trip: number, pos: number) => p.first[trip] + p.profiles[p.profile[trip]][pos];
 
+/**
+ * Added to the arrival labels of journeys that ride a trip of a fallback day (ServiceDay.fallback),
+ * so comparing labels compares (rides a fallback trip, arrival time) in that order. Far beyond any
+ * time on a query's timeline, which spans a few days.
+ */
+const FALLBACK = 1e9;
+const isFallback = (label: number) => label >= FALLBACK / 2;
+const timeOf = (label: number) => (isFallback(label) ? label - FALLBACK : label);
+
+/** Bounds of every departure of a pattern's trips, at any stop, in seconds of their service day. */
+function departureRange(p: CompiledPattern): { earliest: number; latest: number } {
+  const low = p.profiles.map((offsets) => Math.min(...offsets));
+  const high = p.profiles.map((offsets) => Math.max(...offsets));
+  let earliest = INF;
+  let latest = -INF;
+  for (let t = 0; t < p.first.length; t++) {
+    earliest = Math.min(earliest, p.first[t] + low[p.profile[t]]);
+    latest = Math.max(latest, p.first[t] + high[p.profile[t]]);
+  }
+  return { earliest, latest };
+}
+
 type Parent =
-  | { kind: "ride"; pattern: number; trip: number; boardPos: number; alightPos: number }
+  | { kind: "ride"; pattern: number; day: number; trip: number; boardPos: number; alightPos: number }
   | { kind: "walk"; from: number };
 
 /**
@@ -192,17 +214,23 @@ type Parent =
  * vehicle, so the result is the Pareto set of (arrival time, transfers).
  *
  * A `plan` call works on a single timeline, the seconds since the start of one service
- * day (times may run past 86400), and only boards trips of `q.services`. On its own it
- * therefore misses trips of the previous evening that run past 24:00. Callers that want
- * them use `planAcrossServiceDays` (plan-day.ts), which plans once more on the previous
- * day's services and merges the two result sets. Even then, an itinerary that rides one of
- * yesterday's trips and transfers to one of today's is not found: each run sees one day.
+ * day (times may run past 86400 or be negative). It boards trips of `q.services` at their own
+ * times and trips of each of `q.otherDays` moved by that day's offset, all in the same run, so
+ * a journey can ride a trip of one service day and change to one of the next. Each pattern is
+ * scanned once per service day, as if every day's copy of it were a route of its own: the
+ * trips of one copy never overtake each other, those of two copies can.
+ *
+ * Trips of a fallback day (ServiceDay.fallback) only win where nothing else does. Arrival
+ * labels are ordered first by whether they ride one of those trips, then by time, so a stop
+ * keeps the way there without them when there is one, even if it is slower. A journey that
+ * rides one comes out only when no journey without them reaches the destination.
  */
 export function createRouter(input: RoutingBundle | PackedRoutingBundle): Router {
   const compiled = isPacked(input) ? compilePacked(input) : compileExpanded(input);
   const bundle = { ...compiled, patterns: compiled.patterns.flatMap(splitOvertaking) };
   const stopIndex = new Map(bundle.stopIds.map((id, i) => [id, i]));
   const footpaths = buildFootpaths(bundle.stopCoords);
+  const ranges = bundle.patterns.map(departureRange);
   const patternsAt: { pattern: number; pos: number }[][] = bundle.stopIds.map(() => []);
   bundle.patterns.forEach((p, pi) => p.stops.forEach((s, pos) => patternsAt[s].push({ pattern: pi, pos })));
 
@@ -212,7 +240,15 @@ export function createRouter(input: RoutingBundle | PackedRoutingBundle): Router
     if (from === undefined || to === undefined || from === to) return [];
     const maxRounds = (q.maxTransfers ?? 3) + 1;
     const n = bundle.stopIds.length;
-    const active = Uint8Array.from(bundle.services, (id) => (q.services.has(id) ? 1 : 0));
+    const days = [{ offset: 0, services: q.services }, ...(q.otherDays ?? [])]
+      .map((day, i) => ({ ...day, isOther: i > 0 }))
+      .filter((day) => day.services.size > 0)
+      .map(({ offset, services, isOther, fallback }) => ({
+        offset,
+        isOther,
+        penalty: fallback ? FALLBACK : 0,
+        active: Uint8Array.from(bundle.services, (id) => (services.has(id) ? 1 : 0)),
+      }));
 
     const tau: Float64Array[] = [new Float64Array(n).fill(INF)];
     const parent: (Parent | undefined)[][] = [new Array(n)];
@@ -250,27 +286,45 @@ export function createRouter(input: RoutingBundle | PackedRoutingBundle): Router
         }
       }
 
+      let earliestReady = INF;
+      for (const p of marked) earliestReady = Math.min(earliestReady, timeOf(tau[k - 1][p]));
+
       const rideMarked = new Set<number>();
       for (const [pi, startPos] of queue) {
         const pattern = bundle.patterns[pi];
-        let trip = -1;
-        let boardPos = -1;
-        for (let pos = startPos; pos < pattern.stops.length; pos++) {
-          const stop = pattern.stops[pos];
-          if (trip >= 0) {
-            const arr = departure(pattern, trip, pos);
-            if (arr < Math.min(best[stop], best[to])) {
-              tau[k][stop] = best[stop] = arr;
-              parent[k][stop] = { kind: "ride", pattern: pi, trip, boardPos, alightPos: pos };
-              rideMarked.add(stop);
+        const { earliest, latest } = ranges[pi];
+        for (let d = 0; d < days.length; d++) {
+          const { offset, penalty, active } = days[d];
+          // This day's copy has no trip left by the time anyone is ready, or none that leaves
+          // before the best arrival at the destination, which nothing slower can improve on.
+          if (latest + offset < earliestReady || earliest + offset + penalty >= best[to]) continue;
+          let trip = -1;
+          let boardPos = -1;
+          // FALLBACK when the boarded trip, or the way to where it was boarded, rides a fallback day.
+          let tripPenalty = 0;
+          for (let pos = startPos; pos < pattern.stops.length; pos++) {
+            const stop = pattern.stops[pos];
+            if (trip >= 0) {
+              const arr = departure(pattern, trip, pos) + offset + tripPenalty;
+              if (arr < Math.min(best[stop], best[to])) {
+                tau[k][stop] = best[stop] = arr;
+                parent[k][stop] = { kind: "ride", pattern: pi, day: d, trip, boardPos, alightPos: pos };
+                rideMarked.add(stop);
+              }
             }
-          }
-          const ready = tau[k - 1][stop] + (k > 1 && stop !== from ? MIN_TRANSFER_S : 0);
-          if (ready < INF && (trip < 0 || ready <= departure(pattern, trip, pos))) {
-            const next = earliestTrip(pattern, pos, ready, active);
-            if (next >= 0 && (trip < 0 || next < trip)) {
-              trip = next;
-              boardPos = pos;
+            const label = tau[k - 1][stop];
+            if (label === INF) continue;
+            const ready = timeOf(label) + (k > 1 && stop !== from ? MIN_TRANSFER_S : 0);
+            const readyPenalty = Math.max(penalty, isFallback(label) ? FALLBACK : 0);
+            if (trip >= 0 && readyPenalty > tripPenalty) continue;
+            const better = trip < 0 || readyPenalty < tripPenalty;
+            if (better || ready <= departure(pattern, trip, pos) + offset) {
+              const next = earliestTrip(pattern, pos, ready - offset, active);
+              if (next >= 0 && (better || next < trip)) {
+                trip = next;
+                boardPos = pos;
+                tripPenalty = readyPenalty;
+              }
             }
           }
         }
@@ -278,17 +332,22 @@ export function createRouter(input: RoutingBundle | PackedRoutingBundle): Router
       marked = new Set([...rideMarked, ...walk(k, rideMarked)]);
     }
 
-    // One journey per round that improves the arrival time at the destination.
+    // One journey per round that improves the arrival label at the destination.
     const journeys: Journey[] = [];
     let bestArrival = INF;
+    let fallbackRounds = 0;
     for (let k = 1; k < tau.length; k++) {
       if (tau[k][to] < bestArrival) {
         bestArrival = tau[k][to];
         const legs = reconstruct(k, to);
-        if (legs) journeys.push({ depart: q.departAt, arrive: tau[k][to], transfers: k - 1, legs });
+        if (legs) {
+          journeys.push({ depart: q.departAt, arrive: timeOf(tau[k][to]), transfers: k - 1, legs });
+          if (isFallback(tau[k][to])) fallbackRounds++;
+        }
       }
     }
-    return journeys;
+    // Labels only improve, so the fallback journeys are the first ones, with fewer transfers.
+    return fallbackRounds < journeys.length ? journeys.slice(fallbackRounds) : journeys;
 
     function reconstruct(round: number, target: number): Leg[] | null {
       const legs: Leg[] = [];
@@ -304,19 +363,21 @@ export function createRouter(input: RoutingBundle | PackedRoutingBundle): Router
             type: "walk",
             fromStop: bundle.stopIds[par.from],
             toStop: bundle.stopIds[stop],
-            depart: tau[k][par.from],
-            arrive: tau[k][stop],
+            depart: timeOf(tau[k][par.from]),
+            arrive: timeOf(tau[k][stop]),
           });
           stop = par.from;
         } else {
           const pat = bundle.patterns[par.pattern];
+          const { offset, isOther } = days[par.day];
           legs.push({
             type: "ride",
             routeId: pat.routeId,
             fromStop: bundle.stopIds[pat.stops[par.boardPos]],
             toStop: bundle.stopIds[stop],
-            depart: departure(pat, par.trip, par.boardPos),
-            arrive: departure(pat, par.trip, par.alightPos),
+            depart: departure(pat, par.trip, par.boardPos) + offset,
+            arrive: departure(pat, par.trip, par.alightPos) + offset,
+            ...(isOther && { dayOffset: offset }),
           });
           stop = pat.stops[par.boardPos];
           k--;
