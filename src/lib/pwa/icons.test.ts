@@ -116,7 +116,10 @@ describe("rasterizer", () => {
   });
 
   it("is fully opaque everywhere", () => {
-    for (let i = 3; i < any512.length; i += 4) expect(any512[i]).toBe(255);
+    // One expect per pixel meant ~1M assertions, which blew vitest's 5 s timeout on a loaded machine.
+    const translucent: number[] = [];
+    for (let i = 3; i < any512.length; i += 4) if (any512[i] !== 255) translucent.push(i >> 2);
+    expect(translucent).toEqual([]);
   });
 
   it("renders the maskable icon with a full-bleed background and the artwork pulled in", () => {
