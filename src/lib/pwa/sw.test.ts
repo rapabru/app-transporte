@@ -15,7 +15,23 @@ const versioned = (path: string, version: string) => `${path}?v=${encodeURICompo
 const departures = (stop: string, region = "amba") => `/data/${region}/departures/${stop}.json`;
 
 type CacheKey = string | { url: string };
-const hrefOf = (key: CacheKey) => new URL(typeof key === "string" ? key : key.url, ORIGIN).href;
+/** Cache key of a request: like the real Cache API, it ignores the fragment. */
+function hrefOf(key: CacheKey) {
+  const url = new URL(typeof key === "string" ? key : key.url, ORIGIN);
+  url.hash = "";
+  return url.href;
+}
+
+/**
+ * Gives a Response the URL a real fetch() would: the request's, fragment included (the internal URL
+ * list keeps it even though Response.url hides it). Clones keep it too, as they do in a real cache.
+ */
+function fetchedFrom(response: Response, url: string): Response {
+  const clone = response.clone.bind(response);
+  Object.defineProperty(response, "url", { value: url });
+  Object.defineProperty(response, "clone", { value: () => fetchedFrom(clone(), url) });
+  return response;
+}
 
 /** In-memory Cache. Like the real one it lists keys in insertion order and put() re-appends a key. */
 class FakeCache {
@@ -68,13 +84,15 @@ function createServer() {
       calls.push(url.pathname + url.search);
       if (!online) throw new TypeError("Failed to fetch");
       const file = files.get(url.pathname);
-      return file ? new Response(file.body, { status: file.status }) : new Response("not found", { status: 404 });
+      const response = file ? new Response(file.body, { status: file.status }) : new Response("not found", { status: 404 });
+      return fetchedFrom(response, url.href);
     },
   };
 }
 
 interface FetchInit {
   mode?: string;
+  destination?: string;
   method?: string;
   headers?: Record<string, string>;
 }
@@ -107,6 +125,7 @@ function boot(swUrl = `${ORIGIN}/sw.js`) {
       url: new URL(path, ORIGIN).href,
       method: init.method ?? "GET",
       mode: init.mode ?? "cors",
+      destination: init.destination ?? "",
       headers: new Headers(init.headers),
     };
     let answer: Promise<Response> | undefined;
@@ -223,6 +242,7 @@ describe("service worker: never answers with undefined", () => {
     ["static chunk", "/_next/static/chunks/main.js"],
     ["vendor file", "/vendor/maplibre-gl-worker.mjs?v=6.14.0"],
     ["navigation", "/", { mode: "navigate" }],
+    ["worker script", "/_next/static/chunks/turbopack-worker-0a1b.js#params=[1]", { destination: "worker" }],
   ];
 
   it.each(cases)("%s offline with an empty cache is a network error Response", async (_name, path, init) => {
@@ -272,6 +292,27 @@ describe("service worker: shell and static assets", () => {
 
     sw.server.setOnline(false);
     expect(await text(await sw.request(url))).toBe("js2");
+  });
+
+  it("starts each worker from its own URL when they share one cached bootstrap", async () => {
+    // Turbopack boots every worker from the same file and names the entry in the fragment, which
+    // the cache key ignores. The browser uses a response's URL, if it has one, as the worker's location.
+    const sw = boot();
+    const bootstrap = "/_next/static/chunks/turbopack-worker-0a1b.js";
+    sw.server.serve(bootstrap, "bootstrap");
+    const search = new URL(`${bootstrap}#params=["search"]`, ORIGIN).href;
+    const routing = new URL(`${bootstrap}#params=["routing"]`, ORIGIN).href;
+    const start = async (url: string) => {
+      const answer = await sw.request(url, { destination: "worker" });
+      expect(await text(answer)).toBe("bootstrap");
+      return answer.response!.url || url;
+    };
+
+    for (const url of [search, routing, search, routing]) expect(await start(url)).toBe(url);
+    expect((await sw.shell()).paths()).toEqual([bootstrap]);
+
+    sw.server.setOnline(false);
+    for (const url of [routing, search]) expect(await start(url)).toBe(url);
   });
 
   it("leaves other same-origin paths to the browser", async () => {

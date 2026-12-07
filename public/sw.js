@@ -4,6 +4,7 @@
 //                                 copy can never be out of date: new data means a new URL.
 //   /data/** without ?v           network-first (network.json), falling back to the cache offline.
 //   /_next/static/**, /vendor/**  stale-while-revalidate (content-hashed or versioned file names).
+//                                 Worker scripts are answered without a response URL (see withoutUrl).
 //   navigations                   network-first, falling back to the cached app shell.
 //
 // Departure files may live in a public bucket instead (NEXT_PUBLIC_DEPARTURES_BASE_URL). The page then
@@ -96,7 +97,8 @@ self.addEventListener("fetch", (event) => {
     // The ?v= URL names one immutable snapshot; anything else (network.json) must be revalidated.
     respond(event, url.searchParams.get("v") ? cacheFirst(event, DATA, request) : networkFirst(event, DATA, request));
   } else if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/vendor/")) {
-    respond(event, staleWhileRevalidate(event, STATIC, request));
+    const pending = staleWhileRevalidate(event, STATIC, request);
+    respond(event, isWorkerScript(request) ? pending.then(withoutUrl) : pending);
   } else if (request.mode === "navigate") {
     // One shell entry per path: ignoring the query keeps campaign links from piling up copies.
     const origin = url.origin;
@@ -105,6 +107,18 @@ self.addEventListener("fetch", (event) => {
 });
 
 const isPrivate = (path) => /^\/(api|admin)(\/|$)/.test(path);
+
+const isWorkerScript = (request) => request.destination === "worker" || request.destination === "sharedworker";
+
+// A worker takes its location from the response's URL when it has one, else from its own request.
+// Turbopack boots every worker from one bootstrap file and names the entry in the fragment
+// (#params=...), which the cache key ignores: a cached response carries the URL, fragment included,
+// of whichever worker stored it, and the next worker would run that one's code. A constructed
+// Response has no URL. Network responses go through it too, so both paths behave alike.
+function withoutUrl(res) {
+  if (res.type === "error" || res.redirected) return res;
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: res.headers });
+}
 
 // respondWith() must always get a Response. If the cache itself misbehaves, try the plain network;
 // if that fails too, answer with a network error instead of leaving the page hanging on undefined.
