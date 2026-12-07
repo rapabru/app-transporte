@@ -188,10 +188,21 @@ Decisiones:
 - La UI ("Salir de acá" / "Llegar acá" en una parada) muestra el viaje más rápido y el de menos
   combinaciones, con filtro "solo líneas con monitoreo en vivo" y selector de salida
   (ahora, o una hora de hoy o de mañana). Las llegadas después de medianoche se marcan "día siguiente".
-- **Después del último servicio:** los viajes de mañana son un respaldo: solo aparecen si con los de
-  hoy y anoche no se llega (en ese caso puede salir hoy y seguir mañana, p. ej. el último Roca y el
-  primer subte C). Entonces la UI avisa "No quedan más viajes hoy. Estos son los primeros de mañana,
-  <día y fecha>". No se mira más allá de mañana.
+- **Mañana como respaldo (decidido):** los viajes de mañana solo aparecen si con los de hoy y anoche
+  no se llega. Si con hoy y anoche se llega, no se ofrece uno que use servicios de mañana aunque
+  llegue antes: así no se mezclan días cuando no hace falta. No se mira más allá de mañana.
+- **Después del último servicio:** un viaje puede salir hoy y seguir mañana (p. ej. el último Roca y
+  el primer subte C). Su tarjeta lo dice: "El viaje sigue mañana, jueves 3 de diciembre: el subte C
+  sale a las 05:30". El aviso general "No quedan más viajes hoy. Estos son los primeros de mañana,
+  <día y fecha>" sale solo cuando todos los viajes son enteramente de mañana.
+- **Esperas largas:** si un viaje espera más de una hora entre dos vehículos (p. ej. toda la noche en
+  Constitución), se planea otra vez saliendo más tarde y se ofrece también ese viaje (el Roca de las
+  04:23 y el C de las 05:42), si llega a lo sumo tanto más tarde como sale. Si llega a la misma hora,
+  reemplaza al que espera. Esa segunda corrida usa servicios de mañana solo si la primera ya los
+  usaba, así respeta el respaldo.
+- **Empates:** a igual hora de llegada y cantidad de combinaciones, gana el viaje que sube más tarde
+  al primer vehículo, también entre viajes de días de servicio distintos. En la tarjeta: "más rápido",
+  "menos combinaciones" y "sale más tarde".
 - Se calcula en un Web Worker (`routing.worker.ts`): descarga `routing.json` solo al abrir un plan y el mapa no se traba.
 - **Formato compacto de `routing.json` (versión 2):** los viajes de un patrón casi siempre comparten los
   tiempos entre paradas, así que cada juego distinto de tiempos se guarda una vez (perfil) y cada viaje es
@@ -201,8 +212,7 @@ Decisiones:
 - **Viajes que se adelantan:** RAPTOR supone que en un patrón ningún viaje pasa a otro. Los datos reales
   no lo cumplen (un rápido que sale después y llega antes), así que el ruteador parte esos patrones en
   grupos donde nadie adelanta a nadie. Sin eso, podía subir a un colectivo que ya había pasado.
-- Limitaciones: no combina un viaje de la noche anterior con un trasbordo a uno de hoy, y todavía no
-  incorpora tiempo real.
+- Limitación: todavía no incorpora tiempo real.
 
 ## Uso sin conexión y favoritos (Fase 4)
 
@@ -303,10 +313,9 @@ menos de 2 minutos, y una segunda pasada sin cambios no sube nada.
    reportes. Cada proyecto de Vercel tiene que configurarse como dice "Despliegue con datos reales".
    Si el CDN de la Ciudad falla durante el build, esa región cae a los datos de ejemplo (`--real` en
    vez de eso hace fallar el build).
-3. Planificador: los viajes entre días de servicio ya se encuentran en una sola corrida. Queda: si
-   con los servicios de hoy se llega, no se ofrece uno que use un servicio nocturno de mañana aunque
-   llegue antes (se priorizan los de hoy para no mezclar días); y el aviso de "día siguiente" sale
-   también cuando el viaje arranca esta noche y sigue mañana.
+3. Planificador: los viajes entre días de servicio ya se encuentran en una sola corrida, con mañana
+   como respaldo (decidido, ver "Ruteo"), el aviso por viaje cuando sigue mañana y la alternativa que
+   sale más tarde cuando hay una espera larga. Falta el tiempo real.
 4. Fase 2: crear la base de Redis (Upstash) y cargar sus variables; probar el conector de la API de
    Transporte cuando lleguen las credenciales (data.buenosaires.gob.ar dice que la API está suspendida
    y en revisión).
