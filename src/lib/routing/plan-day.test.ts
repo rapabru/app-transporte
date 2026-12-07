@@ -89,10 +89,11 @@ describe("planAcrossServiceDays", () => {
     expect(journeys[0].legs[0]).toMatchObject({ routeId: "EARLY" });
   });
 
-  it("keeps a single journey when both days tie", () => {
+  it("keeps a single journey when both days tie, the one that boards later", () => {
     // TODAYX boards at 00:15, NIGHTX (yesterday's, shifted) at 00:30; both arrive at 00:50 direct.
     const journeys = planAcrossServiceDays(router, toC, { today: new Set(["T3"]), yesterday: new Set(["Y3"]) });
     expect(summary(journeys)).toEqual([[0, t(0, 50)]]);
+    expect(journeys[0].legs[0]).toMatchObject({ routeId: "NIGHTX", depart: t(0, 30), dayOffset: -DAY });
   });
 
   it("applies allowedRoutes to every day", () => {
