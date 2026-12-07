@@ -207,7 +207,8 @@ function departureRange(p: CompiledPattern): { earliest: number; latest: number 
 
 type Parent =
   | { kind: "ride"; pattern: number; day: number; trip: number; boardPos: number; alightPos: number }
-  | { kind: "walk"; from: number };
+  /** `depart` and `fromRide` are what `from` held when the walk began; a later walk can lower its label. */
+  | { kind: "walk"; from: number; depart: number; fromRide: Extract<Parent, { kind: "ride" }> | undefined };
 
 /**
  * RAPTOR (Round-bAsed Public Transit Optimized Router). Each round adds one
@@ -258,13 +259,20 @@ export function createRouter(input: RoutingBundle | PackedRoutingBundle): Router
     // Round 0: walk from the origin.
     const walk = (k: number, sources: Iterable<number>) => {
       const improved: number[] = [];
-      for (const p of [...sources]) {
+      // Footpaths are not transitive, so a walk starts where the ride (or the origin) left you,
+      // never at the end of another walk: a source whose label a walk lowered in this loop still
+      // walks on from its own arrival. Taken before any walk, so the order of sources is moot.
+      const starts = [...sources].map((p) => {
+        const par = parent[k][p];
+        return { p, depart: tau[k][p], ride: par?.kind === "ride" ? par : undefined };
+      });
+      for (const { p, depart, ride } of starts) {
         for (let e = footpaths.start[p]; e < footpaths.start[p + 1]; e++) {
           const t = footpaths.to[e];
-          const arr = tau[k][p] + footpaths.seconds[e];
+          const arr = depart + footpaths.seconds[e];
           if (arr < best[t] && arr < best[to]) {
             tau[k][t] = best[t] = arr;
-            parent[k][t] = { kind: "walk", from: p };
+            parent[k][t] = { kind: "walk", from: p, depart, fromRide: ride };
             improved.push(t);
           }
         }
@@ -353,20 +361,23 @@ export function createRouter(input: RoutingBundle | PackedRoutingBundle): Router
       const legs: Leg[] = [];
       let k = round;
       let stop = target;
+      let next: Parent | undefined;
       while (stop !== from) {
         // A stop untouched in round k keeps its earlier-round parent.
-        while (k > 0 && !parent[k][stop]) k--;
-        const par = parent[k][stop];
+        if (!next) while (k > 0 && !parent[k][stop]) k--;
+        const par = next ?? parent[k][stop];
+        next = undefined;
         if (!par) return null;
         if (par.kind === "walk") {
           legs.push({
             type: "walk",
             fromStop: bundle.stopIds[par.from],
             toStop: bundle.stopIds[stop],
-            depart: timeOf(tau[k][par.from]),
+            depart: timeOf(par.depart),
             arrive: timeOf(tau[k][stop]),
           });
           stop = par.from;
+          next = par.fromRide;
         } else {
           const pat = bundle.patterns[par.pattern];
           const { offset, isOther } = days[par.day];
