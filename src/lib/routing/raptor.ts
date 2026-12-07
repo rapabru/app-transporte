@@ -258,6 +258,8 @@ export function createRouter(input: RoutingBundle | PackedRoutingBundle): Router
     // that reach a stop at the same time in the same round, the one that boards later wins.
     const boarded: Float64Array[] = [new Float64Array(n).fill(-INF)];
     const best = new Float64Array(n).fill(INF);
+    // Pruning against best[to] then leaves out everything that arrives too late.
+    if (q.arriveBefore !== undefined) best[to] = q.arriveBefore;
     tau[0][from] = best[from] = q.departAt;
 
     // Round 0: walk from the origin.

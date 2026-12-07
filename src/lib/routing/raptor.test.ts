@@ -73,6 +73,14 @@ describe("RAPTOR", () => {
     expect(js[0].arrive).toBe(t(9, 10));
   });
 
+  it("leaves out journeys that do not arrive before arriveBefore", () => {
+    const plan = (arriveBefore: number) =>
+      router.plan({ ...base, from: "A", to: "D", arriveBefore }).map((j) => [j.transfers, j.arrive]);
+    expect(plan(t(9, 30) + 1)).toEqual([[0, t(9, 30)], [1, t(8, 40)]]);
+    expect(plan(t(9, 30))).toEqual([[1, t(8, 40)]]);
+    expect(plan(t(8, 40))).toEqual([]);
+  });
+
   it("honours maxTransfers", () => {
     const js = router.plan({ ...base, from: "A", to: "D", maxTransfers: 0 });
     expect(js.map((j) => j.transfers)).toEqual([0]);

@@ -1,9 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { Calendar, CalendarDate } from "@/lib/model/types";
 import { dayDifference, formatClock, zonedTimeToMs } from "@/lib/schedule/time";
-import { planAcrossServiceDays, planJourneysAt } from "./plan-day";
+import {
+  LONG_WAIT_SECONDS,
+  longestWait,
+  paretoJourneys,
+  planAcrossServiceDays,
+  planJourneysAt,
+  withLaterDepartures,
+  type LaterPlan,
+} from "./plan-day";
 import { createRouter } from "./raptor";
-import type { Journey, PlanQuery, Router, RoutingBundle } from "./types";
+import type { Journey, Leg, PlanQuery, Router, RoutingBundle } from "./types";
 
 const t = (h: number, m = 0) => h * 3600 + m * 60;
 const DAY = 86_400;
@@ -175,6 +183,75 @@ describe("planAcrossServiceDays", () => {
   it("returns nothing for unknown or identical stops", () => {
     expect(planAcrossServiceDays(router, { ...base, to: "nope" }, days)).toEqual([]);
     expect(planAcrossServiceDays(router, { ...base, to: "A" }, days)).toEqual([]);
+  });
+});
+
+describe("later departures", () => {
+  const ride = (routeId: string, depart: number, arrive: number, dayOffset?: number): Leg => ({
+    type: "ride",
+    routeId,
+    fromStop: "x",
+    toStop: "y",
+    depart,
+    arrive,
+    ...(dayOffset !== undefined && { dayOffset }),
+  });
+  const walk = (depart: number, arrive: number): Leg => ({ type: "walk", fromStop: "x", toStop: "y", depart, arrive });
+  const journey = (departAt: number, ...legs: Leg[]): Journey => ({
+    depart: departAt,
+    arrive: legs[legs.length - 1].arrive,
+    transfers: legs.filter((leg) => leg.type === "ride").length - 1,
+    legs,
+  });
+
+  it("measures the longest wait between vehicles, not the one before the first", () => {
+    expect(longestWait(journey(t(22), walk(t(22), t(22, 5)), ride("R", t(23), t(23, 30))))).toBe(0);
+    const night = journey(t(22), ride("R", t(22, 17), t(23, 27)), walk(t(23, 27), t(23, 31)), ride("C", t(29, 30), t(29, 42), DAY));
+    expect(longestWait(night)).toBe(t(29, 30) - t(23, 31));
+  });
+
+  it("keeps a journey that boards later even when it arrives later, and drops one beaten on all counts", () => {
+    const waits = journey(t(22), ride("R", t(22, 17), t(23, 27)), ride("C", t(29, 30), t(29, 42), DAY));
+    const morning = journey(t(22), ride("R", t(28, 23), t(29, 33), DAY), ride("C", t(29, 42), t(29, 55), DAY));
+    const slower = journey(t(22), ride("R", t(28, 0), t(29, 33), DAY), ride("C", t(29, 42), t(29, 55), DAY));
+    const direct = journey(t(22), ride("D", t(28), t(30)));
+    expect(paretoJourneys([morning, slower, direct, waits])).toEqual([direct, waits, morning]);
+  });
+
+  it("keeps the one that boards later of two that arrive together, and the first of two equal ones", () => {
+    const early = journey(t(8), ride("A", t(8), t(9)));
+    const late = journey(t(8), ride("B", t(8, 30), t(9)));
+    expect(paretoJourneys([early, late])).toEqual([late]);
+    expect(paretoJourneys([late, { ...late }])).toEqual([late]);
+  });
+
+  it("plans again only after a wait of more than an hour, leaving late enough for an hour's wait", () => {
+    const calls: LaterPlan[] = [];
+    const plan = (request: LaterPlan) => {
+      calls.push(request);
+      return [journey(request.departAt, ride("R", t(28, 23), t(29, 33), DAY), ride("C", t(29, 42), t(29, 55), DAY))];
+    };
+    const short = [journey(t(22), ride("R", t(22, 17), t(23)), ride("C", t(24), t(24, 30), DAY))];
+    expect(withLaterDepartures(short, t(22), plan)).toBe(short);
+    expect(calls).toEqual([]);
+
+    const night = [journey(t(22), ride("R", t(22, 17), t(23, 27)), ride("C", t(29, 30), t(29, 42), DAY))];
+    const result = withLaterDepartures(night, t(22), plan);
+    // Six hours and three minutes of waiting: leave five hours and three minutes later, and arrive no later than that either.
+    const delay = t(29, 30) - t(23, 27) - LONG_WAIT_SECONDS;
+    expect(calls).toEqual([{ departAt: t(22, 17) + delay, arriveBefore: t(29, 42) + delay + 1, nextDay: true }]);
+    expect(result.map((j) => [j.depart, j.arrive])).toEqual([[t(22), t(29, 42)], [t(22), t(29, 55)]]);
+  });
+
+  it("does not ask for the next day's trips when today's get there", () => {
+    const today = [journey(t(22), ride("R", t(22), t(22, 30)), ride("N", t(25), t(25, 30)))];
+    const calls: LaterPlan[] = [];
+    const sameDay = (request: LaterPlan) => {
+      calls.push(request);
+      return [journey(request.departAt, ride("M", t(26), t(27)))];
+    };
+    expect(withLaterDepartures(today, t(22), sameDay).map((j) => j.legs[0])).toEqual([ride("M", t(26), t(27)), today[0].legs[0]]);
+    expect(calls.map((c) => c.nextDay)).toEqual([false]);
   });
 });
 
@@ -481,6 +558,30 @@ describe("planJourneysAt", () => {
       expect(result).toMatchObject({ nextDay: false, serviceDate: { year: 2026, month: 11, day: 18 } });
       expect(result.journeys.map(routes)).toEqual([["SLOW"]]);
     });
+
+    for (const [label, morning, expected] of [
+      // 04:30 makes Thursday's 05:00, as the night journey does: it replaces the one that waits.
+      ["replaces the journey that waits the night by one that leaves in the morning and arrives as early", t(4, 30), [["A-B 28:30", "B-C 29:00"]]],
+      // 04:45 misses the 05:00 and arrives half an hour later: both are offered.
+      ["offers, next to the journey that waits the night, the one that leaves in the morning", t(4, 45), [["A-B 23:00", "B-C 29:00"], ["A-B 28:45", "B-C 29:30"]]],
+    ] as const) {
+      it(label, () => {
+        const r = createRouter({
+          region: "amba",
+          stopIds: ["A", "B", "C"],
+          stopCoords: line,
+          patterns: [
+            { routeId: "A-B", stops: [0, 1], trips: [morning, t(23)].map((h) => ({ serviceId: "LAB", times: [h, h + t(0, 20)] })) },
+            { routeId: "B-C", stops: [1, 2], trips: [t(5), t(5, 30)].map((h) => ({ serviceId: "LAB", times: [h, h + t(0, 30)] })) },
+          ],
+        });
+        const hhmm = (s: number) => `${Math.floor(s / 3600)}:${String((s / 60) % 60).padStart(2, "0")}`;
+        const result = planJourneysAt(r, schedule(), toC, ba(2026, 11, 18, 22, 50), BA);
+        expect(result.nextDay).toBe(true);
+        expect(result.journeys.map((j) => j.legs.map((l) => `${l.type === "ride" && l.routeId} ${hhmm(l.depart)}`))).toEqual(expected);
+        expect(result.journeys.every((j) => j.depart === t(22, 50))).toBe(true);
+      });
+    }
 
     it("counts tomorrow from the start of its service day on a 25-hour day (fall back)", () => {
       // New York, Saturday 31 October 2026, 22:50 EDT. Sunday's service day starts at 01:00 EDT
