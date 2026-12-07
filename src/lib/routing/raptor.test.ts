@@ -140,6 +140,32 @@ describe("RAPTOR", () => {
     }
   });
 
+  it("walks once after each ride, never on from the end of another walk", () => {
+    // O is 11 km away from the rest. P, Q and R lie on a line ~333 m apart, so P-Q and Q-R are
+    // walkable and P-R (667 m) is not. FAST reaches P at 8:10, SLOW reaches Q at 9:00.
+    const coordsOf: Record<string, [number, number]> = {
+      O: [-58, -34.4],
+      P: [-58, -34.5],
+      Q: [-58, -34.503],
+      R: [-58, -34.506],
+    };
+    const stopIds = Object.keys(coordsOf);
+    const fast = { routeId: "FAST", stops: [0, 1], trips: [{ serviceId: "S", times: [t(8), t(8, 10)] }] };
+    const slow = { routeId: "SLOW", stops: [0, 2], trips: [{ serviceId: "S", times: [t(8), t(9)] }] };
+    // Both orders of the patterns: which ride's stop the walks start from first must not matter.
+    for (const patterns of [[fast, slow], [slow, fast]]) {
+      const r = createRouter({ region: "amba", stopIds, stopCoords: stopIds.map((id) => coordsOf[id]), patterns });
+      const js = r.plan({ from: "O", to: "R", departAt: t(7, 55), services: new Set(["S"]) });
+      const order = patterns.map((p) => p.routeId).join(",");
+      expect(js.map((j) => j.legs.map((l) => (l.type === "walk" ? `walk ${l.fromStop}-${l.toStop}` : l.routeId))), order).toEqual([
+        ["SLOW", "walk Q-R"],
+      ]);
+      const walk = js[0].legs[1];
+      expect(walk.arrive - walk.depart, order).toBeLessThan(5 * 60);
+      expect(walk.depart, order).toBe(js[0].legs[0].arrive);
+    }
+  });
+
   describe("several service days in one run", () => {
     // X -> Y -> Z, 11 km apart. The trips run on service "S"; the days differ only in the offset.
     const days: RoutingBundle = {
