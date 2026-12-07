@@ -20,8 +20,8 @@ interface Query {
   to: string;
   /** Wall-clock time in the agency's zone. */
   at: { year: number; month: number; day: number; hour: number; minute?: number };
-  /** Only ride routes whose id starts with this, e.g. the trains. */
-  routes?: string;
+  /** Only ride routes whose id starts with one of these, e.g. the trains. */
+  routes?: string[];
 }
 
 // Wednesday 2 December 2026 (weekday timetable) and the small hours of Thursday the 3rd.
@@ -31,6 +31,7 @@ const LA_PLATA = "amba:trenes:217";
 const CONSTITUCION = "amba:trenes:93";
 const TIGRE = "amba:trenes:389";
 const PLAZA_DE_MAYO = "amba:subte:1076";
+const RETIRO_SUBTE = "amba:subte:1102";
 const RETIRO_MITRE = "amba:trenes:332";
 const EZEIZA_BUS = "amba:colectivos:6840112090";
 const QUILMES_BUS = "amba:colectivos:6658102140";
@@ -41,7 +42,10 @@ const QUERIES: Query[] = [
   { label: "La Plata → Constitución 23:30", from: LA_PLATA, to: CONSTITUCION, at: wed(23, 30) },
   { label: "La Plata → Constitución 00:30", from: LA_PLATA, to: CONSTITUCION, at: thu(0, 30) },
   // Trains only: the last one has left, so the answer is the first trains of the next day.
-  { label: "La Plata → Constitución 23:30 (trenes)", from: LA_PLATA, to: CONSTITUCION, at: wed(23, 30), routes: "amba:trenes:" },
+  { label: "La Plata → Constitución 23:30 (trenes)", from: LA_PLATA, to: CONSTITUCION, at: wed(23, 30), routes: ["amba:trenes:"] },
+  // Trains and subte: the 22:17 Roca waits the night for the first C, so the planner also looks
+  // for the journey that leaves in the morning (a second run).
+  { label: "La Plata → Retiro 22:00 (trenes y subte)", from: LA_PLATA, to: RETIRO_SUBTE, at: wed(22), routes: ["amba:trenes:", "amba:subte:"] },
   { label: "Tigre → Plaza de Mayo 08:00", from: TIGRE, to: PLAZA_DE_MAYO, at: wed(8) },
   { label: "Tigre → Plaza de Mayo 23:30", from: TIGRE, to: PLAZA_DE_MAYO, at: wed(23, 30) },
   { label: "Retiro → Ezeiza (colectivo) 18:30", from: RETIRO_MITRE, to: EZEIZA_BUS, at: wed(18, 30) },
@@ -73,7 +77,8 @@ console.log(`Región ${region}: ${routing.stopIds.length} paradas, ${routing.pat
 console.log(`Leer los JSON: ${ms(loadMs)} ms · armar el router: ${ms(buildMs)} ms · ${rounds} vueltas`);
 if (queries.length < QUERIES.length) console.log(`Sin las paradas de ${QUERIES.length - queries.length} consultas: se saltean.`);
 
-const routesOf = (prefix: string) => network.routes.filter((r) => r.id.startsWith(prefix)).map((r) => r.id);
+const routesOf = (prefixes: string[]) =>
+  network.routes.filter((r) => prefixes.some((prefix) => r.id.startsWith(prefix))).map((r) => r.id);
 const request = (q: Query) => ({
   from: q.from,
   to: q.to,
