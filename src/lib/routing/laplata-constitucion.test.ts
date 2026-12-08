@@ -294,4 +294,20 @@ describe.skipIf(!onDisk(trenes) || !onDisk(subte))("La Plata <-> Retiro, real tr
     const morningArrival = morning.dayStart + fastest(morning.journeys).arrive * 1000;
     expect(night.dayStart + journey.arrive * 1000).toBeLessThan(morningArrival);
   });
+
+  it("next to the journey that waits the night at Constitución, offers the one that leaves in the morning", () => {
+    // Wednesday 2 December, 22:00: the 22:17 Roca waits six hours at Constitución for the 05:30 C;
+    // Thursday's 04:23 Roca makes the 05:42 C and gets there 13 minutes later.
+    const night = plan(region, R.laPlata, R.retiro, { year: 2026, month: 12, day: 2, hour: 22 });
+    expectWellFormed(night, R.laPlata, R.retiro, 3);
+    expect(night.nextDay).toBe(true);
+    expect(night.serviceDate).toEqual({ year: 2026, month: 12, day: 3 });
+    const rideTimes = (journey: Journey) =>
+      rides(journey).map((leg) => `${shortNameOf(region.network, leg.routeId)} ${clock(night, leg.depart, TZ)} ${leg.type === "ride" && leg.dayOffset ? "+1" : "0"}`);
+    expect(night.journeys.map(rideTimes)).toEqual([
+      ["Roca 22:17 0", "C 05:30 +1"],
+      ["Roca 04:23 +1", "C 05:42 +1"],
+    ]);
+    expect(night.journeys.map((journey) => clock(night, journey.arrive, TZ))).toEqual(["05:42", "05:55"]);
+  });
 });
