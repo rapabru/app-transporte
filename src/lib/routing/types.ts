@@ -109,6 +109,12 @@ export interface PlanQuery {
   otherDays?: readonly ServiceDay[];
   /** Only ride these routes, e.g. those with a live feed. Undefined means all. */
   allowedRoutes?: Set<string>;
+  /**
+   * Only journeys that arrive before this time (same timeline as `departAt`); the search does
+   * not look past it, so it also runs faster. A journey that rides a fallback day never counts
+   * as arriving before it.
+   */
+  arriveBefore?: number;
   maxTransfers?: number;
 }
 

@@ -73,6 +73,14 @@ describe("RAPTOR", () => {
     expect(js[0].arrive).toBe(t(9, 10));
   });
 
+  it("leaves out journeys that do not arrive before arriveBefore", () => {
+    const plan = (arriveBefore: number) =>
+      router.plan({ ...base, from: "A", to: "D", arriveBefore }).map((j) => [j.transfers, j.arrive]);
+    expect(plan(t(9, 30) + 1)).toEqual([[0, t(9, 30)], [1, t(8, 40)]]);
+    expect(plan(t(9, 30))).toEqual([[1, t(8, 40)]]);
+    expect(plan(t(8, 40))).toEqual([]);
+  });
+
   it("honours maxTransfers", () => {
     const js = router.plan({ ...base, from: "A", to: "D", maxTransfers: 0 });
     expect(js.map((j) => j.transfers)).toEqual([0]);
@@ -220,6 +228,50 @@ describe("RAPTOR", () => {
         expect(plain.map((j) => [j.transfers, j.arrive])).toEqual([[0, t(25)], [1, t(24, 40)]]);
       });
     }
+
+    describe("two days' trips that arrive at the same time", () => {
+      // One line X -> Y. Today's "T" trip and yesterday's "Y" trip (moved back a day) both reach Y at 00:50.
+      const line = (today: [number, number], yesterday: [number, number]): RoutingBundle => ({
+        region: "amba",
+        stopIds: ["X", "Y"],
+        stopCoords: [[-58, -34.5], [-58, -34.6]],
+        patterns: [{ routeId: "L", stops: [0, 1], trips: [{ serviceId: "T", times: today }, { serviceId: "Y", times: yesterday }] }],
+      });
+      const tie = { from: "X", to: "Y", departAt: t(0, 10), services: new Set(["T"]), otherDays: [{ offset: -DAY, services: new Set(["Y"]) }] };
+
+      for (const [label, pack] of [["expanded", (b: RoutingBundle) => b], ["packed", packRoutingBundle]] as const) {
+        it(`keeps the one that leaves later when it is yesterday's (${label})`, () => {
+          // Today's leaves at 00:15, yesterday's at 24:30 (00:30 here): today's day is scanned first.
+          const js = createRouter(pack(line([t(0, 15), t(0, 50)], [t(24, 30), t(24, 50)]))).plan(tie);
+          expect(js).toHaveLength(1);
+          expect(js[0].legs).toEqual([
+            { type: "ride", routeId: "L", fromStop: "X", toStop: "Y", depart: t(0, 30), arrive: t(0, 50), dayOffset: -DAY },
+          ]);
+        });
+
+        it(`keeps the one that leaves later when it is today's (${label})`, () => {
+          const js = createRouter(pack(line([t(0, 30), t(0, 50)], [t(24, 15), t(24, 50)]))).plan(tie);
+          expect(js).toHaveLength(1);
+          expect(js[0].legs).toEqual([{ type: "ride", routeId: "L", fromStop: "X", toStop: "Y", depart: t(0, 30), arrive: t(0, 50) }]);
+        });
+      }
+
+      it("passes the later boarding on to the next vehicle", () => {
+        // Both reach Y at 00:50 and the same Z bus goes on at 01:00: the journey rides yesterday's 00:30.
+        const bundle = line([t(0, 15), t(0, 50)], [t(24, 30), t(24, 50)]);
+        const r = createRouter({
+          ...bundle,
+          stopIds: ["X", "Y", "Z"],
+          stopCoords: [...bundle.stopCoords, [-58, -34.7]],
+          patterns: [...bundle.patterns, { routeId: "YZ", stops: [1, 2], trips: [{ serviceId: "T", times: [t(1), t(1, 20)] }] }],
+        });
+        const [journey] = r.plan({ ...tie, to: "Z" });
+        expect(journey.legs.map((l) => [l.type === "ride" && l.routeId, l.depart])).toEqual([
+          ["L", t(0, 30)],
+          ["YZ", t(1)],
+        ]);
+      });
+    });
 
     it("ignores days with no services and boards nothing that left before the departure", () => {
       const r = createRouter(days);

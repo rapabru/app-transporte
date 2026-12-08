@@ -4,6 +4,7 @@ import { ArrowUpDown, Footprints, Star, X } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import type { NetworkBundle } from "@/lib/model/types";
 import { serviceDayLabel } from "@/lib/routing/day-label";
+import { dayNotices, journeyTags, transfersLabel } from "@/lib/routing/journey-text";
 import { dayDifference, formatClock, parseClock, resolveTimeZone, zonedInstantOn } from "@/lib/schedule/time";
 import { hasTrip, useFavorites } from "@/lib/state/favorites";
 import { useAppStore } from "@/lib/state/store";
@@ -129,7 +130,9 @@ function PlannerCard({ bundle }: { bundle: NetworkBundle }) {
     ) : null;
   const pastTime = departure.kind === "at" && departureMs !== null && departureMs < nowMs - PAST_TOLERANCE_MS;
   const departureDay = departure.kind === "at" && departure.day === "tomorrow" ? "mañana" : "hoy";
-  const nextDay = result?.nextDay ? serviceDayLabel(result.serviceDate, nowMs, timeZone) : null;
+  const notices = result ? dayNotices(result, routeById, nowMs, timeZone) : null;
+  const nextDay = result && notices?.allNextDay ? serviceDayLabel(result.serviceDate, nowMs, timeZone) : null;
+  const tags = journeyTags(journeys);
 
   return (
     <section className="pointer-events-auto rounded-2xl bg-white p-4 shadow-lg ring-1 ring-slate-200">
@@ -236,12 +239,15 @@ function PlannerCard({ bundle }: { bundle: NetworkBundle }) {
               )}
               <ul className="mt-3 space-y-3">
                 {journeys.map((j, i) => (
-                  // Each journey in the Pareto set has its own number of transfers, so it is a stable key between refreshes.
-                  <li key={j.transfers} className="rounded-xl bg-slate-50 p-3">
+                  // Journeys come sorted by transfers, so the count and the rank among those with as many is a stable key between refreshes.
+                  <li key={`${j.transfers}-${journeys.slice(0, i).filter((o) => o.transfers === j.transfers).length}`} className="rounded-xl bg-slate-50 p-3">
                     <p className="text-sm font-semibold">
-                      Llegás a las {clock(j.arrive, true)} · {j.transfers === 0 ? "directo" : `${j.transfers} combinación${j.transfers > 1 ? "es" : ""}`}
-                      {i === journeys.length - 1 && journeys.length > 1 ? " · más rápido" : i === 0 && journeys.length > 1 ? " · menos combinaciones" : ""}
+                      Llegás a las {clock(j.arrive, true)} · {transfersLabel(j.transfers)}
+                      {tags[i] && ` · ${tags[i]}`}
                     </p>
+                    {notices?.notes[i] && (
+                      <p className="mt-1 rounded-lg bg-amber-50 px-2 py-1 text-xs text-amber-800">{notices.notes[i]}</p>
+                    )}
                     <ol className="mt-2 space-y-1 text-sm">
                       {j.legs.map((leg, li) =>
                         leg.type === "walk" ? (

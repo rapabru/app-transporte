@@ -212,7 +212,9 @@ type Parent =
 
 /**
  * RAPTOR (Round-bAsed Public Transit Optimized Router). Each round adds one
- * vehicle, so the result is the Pareto set of (arrival time, transfers).
+ * vehicle, so the result is the Pareto set of (arrival time, transfers). Of two ways that tie
+ * on both, at the destination or at a stop on the way, the one that boards its first vehicle
+ * later is kept: less time waiting, e.g. for a trip of one service day over a slower one of another.
  *
  * A `plan` call works on a single timeline, the seconds since the start of one service
  * day (times may run past 86400 or be negative). It boards trips of `q.services` at their own
@@ -253,7 +255,12 @@ export function createRouter(input: RoutingBundle | PackedRoutingBundle): Router
 
     const tau: Float64Array[] = [new Float64Array(n).fill(INF)];
     const parent: (Parent | undefined)[][] = [new Array(n)];
+    // When the way to a stop in round k boards its first vehicle; -INF before any. Of two ways
+    // that reach a stop at the same time in the same round, the one that boards later wins.
+    const boarded: Float64Array[] = [new Float64Array(n).fill(-INF)];
     const best = new Float64Array(n).fill(INF);
+    // Pruning against best[to] then leaves out everything that arrives too late.
+    if (q.arriveBefore !== undefined) best[to] = q.arriveBefore;
     tau[0][from] = best[from] = q.departAt;
 
     // Round 0: walk from the origin.
@@ -264,26 +271,31 @@ export function createRouter(input: RoutingBundle | PackedRoutingBundle): Router
       // walks on from its own arrival. Taken before any walk, so the order of sources is moot.
       const starts = [...sources].map((p) => {
         const par = parent[k][p];
-        return { p, depart: tau[k][p], ride: par?.kind === "ride" ? par : undefined };
+        return { p, depart: tau[k][p], board: boarded[k][p], ride: par?.kind === "ride" ? par : undefined };
       });
-      for (const { p, depart, ride } of starts) {
+      for (const { p, depart, board, ride } of starts) {
         for (let e = footpaths.start[p]; e < footpaths.start[p + 1]; e++) {
           const t = footpaths.to[e];
           const arr = depart + footpaths.seconds[e];
           if (arr < best[t] && arr < best[to]) {
             tau[k][t] = best[t] = arr;
             parent[k][t] = { kind: "walk", from: p, depart, fromRide: ride };
+            boarded[k][t] = board;
             improved.push(t);
           }
         }
       }
       return improved;
     };
+    // Ties only within a round: a stop reached as early in an earlier round needs fewer vehicles.
+    const laterTie = (k: number, stop: number, arr: number, board: number) =>
+      arr === best[stop] && parent[k][stop] !== undefined && board > boarded[k][stop] && (stop === to || arr < best[to]);
     let marked = new Set<number>([from, ...walk(0, [from])]);
 
     for (let k = 1; k <= maxRounds && marked.size > 0; k++) {
       tau.push(Float64Array.from(tau[k - 1]));
       parent.push(new Array(n));
+      boarded.push(Float64Array.from(boarded[k - 1]));
 
       const queue = new Map<number, number>();
       for (const p of marked) {
@@ -310,13 +322,15 @@ export function createRouter(input: RoutingBundle | PackedRoutingBundle): Router
           let boardPos = -1;
           // FALLBACK when the boarded trip, or the way to where it was boarded, rides a fallback day.
           let tripPenalty = 0;
+          let tripBoarded = -INF;
           for (let pos = startPos; pos < pattern.stops.length; pos++) {
             const stop = pattern.stops[pos];
             if (trip >= 0) {
               const arr = departure(pattern, trip, pos) + offset + tripPenalty;
-              if (arr < Math.min(best[stop], best[to])) {
+              if (arr < Math.min(best[stop], best[to]) || laterTie(k, stop, arr, tripBoarded)) {
                 tau[k][stop] = best[stop] = arr;
                 parent[k][stop] = { kind: "ride", pattern: pi, day: d, trip, boardPos, alightPos: pos };
+                boarded[k][stop] = tripBoarded;
                 rideMarked.add(stop);
               }
             }
@@ -328,10 +342,13 @@ export function createRouter(input: RoutingBundle | PackedRoutingBundle): Router
             const better = trip < 0 || readyPenalty < tripPenalty;
             if (better || ready <= departure(pattern, trip, pos) + offset) {
               const next = earliestTrip(pattern, pos, ready - offset, active);
-              if (next >= 0 && (better || next < trip)) {
+              const before = boarded[k - 1][stop];
+              // The same trip, reached here by a way that boarded its first vehicle later.
+              if (next >= 0 && (better || next < trip || (next === trip && before > tripBoarded))) {
                 trip = next;
                 boardPos = pos;
                 tripPenalty = readyPenalty;
+                tripBoarded = before === -INF ? departure(pattern, next, pos) + offset : before;
               }
             }
           }
