@@ -52,7 +52,16 @@ export interface PackedRoutingBundle {
 }
 
 export type Leg =
-  | { type: "ride"; routeId: string; fromStop: string; toStop: string; depart: number; arrive: number }
+  | {
+      type: "ride";
+      routeId: string;
+      fromStop: string;
+      toStop: string;
+      depart: number;
+      arrive: number;
+      /** Set when the trip belongs to one of `PlanQuery.otherDays`: that day's offset. */
+      dayOffset?: number;
+    }
   | { type: "walk"; fromStop: string; toStop: string; depart: number; arrive: number };
 
 export interface Journey {
@@ -61,6 +70,23 @@ export interface Journey {
   /** Number of vehicles boarded minus one. */
   transfers: number;
   legs: Leg[];
+}
+
+export interface ServiceDay {
+  /**
+   * Seconds from the start of the query's service day to the start of this one: -86400 for
+   * the day before and 86400 for the day after, an hour more or less around a DST change.
+   */
+  offset: number;
+  /** Service ids running on this service day. */
+  services: Set<string>;
+  /**
+   * Ride this day's trips only when nothing else gets there: a journey that rides one counts as
+   * worse than any journey that does not, whatever their arrival times, and is only returned
+   * when every journey found rides one. Used for the day after, so its trips stand in for the
+   * departure's day once that has nothing left, and never crowd out the departure day's journeys.
+   */
+  fallback?: boolean;
 }
 
 export interface PlanQuery {
@@ -74,6 +100,13 @@ export interface PlanQuery {
   departAt: number;
   /** Service ids running on that service day (see activeServices). */
   services: Set<string>;
+  /**
+   * Other service days whose trips can be boarded in the same run, e.g. the day before (its
+   * trips past 24:00) and the day after. A trip of one of them is placed on the query's
+   * timeline by adding the day's offset to its times, so a journey can change from one service
+   * day to another.
+   */
+  otherDays?: readonly ServiceDay[];
   /** Only ride these routes, e.g. those with a live feed. Undefined means all. */
   allowedRoutes?: Set<string>;
   maxTransfers?: number;

@@ -94,6 +94,11 @@ describe("line numbers and kind words", () => {
   it("takes the line number of a lettered branch", () => {
     expect(lineNumberOf("60C")).toBe("60");
     expect(lineNumberOf("152A")).toBe("152");
+    expect(lineNumberOf("707AZU")).toBe("707");
+    expect(lineNumberOf("505R3")).toBe("505");
+    expect(lineNumberOf("96Ñ")).toBe("96");
+    expect(lineNumberOf("242R8_99")).toBe("242");
+    expect(lineNumberOf("12 ")).toBeUndefined();
     expect(lineNumberOf("60")).toBeUndefined();
     expect(lineNumberOf("D")).toBeUndefined();
     expect(lineNumberOf("PM-C")).toBeUndefined();
@@ -203,6 +208,39 @@ describe("lines split into branches", () => {
     expect(line?.branches?.map((b) => b.name)).toEqual(["7A", "7B"]);
     expect(hits.some((h) => h.kind === "route" && h.name === "7T")).toBe(true);
     expect(search(idx, "7", { modes: ["tren"] }).map((h) => h.name)).toEqual(["7T"]);
+  });
+
+  it("groups branches with long suffixes", () => {
+    const longDocs: SearchDoc[] = ["707AZU", "707NAR", "707R8A", "707ROJ"].map((name) => ({
+      id: `r:${name}`,
+      kind: "route",
+      name,
+      detail: "JMSIDR707",
+      modes: ["colectivo"],
+      keywords: "707",
+    }));
+    const hits = search(createIndex(longDocs), "707");
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toMatchObject({ kind: "line", id: "colectivo:707", name: "Línea 707", detail: "4 ramales" });
+  });
+
+  it("keeps apart the lines of two districts that share a number", () => {
+    const route = (name: string, detail: string): SearchDoc => ({
+      id: `r:${name}:${detail}`,
+      kind: "route",
+      name,
+      detail,
+      modes: ["colectivo"],
+      keywords: "506",
+    });
+    const hits = search(
+      createIndex([route("506R1", "JMALBR506"), route("506R2", "JMALBR506"), route("506R1", "JMLPLA506"), route("506R2", "JMLPLA506")]),
+      "506",
+    );
+    expect(hits.map((h) => [h.kind, h.id, h.name, h.detail]).sort()).toEqual([
+      ["line", "colectivo:506:JMALBR", "Línea 506", "2 ramales · JMALBR506"],
+      ["line", "colectivo:506:JMLPLA", "Línea 506", "2 ramales · JMLPLA506"],
+    ]);
   });
 
   it("counts the line once against the limit", () => {

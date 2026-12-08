@@ -40,6 +40,7 @@ function recordingStore(calls: number[], result = { anonymized: 4, deleted: 2 })
 
 let warn: ReturnType<typeof vi.spyOn>;
 let error: ReturnType<typeof vi.spyOn>;
+let info: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   delete g.__reportStore;
   resetWarnOnce();
@@ -47,6 +48,7 @@ beforeEach(() => {
   vi.stubEnv("ADMIN_TOKEN", ADMIN);
   warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   error = vi.spyOn(console, "error").mockImplementation(() => {});
+  info = vi.spyOn(console, "info").mockImplementation(() => {});
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -109,6 +111,16 @@ describe("GET /api/cron/purge-reports", () => {
     expect(await res.json()).toEqual({ ok: true, retentionDays: 30, anonymized: 4, deleted: 2 });
     expectPrivate(res);
     expect(calls).toEqual([30]);
+    expect(info).toHaveBeenCalledTimes(1);
+    expect(info).toHaveBeenCalledWith("[reports] cron purge: anonymized 4, deleted 2");
+  });
+
+  it("logs nothing about counts when the request is rejected or the purge fails", async () => {
+    g.__reportStore = recordingStore([]);
+    await GET(req("Bearer wrong"));
+    g.__reportStore = { ...recordingStore([]), purge: async () => Promise.reject(new Error("boom")) };
+    expect((await GET(req(`Bearer ${SECRET}`))).status).toBe(502);
+    expect(info).not.toHaveBeenCalled();
   });
 
   describe("against Supabase", () => {

@@ -272,4 +272,26 @@ describe.skipIf(!onDisk(trenes) || !onDisk(subte))("La Plata <-> Retiro, real tr
       expect(journey.arrive - journey.depart).toBeLessThan(2 * HOUR + 30 * MINUTE);
     });
   }
+
+  it("at night, rides the last Roca of the day and the first subte C of the next morning", () => {
+    // Monday 22:00: the 22:17 Roca reaches Constitución after the subte has closed. Starting
+    // there tonight and taking Tuesday's first C beats waiting for Tuesday's first Roca.
+    const night = plan(region, R.laPlata, R.retiro, realWeekday(22));
+    expectWellFormed(night, R.laPlata, R.retiro, 3);
+    expect(night.nextDay).toBe(true);
+    expect(night.serviceDate).toEqual({ year: 2026, month: 12, day: 1 });
+    const journey = fastest(night.journeys);
+    const [roca, subteC] = rides(journey);
+    expect([roca, subteC].map((leg) => shortNameOf(region.network, leg.routeId))).toEqual(["Roca", "C"]);
+    expect(roca).not.toHaveProperty("dayOffset");
+    expect(subteC).toMatchObject({ dayOffset: 24 * HOUR });
+    expect(formatClock(night.dayStart + roca.depart * 1000, TZ) < "23:00").toBe(true);
+    expect(formatClock(night.dayStart + subteC.depart * 1000, TZ) >= "05:00").toBe(true);
+
+    // Asking on Tuesday at 01:30 only finds Tuesday's trains and subte, which get there later.
+    const morning = plan(region, R.laPlata, R.retiro, { year: 2026, month: 12, day: 1, hour: 1, minute: 30 });
+    expect(morning.nextDay).toBe(false);
+    const morningArrival = morning.dayStart + fastest(morning.journeys).arrive * 1000;
+    expect(night.dayStart + journey.arrive * 1000).toBeLessThan(morningArrival);
+  });
 });
