@@ -24,11 +24,11 @@
     "prepare:assets": "node scripts/copy-maplibre-worker.mjs && npm run gtfs:ingest"
   },
   "dependencies": {
-    "@tanstack/react-query": "^5.108.4",
-    "lucide-react": "^1.84.0",
-    "maplibre-gl": "^6.20.0",
+    "@tanstack/react-query": "^5.108.7",
+    "lucide-react": "^1.91.0",
+    "maplibre-gl": "^6.22.0",
     "minisearch": "^7.2.0",
-    "next": "16.5.0",
+    "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "zustand": "^5.0.15"
@@ -38,8 +38,8 @@
     "@types/node": "^24.19.2",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "eslint": "^10.16.0",
-    "eslint-config-next": "16.5.0",
+    "eslint": "^10.17.0",
+    "eslint-config-next": "16.5.1",
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
     "typescript": "^5",
