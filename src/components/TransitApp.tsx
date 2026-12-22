@@ -6,18 +6,28 @@ import { useEffect } from "react";
 import { CONNECTORS, REGION_IDS } from "@/lib/connectors";
 import { useNetwork } from "@/lib/data/queries";
 import { MODE_META } from "@/lib/model/modes";
-import { MODES, type RegionId } from "@/lib/model/types";
+import { MODES, type NetworkBundle, type RegionId } from "@/lib/model/types";
 import { announceDataVersion } from "@/lib/pwa/dataVersion";
 import { useOnline } from "@/lib/pwa/useOnline";
 import { useFavorites } from "@/lib/state/favorites";
 import { useAppStore } from "@/lib/state/store";
+import { supportsWebGL2 } from "@/lib/webgl";
 import DetailPanel from "./DetailPanel";
 import FeedValidityBanner from "./FeedValidityBanner";
+import MapBoundary from "./MapBoundary";
+import MapUnavailable from "./MapUnavailable";
 import RoutePlanner from "./RoutePlanner";
 import SearchBox from "./SearchBox";
 
 // MapLibre touches `window` at import time.
-const TransitMap = dynamic(() => import("./TransitMap"), { ssr: false });
+const TransitMap = dynamic<{ bundle?: NetworkBundle }>(
+  async () => (supportsWebGL2() ? (await import("./TransitMap")).default : MapWithoutWebGL2),
+  { ssr: false },
+);
+
+function MapWithoutWebGL2() {
+  return <MapUnavailable reason="Tu navegador no puede mostrar el mapa" />;
+}
 
 // Visible keyboard focus for every control in the floating panels (the map behind is busy).
 const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-1";
@@ -156,7 +166,9 @@ export default function TransitApp() {
         </div>
       </div>
 
-      <TransitMap bundle={network.data} />
+      <MapBoundary>
+        <TransitMap bundle={network.data} />
+      </MapBoundary>
 
       {network.data && (
         <p className="absolute bottom-1 left-2 z-10 rounded bg-white/80 px-1.5 text-xs text-slate-600">
