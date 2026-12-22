@@ -186,8 +186,8 @@ Decisiones:
   viaje corrido por el desfasaje de su día (medido, así que respeta los cambios de horario). Un
   viaje puede combinar un servicio de anoche con uno de hoy, o el último de hoy con el primero de mañana.
 - La UI ("Salir de acá" / "Llegar acá" en una parada) muestra el viaje más rápido y el de menos
-  combinaciones, con filtro "solo líneas con monitoreo en vivo" y selector de salida
-  (ahora, o una hora de hoy o de mañana). Las llegadas después de medianoche se marcan "día siguiente".
+  combinaciones, con filtros por medio de transporte (propios del viaje, aparte de las pestañas del
+  mapa) y "solo líneas con monitoreo en vivo", y selector de salida (ahora, o una hora de hoy o de mañana). Las llegadas después de medianoche se marcan "día siguiente".
 - **Mañana como respaldo (decidido):** los viajes de mañana solo aparecen si con los de hoy y anoche
   no se llega. Si con hoy y anoche se llega, no se ofrece uno que use servicios de mañana aunque
   llegue antes: así no se mezclan días cuando no hace falta. No se mira más allá de mañana.

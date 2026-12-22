@@ -2,7 +2,9 @@
 
 import { ArrowUpDown, Footprints, Star, X } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
-import type { NetworkBundle } from "@/lib/model/types";
+import { MODE_META } from "@/lib/model/modes";
+import { MODES, type NetworkBundle } from "@/lib/model/types";
+import { allowedRoutes } from "@/lib/routing/allowed-routes";
 import { serviceDayLabel } from "@/lib/routing/day-label";
 import { dayNotices, journeyTags, transfersLabel } from "@/lib/routing/journey-text";
 import { dayDifference, formatClock, parseClock, resolveTimeZone, zonedInstantOn } from "@/lib/schedule/time";
@@ -75,11 +77,13 @@ export default function RoutePlanner({ bundle }: { bundle: NetworkBundle }) {
 }
 
 function PlannerCard({ bundle }: { bundle: NetworkBundle }) {
-  const { region, plan, swapPlan, setLiveOnly, clearPlan } = useAppStore();
+  const { region, plan, swapPlan, setLiveOnly, togglePlanMode, clearPlan } = useAppStore();
   const trips = useFavorites();
   const ready = !!(plan.from && plan.to);
   // Same stop at both ends has no trip to plan and nothing worth saving.
   const sameStop = ready && plan.from === plan.to;
+  const planModes = useMemo(() => MODES.filter((m) => bundle.routes.some((r) => r.mode === m)), [bundle]);
+  const noModes = planModes.every((m) => plan.avoidModes.includes(m));
   const departureId = useId();
   // Days and clock times are the agency's, not the browser's: a visitor abroad still plans on local time.
   const timeZone = resolveTimeZone(bundle.agencies[0]?.timezone);
@@ -99,14 +103,14 @@ function PlannerCard({ bundle }: { bundle: NetworkBundle }) {
   // Recomputed in place whenever the minute ticks over in "Ahora" mode: the previous result stays until the new one lands.
   const request = useMemo(
     () =>
-      ready && !sameStop
+      ready && !sameStop && !noModes
         ? {
             from: plan.from!,
             to: plan.to!,
-            allowedRoutes: plan.liveOnly ? bundle.routes.filter((r) => r.hasLiveFeed).map((r) => r.id) : undefined,
+            allowedRoutes: allowedRoutes(bundle.routes, plan),
           }
         : null,
-    [ready, sameStop, plan.from, plan.to, plan.liveOnly, bundle.routes],
+    [ready, sameStop, noModes, plan, bundle.routes],
   );
   const { state: routingState, result } = useJourneys(bundle, ready && !sameStop, request, departureMs, timeZone);
 
@@ -213,18 +217,43 @@ function PlannerCard({ bundle }: { bundle: NetworkBundle }) {
             />
             {hasTrip(trips.trips, { region, from: plan.from!, to: plan.to! }) ? "Viaje guardado" : "Guardar como viaje diario"}
           </button>
+          {planModes.length > 1 && (
+            <div role="group" aria-label="Medios para este viaje" className="mt-2 flex flex-wrap gap-1">
+              {planModes.map((mode) => {
+                const { label, icon: Icon } = MODE_META[mode];
+                const active = !plan.avoidModes.includes(mode);
+                return (
+                  <button
+                    key={mode}
+                    onClick={() => togglePlanMode(mode)}
+                    aria-pressed={active}
+                    className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition ${
+                      active ? "bg-sky-700 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    }`}
+                  >
+                    <Icon className="size-4" aria-hidden />
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <label className="mt-2 flex items-center gap-2 text-sm text-slate-700">
             <input type="checkbox" checked={plan.liveOnly} onChange={(e) => setLiveOnly(e.target.checked)} />
             Solo líneas con monitoreo en vivo
           </label>
 
-          {routingState === "loading" || (routingState === "ready" && !result && departureMs !== null) ? (
+          {noModes ? (
+            <p role="status" className="mt-3 text-sm text-slate-500">
+              Elegí al menos un medio de transporte.
+            </p>
+          ) : routingState === "loading" || (routingState === "ready" && !result && departureMs !== null) ? (
             <p className="mt-3 text-sm text-slate-500">Calculando…</p>
           ) : routingState === "error" ? (
             <p className="mt-3 text-sm text-red-600">No se pudieron cargar los datos de ruteo.</p>
           ) : departureMs === null ? null : journeys.length === 0 ? (
             <p className="mt-3 text-sm text-slate-500">
-              No hay viajes para {departureDay} ni para {departureDay === "hoy" ? "mañana" : "pasado mañana"} entre estas paradas.
+              No hay viajes para {departureDay} ni para {departureDay === "hoy" ? "mañana" : "pasado mañana"} entre estas paradas{plan.liveOnly || plan.avoidModes.length > 0 ? " con los filtros elegidos" : ""}.
             </p>
           ) : (
             <>
