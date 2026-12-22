@@ -21,7 +21,7 @@
     "icons": "node --import tsx scripts/make-icons.ts",
     "predev": "npm run prepare:assets",
     "prebuild": "node scripts/copy-maplibre-worker.mjs && npm run gtfs:ingest -- --build",
-    "pretest": "node scripts/copy-maplibre-worker.mjs && npm run gtfs:ingest -- --sample",
+    "pretest": "node scripts/copy-maplibre-worker.mjs",
     "prepare:assets": "node scripts/copy-maplibre-worker.mjs && npm run gtfs:ingest"
   },
   "dependencies": {

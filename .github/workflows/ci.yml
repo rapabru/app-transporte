@@ -45,7 +45,6 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      # The pretest script generates public/data, which the search tests read.
       - run: npm test
         env:
           TZ: ${{ matrix.tz }}
