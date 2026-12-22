@@ -303,9 +303,8 @@ menos de 2 minutos, y una segunda pasada sin cambios no sube nada.
   propone una vez por mes.
 - `npm audit --omit=dev` da 0 vulnerabilidades. Next 16.5.0 ya trae `postcss` 8.5.23, así que no hace falta
   ningún `overrides`.
-- Next 16 compila con Turbopack. Los 4 avisos "file pattern … matches N files" del build son esperados:
-  `next.config.ts` saca de todas las funciones de `/api/**` las salidas por parada, `routing.json` y
-  `network.json`, y cada función lleva unos 115 archivos (sin eso, `/api/reports` arrastraba 43 mil).
+- Next 16 compila con Turbopack, sin avisos en el build. `next.config.ts` saca de todas las funciones de
+  `/api/**` las salidas por parada, `routing.json` y `network.json`, y cada función lleva unos 115 archivos (sin eso, `/api/reports` arrastraba 43 mil).
 
 ## Próximos pasos
 
