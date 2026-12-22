@@ -5,7 +5,7 @@
 //   public/data/<region>/routing.json     patterns and trips for the journey planner
 //
 //   npm run gtfs:ingest              real feeds where they are on disk, samples elsewhere
-//   npm run gtfs:ingest -- --sample  samples only (what the tests read)
+//   npm run gtfs:ingest -- --sample  samples only
 //   npm run gtfs:ingest -- --real    real feeds or fail (npm run gtfs:fetch downloads them)
 //
 // GTFS_SOURCE=auto|real|sample does the same as the flags.

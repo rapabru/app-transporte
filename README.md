@@ -26,7 +26,7 @@ Variables de entorno: copiá `.env.example` a `.env.local` (todas son opcionales
 | Comando | Qué hace |
 | --- | --- |
 | `npm run check` | typecheck + lint (sin avisos) + tests |
-| `npm test` | tests; antes regenera `public/data` **con los datos de ejemplo** (los tests de búsqueda lo leen) |
+| `npm test` | tests; no leen ni regeneran `public/data` (usan `data/gtfs`, y lo que generan va a carpetas temporales) |
 | `npm run gtfs:fetch [región]` | baja y descomprime los GTFS reales que declara cada conector (reusa el zip si el portal dice que no cambió; `--force` lo baja igual) |
 | `npm run gtfs:ingest [-- --sample\|--real]` | GTFS -> `public/data`; por defecto, reales donde estén bajados |
 | `npm run data:upload [-- región\|--dry-run]` | sube las salidas por parada a un bucket público de Supabase (ver "Despliegue") |
