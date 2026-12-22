@@ -160,10 +160,10 @@ function PlannerCard({ bundle }: { bundle: NetworkBundle }) {
       </div>
 
       {!ready ? (
-        <p className="mt-3 text-sm text-slate-500">Elegí {plan.from ? "el destino" : "el origen"} tocando una parada del mapa.</p>
+        <p className="mt-3 text-sm text-slate-500">Elegí {plan.from ? "el destino" : "el origen"} buscando una parada o tocándola en el mapa.</p>
       ) : sameStop ? (
         <p role="status" className="mt-3 text-sm text-amber-700">
-          El origen y el destino son la misma parada. Elegí otra tocando el mapa.
+          El origen y el destino son la misma parada. Buscá otra o tocala en el mapa.
         </p>
       ) : (
         <>
