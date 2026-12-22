@@ -15,6 +15,7 @@
     "bench:search": "node --import tsx scripts/bench-search.ts",
     "bench:plan": "node --import tsx scripts/bench-plan.ts",
     "test": "vitest run",
+    "smoke": "node --import tsx scripts/smoke.ts",
     "typecheck": "tsc --noEmit",
     "check": "npm run typecheck && npm run lint && npm test",
     "audit:prod": "npm audit --omit=dev",

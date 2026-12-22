@@ -1,0 +1,365 @@
+// Smoke test of the production build in a real, headless Chrome: what the unit tests cannot see
+// (service worker, Web Workers, WebGL2, the page as a whole).
+//
+//   npm run build && npm run smoke
+//
+// Uses its own `next start` and a throwaway Chrome profile. CHROME_PATH overrides where Chrome is;
+// SMOKE_SHOTS=<dir> saves a screenshot per check. The night trips need the real AMBA feed.
+
+import { type ChildProcess, spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const CHROME_CANDIDATES = [
+  process.env.CHROME_PATH,
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "/usr/bin/google-chrome",
+  "/usr/bin/chromium",
+  process.env.PROGRAMFILES && join(process.env.PROGRAMFILES, "Google", "Chrome", "Application", "chrome.exe"),
+];
+const SHOTS = process.env.SMOKE_SHOTS;
+/** Wednesday noon in Buenos Aires: night services and "mañana" depend on the day of the week. */
+const FAKE_NOW = Date.parse("2026-12-09T15:00:00Z");
+const TIMEOUT_MS = 20_000;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function until<T>(what: string, probe: () => Promise<T | null | undefined | false>): Promise<T> {
+  const deadline = Date.now() + TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    const value = await probe();
+    if (value) return value;
+    await sleep(100);
+  }
+  throw new Error(`no pasó en ${TIMEOUT_MS / 1000} s: ${what}`);
+}
+
+function check(condition: boolean, message: string): asserts condition {
+  if (!condition) throw new Error(message);
+}
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.on("error", reject);
+    server.listen(0, () => {
+      const address = server.address();
+      server.close(() => (address && typeof address === "object" ? resolve(address.port) : reject(new Error("no port"))));
+    });
+  });
+}
+
+async function stop(child: ChildProcess) {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  const gone = new Promise((resolve) => child.once("exit", resolve));
+  child.kill();
+  await gone;
+}
+
+async function startApp(port: number): Promise<ChildProcess> {
+  const next = join("node_modules", "next", "dist", "bin", "next");
+  const child = spawn(process.execPath, [next, "start", "-p", String(port)], { stdio: "ignore" });
+  await until("la app responde", async () => {
+    check(child.exitCode === null, "next start terminó solo: ¿corriste npm run build?");
+    return fetch(`http://localhost:${port}/`).then((r) => r.ok, () => false);
+  });
+  return child;
+}
+
+type CdpMessage = { id?: number; result?: unknown; error?: { message: string }; method?: string; params?: Record<string, unknown>; sessionId?: string };
+
+class Browser {
+  /** Uncaught exceptions and console errors, of the page and of its workers. */
+  readonly errors: string[] = [];
+  private nextId = 0;
+  private readonly pending = new Map<number, (m: CdpMessage) => void>();
+
+  private constructor(private readonly socket: WebSocket, private readonly chrome: ChildProcess, private readonly profile: string) {
+    socket.onmessage = (event) => this.receive(JSON.parse(String(event.data)) as CdpMessage);
+  }
+
+  static async launch(flags: string[]): Promise<Browser> {
+    const path = CHROME_CANDIDATES.find((p) => p && existsSync(p));
+    check(path !== undefined, "no encuentro Chrome: definí CHROME_PATH");
+    const profile = mkdtempSync(join(tmpdir(), "transito-smoke-"));
+    const port = await freePort();
+    const chrome = spawn(
+      path,
+      ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--no-first-run", "--window-size=1200,1400", ...flags, "about:blank"],
+      { stdio: "ignore" },
+    );
+    const target = await until("Chrome abre", async () => {
+      const targets = await fetch(`http://127.0.0.1:${port}/json`).then((r) => r.json() as Promise<{ type: string; webSocketDebuggerUrl: string }[]>, () => []);
+      return targets.find((t) => t.type === "page");
+    });
+    const socket = new WebSocket(target.webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => {
+      socket.onopen = resolve;
+      socket.onerror = reject;
+    });
+    const browser = new Browser(socket, chrome, profile);
+    await browser.send("Runtime.enable");
+    await browser.send("Page.enable");
+    await browser.send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
+    await browser.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: `{ const Real = Date, shift = ${FAKE_NOW} - Real.now();
+        globalThis.Date = class extends Real {
+          constructor(...args) { if (args.length) super(...args); else super(Real.now() + shift); }
+          static now() { return Real.now() + shift; }
+        }; }`,
+    });
+    return browser;
+  }
+
+  private receive(message: CdpMessage) {
+    if (message.id !== undefined) {
+      this.pending.get(message.id)?.(message);
+      this.pending.delete(message.id);
+      return;
+    }
+    const params = message.params as never;
+    if (message.method === "Target.attachedToTarget") {
+      void this.send("Runtime.enable", {}, (params as { sessionId: string }).sessionId);
+    } else if (message.method === "Runtime.exceptionThrown") {
+      const { exceptionDetails: d } = params as { exceptionDetails: { text: string; exception?: { description?: string } } };
+      this.errors.push(d.exception?.description ?? d.text);
+    } else if (message.method === "Runtime.consoleAPICalled") {
+      const { type, args } = params as { type: string; args: { value?: unknown; description?: string }[] };
+      if (type === "error") this.errors.push(args.map((a) => a.description ?? String(a.value)).join(" "));
+    }
+  }
+
+  send(method: string, params: object = {}, sessionId?: string): Promise<unknown> {
+    const id = ++this.nextId;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, (m) => (m.error ? reject(new Error(`${method}: ${m.error.message}`)) : resolve(m.result)));
+      this.socket.send(JSON.stringify({ id, method, params, sessionId }));
+    });
+  }
+
+  async eval<T>(expression: string): Promise<T> {
+    const { result } = (await this.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })) as { result: { value: T } };
+    return result.value;
+  }
+
+  text(): Promise<string> {
+    return this.eval<string>(`document.body.innerText.replace(/\\s+/g, " ")`);
+  }
+
+  async open(url: string) {
+    await this.send("Page.navigate", { url });
+    await until("la página carga", () => this.eval<boolean>(`document.readyState === "complete" && !!document.querySelector("input[role=combobox]")`));
+  }
+
+  async screenshot(name: string) {
+    if (!SHOTS) return;
+    mkdirSync(SHOTS, { recursive: true });
+    const { data } = (await this.send("Page.captureScreenshot")) as { data: string };
+    writeFileSync(join(SHOTS, `${name}.png`), Buffer.from(data, "base64"));
+  }
+
+  async close() {
+    this.socket.close();
+    await stop(this.chrome);
+    rmSync(this.profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+}
+
+const js = JSON.stringify;
+
+/** Types in the search box and returns the options once one matches. */
+async function search(browser: Browser, query: string, match: RegExp): Promise<string[]> {
+  await browser.eval(`document.querySelector('[aria-label="Borrar búsqueda"]')?.click()`);
+  await browser.eval(`document.querySelector("input[role=combobox]").focus()`);
+  await browser.send("Input.insertText", { text: query });
+  return until(`la búsqueda de "${query}" da ${match}`, async () => {
+    const options = await browser.eval<string[]>(`[...document.querySelectorAll("[role=option]")].map((o) => o.innerText.replace(/\\s+/g, " ").trim())`);
+    return options.some((o) => match.test(o)) && options;
+  });
+}
+
+async function click(browser: Browser, label: string) {
+  await until(`aparece el botón "${label}"`, () =>
+    browser.eval<boolean>(`(() => { const b = [...document.querySelectorAll("button")].find((b) => b.innerText.trim() === ${js(label)}); b?.click(); return !!b; })()`),
+  );
+}
+
+async function pickStop(browser: Browser, query: string, match: RegExp, end: "Salir de acá" | "Llegar acá") {
+  const index = (await search(browser, query, match)).findIndex((o) => match.test(o));
+  await browser.eval(`document.querySelectorAll("[role=option]")[${index}].click()`);
+  await click(browser, end);
+}
+
+const LA_PLATA = /^La Plata Líneas:.*Roca/i;
+const CONSTITUCION = /^Constitución Líneas:.*Roca/i;
+const RETIRO_C = /^Retiro Líneas: C\b/i;
+
+async function planTrip(browser: Browser, to: string, toMatch: RegExp) {
+  await pickStop(browser, "La Plata", LA_PLATA, "Salir de acá");
+  await pickStop(browser, to, toMatch, "Llegar acá");
+  await journeys(browser);
+}
+
+/** The journey cards, once the planner has settled. */
+async function journeys(browser: Browser): Promise<string[]> {
+  let previous = "";
+  return until("el planificador da viajes", async () => {
+    const cards = await browser.eval<string[]>(`[...document.querySelectorAll("li.rounded-xl")].map((c) => c.innerText.replace(/\\s+/g, " "))`);
+    // Results stay on screen while a new request is computed: wait for two equal readings.
+    const reading = js(cards);
+    const settled = cards.length > 0 && reading === previous && !(await browser.text()).includes("Calculando…");
+    previous = reading;
+    if (!settled) await sleep(700);
+    return settled && cards;
+  });
+}
+
+async function leaveAt(browser: Browser, day: "today" | "tomorrow", time: string) {
+  const set = (selector: string, type: string, value: string, event: string) =>
+    browser.eval(`{ const e = document.querySelector(${js(selector)});
+      Object.getOwnPropertyDescriptor(${type}.prototype, "value").set.call(e, ${js(value)});
+      e.dispatchEvent(new Event(${js(event)}, { bubbles: true })); }`);
+  await set("select:has(option[value=tomorrow])", "HTMLSelectElement", day, "change");
+  await until("aparece la hora", () => browser.eval<boolean>(`!!document.querySelector("input[type=time]")`));
+  await set("input[type=time]", "HTMLInputElement", time, "input");
+  await sleep(1500);
+}
+
+/** Presses the planner's own mode buttons (the map's tabs carry the same labels). */
+async function toggleModes(browser: Browser, labels: RegExp) {
+  const pressed = await browser.eval<number>(`(() => { const all = [...document.querySelectorAll('[aria-label="Medios para este viaje"] button')].filter((b) => ${labels}.test(b.innerText)); all.forEach((b) => b.click()); return all.length; })()`);
+  check(pressed > 0, "no están los botones de medios del viaje");
+}
+
+const REAL_FEED = !(JSON.parse(readFileSync(join("public", "data", "amba", "network.json"), "utf8")) as { sample?: boolean }).sample;
+const NO_WEBGL2 = ["--disable-3d-apis"];
+const SOFTWARE_WEBGL2 = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
+
+const failures: string[] = [];
+
+async function step(browser: Browser, name: string, run: () => Promise<string | void>) {
+  browser.errors.length = 0;
+  try {
+    const detail = await run();
+    check(browser.errors.length === 0, `errores en la consola: ${browser.errors.join(" | ").slice(0, 400)}`);
+    console.log(`  PASS  ${name}${detail ? `\n        ${detail}` : ""}`);
+  } catch (error) {
+    failures.push(name);
+    console.log(`  FAIL  ${name}\n        ${error instanceof Error ? error.message : String(error)}`);
+  }
+  await browser.screenshot(name.replace(/[^\p{L}\p{N}]+/gu, "-")).catch(() => {});
+}
+
+async function serviceWorkerChecks(url: string, stopApp: () => Promise<void>) {
+  const browser = await Browser.launch(SOFTWARE_WEBGL2);
+  const controlled = () => browser.eval<boolean>(`!!navigator.serviceWorker.controller`);
+  try {
+    await step(browser, "primera visita: mapa, búsqueda y viaje", async () => {
+      await browser.open(url);
+      await planTrip(browser, "Constitución", CONSTITUCION);
+      await until("aparece el mapa", () => browser.eval<boolean>(`!!document.querySelector(".maplibregl-canvas")`));
+      await until("el service worker toma la página", controlled);
+    });
+    // Both workers must be in the cache before the visits that read from it.
+    for (const visit of ["segunda", "tercera"]) {
+      await step(browser, `${visit} visita, con service worker`, async () => {
+        await browser.open(url);
+        check(await controlled(), "el service worker no controla la página");
+        await planTrip(browser, "Constitución", CONSTITUCION);
+      });
+    }
+    await stopApp();
+    await step(browser, "sin servidor: abre desde el caché, con búsqueda y viaje", async () => {
+      await browser.open(url);
+      await planTrip(browser, "Constitución", CONSTITUCION);
+      // The browser itself logs the requests that fail; only the app's own errors matter here.
+      browser.errors.splice(0, Infinity, ...browser.errors.filter((e) => !/Failed to fetch|NetworkError|AJAXError/.test(e)));
+    });
+  } finally {
+    await browser.close();
+  }
+}
+
+async function plannerChecks(url: string) {
+  const browser = await Browser.launch(NO_WEBGL2);
+  try {
+    await step(browser, "sin WebGL2: aviso, búsqueda y viaje", async () => {
+      await browser.open(url);
+      await until("aparece el aviso", async () => (await browser.text()).includes("Tu navegador no puede mostrar el mapa"));
+      await planTrip(browser, "Constitución", CONSTITUCION);
+    });
+    if (!REAL_FEED) {
+      console.log("  SKIP  viajes nocturnos y ramales: necesitan los feeds reales de AMBA");
+      return;
+    }
+    await step(browser, "búsqueda: ramales agrupados por línea", async () => {
+      check((await search(browser, "707", /^Línea 707 \d+ ramales/)).length > 0, "falta la línea 707");
+      const groups = (await search(browser, "506", /^Línea 506 \d+ ramales/)).filter((o) => /^Línea 506 /.test(o));
+      check(groups.length === 2, `506 tenía que dar dos grupos: ${groups.join(" | ")}`);
+      return groups.join(" | ");
+    });
+    await step(browser, "00:30, todos los medios: sin dos caminatas seguidas", async () => {
+      await planTrip(browser, "Retiro", RETIRO_C);
+      await leaveAt(browser, "tomorrow", "00:30");
+      const cards = await journeys(browser);
+      const legs = await browser.eval<boolean[][]>(`[...document.querySelectorAll("li.rounded-xl ol")].map((ol) => [...ol.children].map((li) => li.innerText.trim().startsWith("Caminar a")))`);
+      check(!legs.some((walks) => walks.some((walk, i) => walk && walks[i + 1])), "hay dos caminatas seguidas");
+      check(!/combinaciónes|\b1 combinaciones/.test(cards.join()), "plural mal escrito");
+      return cards.map((c) => c.slice(0, 60)).join(" | ");
+    });
+    await step(browser, "22:00, todos los medios: llega esa noche, sin avisos", async () => {
+      await leaveAt(browser, "today", "22:00");
+      const cards = await journeys(browser);
+      check(!/No quedan más viajes|El viaje (sigue|empieza)/.test(await browser.text()), "no tenía que haber avisos de mañana");
+      return cards.map((c) => c.slice(0, 60)).join(" | ");
+    });
+    await step(browser, "22:00, trenes y subte: el que espera la noche y el que sale temprano", async () => {
+      await toggleModes(browser, /Colectivo|Interurbano/);
+      await leaveAt(browser, "today", "22:00");
+      const cards = await journeys(browser);
+      check(cards.length === 2, `tenían que ser dos viajes: ${cards.join(" | ")}`);
+      check(/El viaje sigue mañana, .*el subte C sale/.test(cards[0]), `falta "El viaje sigue mañana": ${cards[0]}`);
+      check(/El viaje empieza mañana, .*el tren Roca sale/.test(cards[1]), `falta "El viaje empieza mañana": ${cards[1]}`);
+      check(!(await browser.text()).includes("No quedan más viajes"), "no tenía que salir el aviso general");
+      return cards.join(" | ");
+    });
+    await step(browser, "sin ningún medio elegido: lo pide", async () => {
+      await toggleModes(browser, /Subte|Tren/);
+      await until("aparece el pedido", async () => (await browser.text()).includes("Elegí al menos un medio de transporte."));
+    });
+    await step(browser, "23:30, trenes y subte: aviso general de mañana", async () => {
+      await toggleModes(browser, /Subte|Tren/);
+      await pickStop(browser, "Constitución", CONSTITUCION, "Llegar acá");
+      await leaveAt(browser, "today", "23:30");
+      const cards = await journeys(browser);
+      check(/No quedan más viajes hoy\. Estos son los primeros de mañana/.test(await browser.text()), "falta el aviso general");
+      check(!cards.some((c) => c.includes("El viaje ")), "las tarjetas no tenían que llevar nota");
+      return cards.join(" | ");
+    });
+  } finally {
+    await browser.close();
+  }
+}
+
+async function main() {
+  const [portA, portB] = [await freePort(), await freePort()];
+  const apps = await Promise.all([startApp(portA), startApp(portB)]);
+  try {
+    // Separate servers and profiles: one check stops its server to go offline.
+    await Promise.all([
+      serviceWorkerChecks(`http://localhost:${portA}/`, () => stop(apps[0])),
+      plannerChecks(`http://localhost:${portB}/`),
+    ]);
+  } finally {
+    await Promise.all(apps.map(stop));
+  }
+  console.log(failures.length === 0 ? "Smoke test: todo ok." : `Smoke test: ${failures.length} fallas.`);
+  process.exitCode = failures.length === 0 ? 0 : 1;
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
