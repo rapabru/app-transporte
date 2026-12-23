@@ -3,6 +3,7 @@
 //   public/data/<region>/stop-ids.json    stop ids only, for server-side validation
 //   public/data/<region>/departures/<stop>.json  scheduled departures, one file per stop
 //   public/data/<region>/routing.json     patterns and trips for the journey planner
+//   public/data/<region>/lines/<line>.json  the stops of a line in order, one file per line
 //
 //   npm run gtfs:ingest              real feeds where they are on disk, samples elsewhere
 //   npm run gtfs:ingest -- --sample  samples only

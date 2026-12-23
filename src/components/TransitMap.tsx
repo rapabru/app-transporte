@@ -65,8 +65,11 @@ function stopsGeoJson(bundle: NetworkBundle): GeoJSON.FeatureCollection {
   };
 }
 
-/** Frames `points` in the part of the map that the floating panels leave free. */
-function frame(map: maplibregl.Map, points: [number, number][]) {
+/**
+ * Frames `points` in the part of the map that the floating panels leave free. `panelShare` is how far
+ * down a phone's screen they will reach, for a panel that is still loading its content.
+ */
+function frame(map: maplibregl.Map, points: [number, number][], panelShare = 0) {
   if (points.length === 0) return;
   const { clientWidth: width, clientHeight: height } = map.getContainer();
   const cover = document.querySelector("[data-map-cover]")?.getBoundingClientRect();
@@ -76,7 +79,7 @@ function frame(map: maplibregl.Map, points: [number, number][]) {
   const padding = { top: margin, bottom: 70, left: margin, right: 60 };
   if (cover && beside) padding.left += cover.right;
   // Whatever the panels cover, some map is left to draw on: with more padding than map, MapLibre does not move at all.
-  else if (cover) padding.top = Math.min(margin + cover.bottom, height * 0.7);
+  else if (cover) padding.top = Math.min(Math.max(margin + cover.bottom, height * panelShare), height * 0.75);
   const bounds = points.reduce((b, p) => b.extend(p), new maplibregl.LngLatBounds(points[0], points[0]));
   map.fitBounds(bounds, { padding, maxZoom: 16, duration: 600 });
 }
@@ -241,7 +244,7 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
     } else if (selection?.kind === "route") {
       const route = bundle.routes.find((r) => r.id === selection.id);
       const coords = route?.shapeIds.flatMap((id) => bundle.shapes.find((s) => s.id === id)?.coordinates ?? []);
-      if (coords) frame(map, coords);
+      if (coords) frame(map, coords, 0.74);
     }
   }, [selection, bundle, ready]);
 

@@ -1,15 +1,32 @@
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { decodeNetwork, type NetworkFile } from "@/lib/model/network-file";
-import type { NetworkBundle, RegionId } from "@/lib/model/types";
+import type { LineStopsFile } from "@/lib/lines/line-stops";
+import type { Departure, NetworkBundle, RegionId } from "@/lib/model/types";
 import { withDataVersion } from "@/lib/pwa/dataVersion";
 import { departuresPath } from "./departuresUrl";
 import type { ArrivalsResponse } from "@/lib/realtime/types";
-import { decodeStopDepartures, stopFileName, type StopDeparturesFile } from "@/lib/schedule/departures";
+import { decodeStopDepartures, dataFileName, type StopDeparturesFile } from "@/lib/schedule/departures";
 
 async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
   return res.json() as Promise<T>;
+}
+
+/** Supabase Storage answers 400 for a missing object, and says 404 only in the body. */
+async function isMissing(res: Response): Promise<boolean> {
+  if (res.status === 404) return true;
+  if (res.status !== 400) return false;
+  const body = (await res.json().catch(() => null)) as { statusCode?: unknown } | null;
+  return String(body?.statusCode) === "404";
+}
+
+/** Null when there is no such file, which is not a failure: nothing departs from the last stop of a line. */
+async function getJsonIfAny<T>(url: string): Promise<T | null> {
+  const res = await fetch(url);
+  if (res.ok) return res.json() as Promise<T>;
+  if (await isMissing(res)) return null;
+  throw new Error(`${url}: ${res.status}`);
 }
 
 const networkKey = (region: RegionId) => ["network", region] as const;
@@ -36,13 +53,26 @@ export function useStopDepartures(region: RegionId, stopId: string | null) {
   const client = useQueryClient();
   return useQuery({
     queryKey: ["departures", region, stopId],
-    queryFn: async () =>
-      decodeStopDepartures(
-        await getJson<StopDeparturesFile>(
-          withDataVersion(departuresPath(region, stopFileName(stopId!)), networkVersion(client, region)),
-        ),
-      ),
+    queryFn: async (): Promise<Departure[]> => {
+      const file = await getJsonIfAny<StopDeparturesFile>(
+        withDataVersion(departuresPath(region, dataFileName(stopId!)), networkVersion(client, region)),
+      );
+      return file ? decodeStopDepartures(file) : [];
+    },
     enabled: !!stopId,
+    staleTime: Infinity,
+  });
+}
+
+/** The stops of a line in order. A line without trips in the feed has no file and no directions. */
+export function useLineStops(region: RegionId, routeId: string) {
+  const client = useQueryClient();
+  return useQuery({
+    queryKey: ["line-stops", region, routeId],
+    queryFn: async (): Promise<LineStopsFile> =>
+      (await getJsonIfAny<LineStopsFile>(
+        withDataVersion(`/data/${region}/lines/${dataFileName(routeId)}`, networkVersion(client, region)),
+      )) ?? { directions: [] },
     staleTime: Infinity,
   });
 }

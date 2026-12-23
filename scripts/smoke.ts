@@ -241,6 +241,10 @@ async function toggleModes(browser: Browser, labels: RegExp) {
 }
 
 const REAL_FEED = !(JSON.parse(readFileSync(join("public", "data", "amba", "network.json"), "utf8")) as { sample?: boolean }).sample;
+/** A bus branch with the real feed; the samples have no branches. */
+const LINE = REAL_FEED
+  ? { query: "152A", option: /^152A /, name: "Línea 152 · ramal A", more: true }
+  : { query: "subte C", option: /^C /, name: "Subte C", more: false };
 const NO_WEBGL2 = ["--disable-3d-apis"];
 const SOFTWARE_WEBGL2 = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
 
@@ -276,6 +280,33 @@ async function serviceWorkerChecks(url: string, stopApp: () => Promise<void>) {
       await browser.screenshot("viaje-en-el-mapa-escritorio");
       await browser.eval(`document.querySelector('section [aria-label="Cerrar"]').click()`);
       await until("se borra", async () => !(await browser.text()).includes(TRIP_DRAWN));
+    });
+    await step(browser, "panel de línea: nombre, paradas en orden por sentido y horarios de una", async () => {
+      await search(browser, LINE.query, LINE.option);
+      await browser.eval(`[...document.querySelectorAll("[role=option]")].find((o) => ${LINE.option}.test(o.innerText.replace(/\\s+/g, " ").trim())).click()`);
+      const stops = () => browser.eval<string[]>(`[...document.querySelectorAll("section ol button")].map((b) => b.innerText.trim())`);
+      const first = await until("aparecen las paradas", async () => (await stops()).length > 0 && stops());
+      check((await browser.text()).includes(LINE.name), `falta el nombre "${LINE.name}"`);
+      check(!/J[NPM][A-Z]{4}\d/.test(await browser.text()), "se ve el código del feed");
+      if (LINE.more) {
+        await browser.screenshot("panel-de-linea-escritorio");
+        await browser.eval(`[...document.querySelectorAll("section button")].find((b) => /^Ver \\d+ paradas más/.test(b.innerText)).click()`);
+        await until("aparecen más", async () => (await stops()).length > first.length);
+      }
+      await browser.eval(`document.querySelector('[aria-label="Sentido"] button[aria-pressed=false]').click()`);
+      await until("cambia el sentido", async () => (await stops())[0] !== first[0]);
+      await browser.eval(`document.querySelector("section ol button").click()`);
+      await until("se abren los horarios de la parada", async () => (await browser.text()).includes("PRÓXIMAS SALIDAS") && !(await browser.text()).includes("Cargando…"));
+      check(!(await browser.text()).includes("No se pudieron cargar los horarios"), "la parada no cargó sus horarios");
+      if (SHOTS) {
+        await browser.phone();
+        await search(browser, LINE.query, LINE.option);
+        await browser.eval(`[...document.querySelectorAll("[role=option]")].find((o) => ${LINE.option}.test(o.innerText.replace(/\\s+/g, " ").trim())).click()`);
+        await sleep(3000);
+        await browser.screenshot("panel-de-linea-390");
+        await browser.phone(false);
+      }
+      return first.slice(0, 3).join(" → ");
     });
     await step(browser, "en el celular, el viaje elegido deja lugar al mapa", async () => {
       await browser.phone();

@@ -1,5 +1,5 @@
 // Node-only: reads a region's GTFS feeds from disk as streams and writes the bundles the
-// client downloads (network.json, stop-ids.json, routing.json, departures/<stop>.json). Memory stays flat
+// client downloads (network.json, stop-ids.json, routing.json, lines/<line>.json, departures/<stop>.json). Memory stays flat
 // in the size of stop_times.txt: rows go straight into compact columns, and the big outputs
 // are produced one stop or one pattern at a time.
 
@@ -7,9 +7,10 @@ import { closeSync, existsSync, mkdirSync, openSync, rmSync, statSync, writeFile
 import { join } from "node:path";
 import type { RegionConnector, StaticFeed } from "@/lib/connectors/types";
 import { encodeNetwork } from "@/lib/model/network-file";
+import { LineStopsBuilder } from "@/lib/lines/line-stops";
 import type { NetworkValidity, RegionId } from "@/lib/model/types";
 import { serializeRoutingBundle } from "@/lib/routing/build";
-import { encodeStopDepartures, stopFileName } from "@/lib/schedule/departures";
+import { dataFileName, encodeStopDepartures } from "@/lib/schedule/departures";
 import { forEachCsvRecordInFile } from "./csv-stream";
 import { FeedBuilder, type FeedData, type FeedStats, GTFS_FILES, mergeFeedData } from "./normalize";
 import { iterateStopDepartures, Timetable } from "./timetable";
@@ -171,8 +172,19 @@ export async function ingestRegion(connector: RegionConnector, options: IngestOp
   started = performance.now();
   const routingPath = join(outDir, "routing.json");
   const routing = new FileSink(routingPath);
-  const { patterns } = serializeRoutingBundle(connector.id, bundle.stops, timetable, (text) => routing.write(text));
+  const lineStops = new LineStopsBuilder();
+  const { patterns } = serializeRoutingBundle(
+    connector.id,
+    bundle.stops,
+    timetable,
+    (text) => routing.write(text),
+    (pattern, trip) => lineStops.add(pattern, trip),
+  );
   routing.close();
+  mkdirSync(join(outDir, "lines"));
+  for (const [routeId, file] of lineStops.files((i) => bundle.stops[i].id)) {
+    writeFileSync(join(outDir, "lines", dataFileName(routeId)), JSON.stringify(file));
+  }
   onProgress?.(`${connector.id}: routing.json escrito en ${seconds(started)} s (${count(patterns)} patrones)`, timetable.rowCount);
 
   started = performance.now();
@@ -180,7 +192,7 @@ export async function ingestRegion(connector: RegionConnector, options: IngestOp
   let departureFiles = 0;
   const departureStops = writeDepartures ? bundle.stops.map((s) => s.id) : [];
   for (const [stopId, list] of iterateStopDepartures(timetable, departureStops)) {
-    const path = join(outDir, "departures", stopFileName(stopId));
+    const path = join(outDir, "departures", dataFileName(stopId));
     writeFileSync(path, JSON.stringify(encodeStopDepartures(list)));
     largest = Math.max(largest, statSync(path).size);
     departureFiles++;

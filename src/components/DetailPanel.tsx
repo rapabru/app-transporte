@@ -3,7 +3,7 @@
 import { Star, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useStopArrivals, useStopDepartures } from "@/lib/data/queries";
-import { formatHeadsign, uniqueBy } from "@/lib/display";
+import { formatHeadsign, lineName, lineRoute, uniqueBy } from "@/lib/display";
 import { MODE_META } from "@/lib/model/modes";
 import type { NetworkBundle, Route } from "@/lib/model/types";
 import { classifyFreshness } from "@/lib/realtime/freshness";
@@ -12,6 +12,7 @@ import { dayDifference, formatClock, resolveTimeZone } from "@/lib/schedule/time
 import { isFavorite, useFavorites } from "@/lib/state/favorites";
 import { useAppStore } from "@/lib/state/store";
 import FreshnessBadge from "./FreshnessBadge";
+import LineStops from "./LineStops";
 import StopReports from "./StopReports";
 
 function useNow(intervalMs = 30_000) {
@@ -71,13 +72,13 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
     <section className="pointer-events-auto rounded-2xl bg-white p-4 shadow-lg ring-1 ring-slate-200">
       <header className="mb-3 flex items-start justify-between gap-2">
         <div>
-          <h2 className="text-base font-semibold">{stop?.name ?? route?.longName}</h2>
+          <h2 className="text-base font-semibold">{stop ? stop.name : lineName(route!)}</h2>
           <div className="mt-1 flex flex-wrap gap-1">
             {uniqueBy(
-              (stop ? stop.routeIds.map((id) => routeById.get(id)!) : [route!]).filter(Boolean),
+              (stop?.routeIds ?? []).map((id) => routeById.get(id)!).filter(Boolean),
               (r) => `${r.mode}|${r.shortName || r.longName}`,
             ).map((r) => (
-              <button key={r.id} onClick={() => select({ kind: "route", id: r.id })} title={r.longName}>
+              <button key={r.id} onClick={() => select({ kind: "route", id: r.id })} title={lineName(r)}>
                 <RouteChip route={r} />
               </button>
             ))}
@@ -102,10 +103,14 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
       </header>
 
       {route && (
-        <p className="text-sm text-slate-600">
-          {MODE_META[route.mode].label} · {bundle.agencies.find((a) => a.id === route.agencyId)?.name}
-          {!route.hasLiveFeed && " · sin monitoreo en vivo"}
-        </p>
+        <>
+          {lineRoute(route) && <p className="text-sm font-medium text-slate-700">{lineRoute(route)}</p>}
+          <p className="text-sm text-slate-600">
+            {MODE_META[route.mode].label} · {bundle.agencies.find((a) => a.id === route.agencyId)?.name}
+            {!route.hasLiveFeed && " · sin monitoreo en vivo"}
+          </p>
+          <LineStops key={route.id} bundle={bundle} route={route} />
+        </>
       )}
 
       {stop && (
@@ -138,7 +143,11 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
               </button>
             </p>
           ) : upcoming.length === 0 ? (
-            <p className="text-sm text-slate-500">Sin salidas programadas próximas.</p>
+            <p className="text-sm text-slate-500">
+              {departures.data.length === 0
+                ? "Ninguna línea sale de esta parada: es el final del recorrido."
+                : "Sin salidas programadas próximas."}
+            </p>
           ) : (
             <ul className="divide-y divide-slate-100">
               {upcoming.map((d, i) => {

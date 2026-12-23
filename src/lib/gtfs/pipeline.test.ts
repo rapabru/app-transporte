@@ -5,6 +5,8 @@ import { afterAll, describe, expect, it } from "vitest";
 import { laplata } from "@/lib/connectors/laplata";
 import { decodeNetwork, NETWORK_FORMAT, type NetworkFile } from "@/lib/model/network-file";
 import { amba } from "@/lib/connectors/amba";
+import type { LineStopsFile } from "@/lib/lines/line-stops";
+import { dataFileName } from "@/lib/schedule/departures";
 import { ingestRegion, selectFeeds } from "./pipeline";
 
 describe("ingestRegion on the sample feeds", () => {
@@ -23,6 +25,16 @@ describe("ingestRegion on the sample feeds", () => {
     expect(ids).toEqual(network.stops.map((stop) => stop.id));
     expect(network.validity).toMatchObject({ assumed: false });
     expect(JSON.parse(readFileSync(join(dir, "routing.json"), "utf8")).region).toBe("laplata");
+
+    const known = new Set(ids);
+    for (const route of network.routes) {
+      const { directions } = JSON.parse(readFileSync(join(dir, "lines", dataFileName(route.id)), "utf8")) as LineStopsFile;
+      expect(directions.length).toBeGreaterThan(0);
+      for (const { stops } of directions) {
+        expect(stops.length).toBeGreaterThan(1);
+        expect(stops.every((id) => known.has(id))).toBe(true);
+      }
+    }
   });
 });
 

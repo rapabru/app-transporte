@@ -49,6 +49,7 @@ scripts/ingest.ts                    GTFS -> public/data/<región>/
   network.json                       líneas, paradas, recorridos, calendarios y vigencia
   stop-ids.json                      solo los ids de las paradas (el servidor valida contra este archivo)
   routing.json                       patrones de recorrido y viajes para el ruteo
+  lines/<línea>.json                 paradas de la línea en orden, por sentido, un archivo por línea
   departures/<parada>.json           salidas programadas, un archivo por parada
 src/lib/model/types.ts               modelo normalizado (Agency, Route, Stop, Trip, NetworkValidity…)
 src/lib/gtfs/                        parser CSV en streaming, normalización, vigencia
@@ -69,6 +70,10 @@ Decisiones:
 - **Las salidas se reparten por parada** para que el cliente baje solo lo que mira.
 - **Cada dato con horario lleva su origen** (`Freshness`: `live`, `stale` o `scheduled`).
   Hoy todo es `scheduled` y se muestra "Horario programado (sin señal en vivo)".
+- **Panel de línea:** nombre legible ("Línea 152 · ramal A" en vez de "JNAMBA152", `lineName` en
+  `src/lib/display.ts`) y las paradas en orden por sentido, de a tandas. Salen de `lines/<línea>.json`
+  (0,6 KB con gzip en promedio) y no de `routing.json` (1,4 MB). Si la línea tiene servicios cortos o
+  ramales, la lista los junta a todos y avisa que algunos servicios no pasan por todas.
 - **Mapa base:** OpenFreeMap (sin API key). Se cambia con `NEXT_PUBLIC_MAP_STYLE`; solo el
   origen de esa URL se agrega a la política de seguridad de contenido.
 - **Líneas en el mapa:** en una red grande (más de 2.000 paradas) los colectivos no se dibujan hasta tocar su
