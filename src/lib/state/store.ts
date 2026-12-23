@@ -55,7 +55,8 @@ export const useAppStore = create<AppState>((set) => ({
   region: "amba",
   modes: [],
   selection: null,
-  setRegion: (region) => set({ region, selection: null, plan: EMPTY_PLAN }),
+  // The mode tabs start over too: the other region may not have the chosen mode, nor a tab to turn it off.
+  setRegion: (region) => set({ region, modes: [], selection: null, plan: EMPTY_PLAN }),
   toggleMode: (mode) => set((s) => ({ modes: toggled(s.modes, mode) })),
   select: (selection) => set({ selection }),
 }));

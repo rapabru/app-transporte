@@ -2,8 +2,8 @@
 
 import { ArrowUpDown, Footprints, Map as MapIcon, Star, X } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
-import { MODE_META } from "@/lib/model/modes";
-import { MODES, type NetworkBundle } from "@/lib/model/types";
+import { MODE_META, modesOf } from "@/lib/model/modes";
+import type { NetworkBundle } from "@/lib/model/types";
 import { allowedRoutes } from "@/lib/routing/allowed-routes";
 import { serviceDayLabel } from "@/lib/routing/day-label";
 import { dayNotices, journeyTags, transfersLabel } from "@/lib/routing/journey-text";
@@ -83,7 +83,7 @@ function PlannerCard({ bundle }: { bundle: NetworkBundle }) {
   const ready = !!(plan.from && plan.to);
   // Same stop at both ends has no trip to plan and nothing worth saving.
   const sameStop = ready && plan.from === plan.to;
-  const planModes = useMemo(() => MODES.filter((m) => bundle.routes.some((r) => r.mode === m)), [bundle]);
+  const planModes = useMemo(() => modesOf(bundle), [bundle]);
   const noModes = planModes.every((m) => plan.avoidModes.includes(m));
   const departureId = useId();
   // Days and clock times are the agency's, not the browser's: a visitor abroad still plans on local time.

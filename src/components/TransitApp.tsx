@@ -2,11 +2,11 @@
 
 import { WifiOff } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { CONNECTORS, REGION_IDS } from "@/lib/connectors";
 import { useNetwork } from "@/lib/data/queries";
-import { MODE_META } from "@/lib/model/modes";
-import { MODES, type NetworkBundle, type RegionId } from "@/lib/model/types";
+import { MODE_META, modesOf } from "@/lib/model/modes";
+import type { NetworkBundle, RegionId } from "@/lib/model/types";
 import { announceDataVersion } from "@/lib/pwa/dataVersion";
 import { useOnline } from "@/lib/pwa/useOnline";
 import { useFavorites } from "@/lib/state/favorites";
@@ -35,6 +35,7 @@ const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:rin
 export default function TransitApp() {
   const { region, setRegion, modes, toggleMode } = useAppStore();
   const network = useNetwork(region);
+  const tabs = useMemo(() => (network.data ? modesOf(network.data) : []), [network.data]);
   const favorites = useFavorites((s) => s.items).filter((f) => f.region === region);
   const select = useAppStore((s) => s.select);
   const setPlanStop = useAppStore((s) => s.setPlanStop);
@@ -77,8 +78,9 @@ export default function TransitApp() {
               <SearchBox bundle={network.data} />
             </div>
           </div>
-          <nav className="flex gap-1" aria-label="Modos de transporte">
-            {MODES.map((mode) => {
+          {/* Keeps its height while the network loads, when the region's modes are not known yet. */}
+          <nav className="flex min-h-7 gap-1" aria-label="Modos de transporte">
+            {tabs.map((mode) => {
               const { label, icon: Icon } = MODE_META[mode];
               const active = modes.includes(mode);
               return (

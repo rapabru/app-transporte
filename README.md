@@ -70,6 +70,7 @@ Decisiones:
 - **Las salidas se reparten por parada** para que el cliente baje solo lo que mira.
 - **Cada dato con horario lleva su origen** (`Freshness`: `live`, `stale` o `scheduled`).
   Hoy todo es `scheduled` y se muestra "Horario programado (sin señal en vivo)".
+- **Pestañas de medios:** cada región muestra solo los medios que tiene (AMBA no tiene líneas interurbanas cargadas).
 - **Panel de línea:** nombre legible ("Línea 152 · ramal A" en vez de "JNAMBA152", `lineName` en
   `src/lib/display.ts`) y las paradas en orden por sentido, de a tandas. Salen de `lines/<línea>.json`
   (0,6 KB con gzip en promedio) y no de `routing.json` (1,4 MB). Si la línea tiene servicios cortos o

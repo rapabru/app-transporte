@@ -281,6 +281,22 @@ async function serviceWorkerChecks(url: string, stopApp: () => Promise<void>) {
       await browser.eval(`document.querySelector('section [aria-label="Cerrar"]').click()`);
       await until("se borra", async () => !(await browser.text()).includes(TRIP_DRAWN));
     });
+    await step(browser, "pestañas del mapa: solo los medios que tiene la región", async () => {
+      const tabs = () => browser.eval<string>(`[...document.querySelectorAll('[aria-label="Modos de transporte"] button')].map((b) => b.innerText.trim() + (b.ariaPressed === "true" ? "*" : "")).join()`);
+      const region = (id: string) =>
+        browser.eval(`{ const e = document.querySelector('[aria-label="Región"]');
+          Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(e, ${js(id)});
+          e.dispatchEvent(new Event("change", { bubbles: true })); }`);
+      const amba = await tabs();
+      check(REAL_FEED ? amba === "Subte,Tren,Colectivo" : /Subte/.test(amba), `AMBA muestra ${amba}`);
+      await region("laplata");
+      const laPlata = await until("cargan las de La Plata", async () => { const t = await tabs(); return t.includes("Interurbano") && !t.includes("Subte") && t; });
+      await click(browser, "Interurbano");
+      await region("amba");
+      // The tab chosen in La Plata must not go on filtering here.
+      await until("vuelven las de AMBA, sin ninguna elegida", async () => (await tabs()) === amba);
+      return `AMBA: ${amba} | La Plata: ${laPlata}`;
+    });
     await step(browser, "panel de línea: nombre, paradas en orden por sentido y horarios de una", async () => {
       await search(browser, LINE.query, LINE.option);
       await browser.eval(`[...document.querySelectorAll("[role=option]")].find((o) => ${LINE.option}.test(o.innerText.replace(/\\s+/g, " ").trim())).click()`);
