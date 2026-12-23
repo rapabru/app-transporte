@@ -71,6 +71,9 @@ Decisiones:
   Hoy todo es `scheduled` y se muestra "Horario programado (sin señal en vivo)".
 - **Mapa base:** OpenFreeMap (sin API key). Se cambia con `NEXT_PUBLIC_MAP_STYLE`; solo el
   origen de esa URL se agrega a la política de seguridad de contenido.
+- **Líneas en el mapa:** en una red grande (más de 2.000 paradas) los colectivos no se dibujan hasta tocar su
+  pestaña, y una línea elegida se dibuja sola. Los tramos que comparten varias líneas del mismo color se
+  dibujan una sola vez (en AMBA, 220 mil tramos de colectivo -> 61 mil).
 - **Zona horaria:** los horarios se interpretan y se muestran en la zona de la agencia
   (por defecto `America/Argentina/Buenos_Aires`), no en la del dispositivo.
 
