@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { decodeNetwork, type NetworkFile } from "@/lib/model/network-file";
+import { decodeNetwork, decodeShapes, type EncodedShapes, type NetworkFile } from "@/lib/model/network-file";
 import type { LineStopsFile } from "@/lib/lines/line-stops";
 import type { Departure, NetworkBundle, RegionId } from "@/lib/model/types";
 import { withDataVersion } from "@/lib/pwa/dataVersion";
@@ -60,6 +60,16 @@ export function useStopDepartures(region: RegionId, stopId: string | null) {
       return file ? decodeStopDepartures(file) : [];
     },
     enabled: !!stopId,
+    staleTime: Infinity,
+  });
+}
+
+/** The shapes that network.json leaves out (see splitShapes); none until `enabled`, and none if it brings them all. */
+export function useMoreShapes(bundle: NetworkBundle | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: ["shapes", bundle?.region, bundle?.generatedAt],
+    queryFn: async () => decodeShapes(await getJson<EncodedShapes>(withDataVersion(`/data/${bundle!.region}/shapes.json`, bundle!.generatedAt))),
+    enabled: enabled && !!bundle?.moreShapes,
     staleTime: Infinity,
   });
 }

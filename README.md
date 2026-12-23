@@ -47,6 +47,7 @@ scripts/fetch-gtfs.ts                descarga de los GTFS reales
 scripts/make-sample-gtfs.ts          generador de los feeds de ejemplo
 scripts/ingest.ts                    GTFS -> public/data/<región>/
   network.json                       líneas, paradas, recorridos, calendarios y vigencia
+  shapes.json                        recorridos de los colectivos, solo en una red grande
   stop-ids.json                      solo los ids de las paradas (el servidor valida contra este archivo)
   routing.json                       patrones de recorrido y viajes para el ruteo
   lines/<línea>.json                 paradas de la línea en orden, por sentido, un archivo por línea
@@ -70,6 +71,10 @@ Decisiones:
 - **Las salidas se reparten por parada** para que el cliente baje solo lo que mira.
 - **Cada dato con horario lleva su origen** (`Freshness`: `live`, `stale` o `scheduled`).
   Hoy todo es `scheduled` y se muestra "Horario programado (sin señal en vivo)".
+- **Carga inicial:** en una red grande, los recorridos que no se dibujan al abrir (colectivos) van en
+  `shapes.json`, que el mapa baja cuando la app ya está abierta, y el HTML pide `network.json` sin
+  esperar al JavaScript. Con un celular simulado (CPU 4 veces más lenta, 9 Mbps), la red de AMBA queda
+  lista en 1,9 s en vez de 3,2 y la búsqueda responde a los 2,3 s en vez de 3,3.
 - **Pestañas de medios:** cada región muestra solo los medios que tiene (AMBA no tiene líneas interurbanas cargadas).
 - **Panel de línea:** nombre legible ("Línea 152 · ramal A" en vez de "JNAMBA152", `lineName` en
   `src/lib/display.ts`) y las paradas en orden por sentido, de a tandas. Salen de `lines/<línea>.json`
@@ -125,7 +130,7 @@ Decisiones:
   prefijos de id, líneas como índices, coordenadas en microgrados con deltas) y los recorridos como
   polilíneas codificadas con 6 decimales. La app también lee el formato anterior, sin `format`.
 - Con los feeds reales de CABA (29,3 millones de filas de `stop_times`) la ingesta tarda ~33 s y usa ~1,3 GB.
-  Resultado: `network.json` 4,5 MB (1,5 MB con gzip), `routing.json` 7,4 MB (1,4 MB con gzip) y 43.287
+  Resultado: `network.json` 3,4 MB (0,9 MB con gzip), `shapes.json` 1,2 MB (0,6), `routing.json` 7,4 MB (1,4) y 43.395
   archivos de salidas (474 MB en total, el más grande 202 KB).
 
 ## Búsqueda

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { NetworkBundle } from "@/lib/model/types";
-import { drawnModes, mergeLines, routeLines } from "./route-lines";
+import { DENSE_NETWORK_STOPS, drawnModes, mergeLines, routeLines, splitShapes } from "./route-lines";
 
 type Point = [number, number];
 const [A, B, C, D, E]: Point[] = [[0, 0], [1, 0], [2, 0], [3, 0], [2, 1]];
@@ -45,6 +45,30 @@ describe("drawnModes", () => {
   });
 });
 
+describe("splitShapes", () => {
+  const network = (stopCount: number) =>
+    ({
+      stops: Array.from({ length: stopCount }, () => ({})),
+      shapes: ["bus", "metro", "both", "unused"].map((id) => ({ id, coordinates: [A, B] })),
+      routes: [
+        { id: "60A", mode: "colectivo", shapeIds: ["bus", "both"] },
+        { id: "C", mode: "subte", shapeIds: ["metro", "both"] },
+      ],
+    }) as unknown as NetworkBundle;
+
+  it("leaves for later only what a dense network does not draw on opening, and loses nothing", () => {
+    const { bundle, later } = splitShapes(network(DENSE_NETWORK_STOPS + 1));
+    expect(bundle.shapes.map((s) => s.id)).toEqual(["metro", "both"]);
+    expect(bundle.moreShapes).toBe(true);
+    expect(later.map((s) => s.id)).toEqual(["bus", "unused"]);
+  });
+
+  it("does not split a small network", () => {
+    const whole = network(3);
+    expect(splitShapes(whole)).toEqual({ bundle: whole, later: [] });
+  });
+});
+
 describe("routeLines", () => {
   const bundle = {
     shapes: [{ id: "1", coordinates: [A, B] }, { id: "2", coordinates: [B, A] }],
@@ -57,7 +81,7 @@ describe("routeLines", () => {
 
   it("merges lines of one colour and keeps the others apart", () => {
     const colors = (modes: Parameters<ReturnType<typeof routeLines>>[0]) =>
-      routeLines(bundle)(modes).features.map((f) => f.properties?.color);
+      routeLines(bundle.routes, bundle.shapes)(modes).features.map((f) => f.properties?.color);
     expect(colors(["colectivo"])).toEqual(["#111111"]);
     expect(colors(["subte", "colectivo"])).toEqual(["#0000ff", "#111111"]);
     expect(colors(["tren"])).toEqual([]);

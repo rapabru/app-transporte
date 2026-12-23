@@ -1,4 +1,4 @@
-import type { Mode, NetworkBundle } from "@/lib/model/types";
+import type { Mode, NetworkBundle, Route, Shape } from "@/lib/model/types";
 import { MODES } from "@/lib/model/types";
 
 type Point = [number, number];
@@ -63,15 +63,27 @@ export function mergeLines(lines: Point[][]): Point[][] {
   return merged;
 }
 
+/**
+ * The bundle as network.json carries it, and the shapes left for shapes.json: on a dense network, those
+ * of the lines that are not drawn on opening. They are most of the file, and it holds up the whole app.
+ */
+export function splitShapes(bundle: NetworkBundle): { bundle: NetworkBundle; later: Shape[] } {
+  const first = new Set(drawnModes([], bundle.stops.length));
+  const now = new Set(bundle.routes.flatMap((route) => (first.has(route.mode) ? route.shapeIds : [])));
+  const later = bundle.shapes.filter((shape) => !now.has(shape.id));
+  if (first.size === MODES.length || later.length === 0) return { bundle, later: [] };
+  return { bundle: { ...bundle, shapes: bundle.shapes.filter((shape) => now.has(shape.id)), moreShapes: true }, later };
+}
+
 /** Lines to draw per mode, merged by colour. Each mode is worked out the first time it is asked for. */
-export function routeLines(bundle: NetworkBundle): (modes: Mode[]) => GeoJSON.FeatureCollection {
-  const shapes = new Map(bundle.shapes.map((s) => [s.id, s.coordinates]));
+export function routeLines(routes: Route[], allShapes: Shape[]): (modes: Mode[]) => GeoJSON.FeatureCollection {
+  const shapes = new Map(allShapes.map((s) => [s.id, s.coordinates]));
   const byMode = new Map<Mode, GeoJSON.Feature[]>();
   const featuresOf = (mode: Mode) => {
     let features = byMode.get(mode);
     if (!features) {
       const byColor = new Map<string, Point[][]>();
-      for (const route of bundle.routes) {
+      for (const route of routes) {
         if (route.mode !== mode) continue;
         const lines = byColor.get(route.color) ?? [];
         for (const id of route.shapeIds) {

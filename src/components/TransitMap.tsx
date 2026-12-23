@@ -5,9 +5,10 @@ import type { ExpressionSpecification, GeoJSONSource, StyleSpecification } from 
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CONNECTORS } from "@/lib/connectors";
+import { useMoreShapes } from "@/lib/data/queries";
 import { DENSE_NETWORK_STOPS, drawnModes, MAJOR_MODES, routeLines } from "@/lib/map/route-lines";
 import { tripGeoJson } from "@/lib/map/trip-lines";
-import type { NetworkBundle } from "@/lib/model/types";
+import type { NetworkBundle, Shape } from "@/lib/model/types";
 import { useAppStore } from "@/lib/state/store";
 
 // OpenFreeMap needs no API key; swap via env for MapTiler or self-hosted PMTiles.
@@ -31,13 +32,13 @@ const MAJOR_STOPS: ExpressionSpecification = ["==", ["get", "major"], 1];
 const MINOR_STOPS: ExpressionSpecification = ["==", ["get", "major"], 0];
 const MINOR_STOPS_MIN_ZOOM = 14;
 
-function selectedRouteGeoJson(bundle: NetworkBundle, routeId: string | null): GeoJSON.FeatureCollection {
+function selectedRouteGeoJson(bundle: NetworkBundle, shapes: Shape[], routeId: string | null): GeoJSON.FeatureCollection {
   const route = bundle.routes.find((r) => r.id === routeId);
   if (!route) return EMPTY;
   const ids = new Set(route.shapeIds);
   return {
     type: "FeatureCollection",
-    features: bundle.shapes
+    features: shapes
       .filter((s) => ids.has(s.id))
       .map((s) => ({
         type: "Feature" as const,
@@ -65,6 +66,9 @@ function stopsGeoJson(bundle: NetworkBundle): GeoJSON.FeatureCollection {
   };
 }
 
+const pointsOf = ({ features }: GeoJSON.FeatureCollection) =>
+  features.flatMap(({ geometry }) => (geometry.type === "LineString" ? (geometry.coordinates as [number, number][]) : []));
+
 /**
  * Frames `points` in the part of the map that the floating panels leave free. `panelShare` is how far
  * down a phone's screen they will reach, for a panel that is still loading its content.
@@ -90,7 +94,9 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
   const [ready, setReady] = useState(false);
   const [baseOffline, setBaseOffline] = useState(false);
   const { region, modes, selection, trip } = useAppStore();
-  const linesOf = useMemo(() => (bundle ? routeLines(bundle) : null), [bundle]);
+  const { data: moreShapes, isError: shapesFailed, refetch: retryShapes } = useMoreShapes(bundle, ready);
+  const shapes = useMemo(() => [...(bundle?.shapes ?? []), ...(moreShapes ?? [])], [bundle, moreShapes]);
+  const linesOf = useMemo(() => (bundle ? routeLines(bundle.routes, shapes) : null), [bundle, shapes]);
 
   useEffect(() => {
     const c = CONNECTORS[useAppStore.getState().region];
@@ -230,25 +236,29 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
     map.setFilter("stops-minor", stopFilter ? ["all", MINOR_STOPS, stopFilter] : MINOR_STOPS);
   }, [modes, ready]);
 
-  // Highlight and focus the selected stop or route.
+  // Highlight and focus the selected stop.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready || !bundle) return;
     map.setFilter("stops-selected", ["==", ["get", "id"], selection?.kind === "stop" ? selection.id : ""]);
-    // Drawn on its own, so a bus line shows even while the rest of the buses are off.
-    const routeId = selection?.kind === "route" ? selection.id : null;
-    (map.getSource("route-selected") as GeoJSONSource).setData(selectedRouteGeoJson(bundle, routeId));
-    if (selection?.kind === "stop") {
-      const stop = bundle.stops.find((s) => s.id === selection.id);
-      if (stop) map.flyTo({ center: [stop.lon, stop.lat], zoom: Math.max(map.getZoom(), 14), duration: 600 });
-    } else if (selection?.kind === "route") {
-      const route = bundle.routes.find((r) => r.id === selection.id);
-      const coords = route?.shapeIds.flatMap((id) => bundle.shapes.find((s) => s.id === id)?.coordinates ?? []);
-      if (coords) frame(map, coords, 0.74);
-    }
+    const stop = selection?.kind === "stop" && bundle.stops.find((s) => s.id === selection.id);
+    if (stop) map.flyTo({ center: [stop.lon, stop.lat], zoom: Math.max(map.getZoom(), 14), duration: 600 });
   }, [selection, bundle, ready]);
 
-  const tripData = useMemo(() => (bundle && trip ? tripGeoJson(bundle, trip.journey) : EMPTY), [bundle, trip]);
+  // The selected route is drawn on its own, so a bus line shows even while the rest of the buses are off.
+  const framedRoute = useRef<typeof selection>(null);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready || !bundle) return;
+    const line = selectedRouteGeoJson(bundle, shapes, selection?.kind === "route" ? selection.id : null);
+    (map.getSource("route-selected") as GeoJSONSource).setData(line);
+    // Once per selection, as soon as its shape is here: the bus shapes arrive after the rest.
+    if (line.features.length === 0 || framedRoute.current === selection) return;
+    framedRoute.current = selection;
+    frame(map, pointsOf(line), 0.74);
+  }, [selection, bundle, shapes, ready]);
+
+  const tripData = useMemo(() => (bundle && trip ? tripGeoJson(bundle, shapes, trip.journey) : EMPTY), [bundle, shapes, trip]);
   const tripDataRef = useRef(tripData);
   useEffect(() => {
     tripDataRef.current = tripData;
@@ -259,12 +269,7 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
   const pick = trip?.pick;
   useEffect(() => {
     if (!mapRef.current || !ready || !pick) return;
-    frame(
-      mapRef.current,
-      tripDataRef.current.features.flatMap(({ geometry }) =>
-        geometry.type === "LineString" ? (geometry.coordinates as [number, number][]) : [],
-      ),
-    );
+    frame(mapRef.current, pointsOf(tripDataRef.current));
   }, [pick, ready]);
 
   // The rest of the network steps back while something is highlighted over it.
@@ -280,6 +285,17 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
       <p role="status" className="sr-only">
         {ready && tripData.features.length > 0 && "El viaje elegido está dibujado en el mapa"}
       </p>
+      {shapesFailed && (
+        <p
+          role="alert"
+          className="absolute bottom-14 left-2 rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900 ring-1 ring-amber-300"
+        >
+          No se pudieron cargar los recorridos de los colectivos.{" "}
+          <button onClick={() => void retryShapes()} className="font-medium underline">
+            Reintentar
+          </button>
+        </p>
+      )}
       {baseOffline && (
         <p
           role="status"

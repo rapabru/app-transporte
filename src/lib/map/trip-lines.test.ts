@@ -49,12 +49,11 @@ describe("cutLine", () => {
 
 describe("tripGeoJson", () => {
   const stops = { A: at(0, 0), B: at(4, 1), C: at(4, 4), D: at(5, 4) };
-  const bundle = (shape: Point[]) =>
-    ({
-      stops: Object.entries(stops).map(([id, [lon, lat]]) => ({ id, lon, lat }) as Stop),
-      routes: [{ id: "R", color: "#ff0000", shapeIds: ["back", "out", "missing"] } as Route],
-      shapes: [{ id: "back", coordinates: [...shape].reverse() }, { id: "out", coordinates: shape }],
-    }) as NetworkBundle;
+  const bundle = {
+    stops: Object.entries(stops).map(([id, [lon, lat]]) => ({ id, lon, lat }) as Stop),
+    routes: [{ id: "R", color: "#ff0000", shapeIds: ["back", "out", "missing"] } as Route],
+  } as NetworkBundle;
+  const shapes = (out: Point[]) => [{ id: "back", coordinates: [...out].reverse() }, { id: "out", coordinates: out }];
   const ride: Leg = { type: "ride", routeId: "R", fromStop: "A", toStop: "C", stops: ["A", "B", "C"], depart: 0, arrive: 60 };
   const walk: Leg = { type: "walk", fromStop: "C", toStop: "D", depart: 60, arrive: 120 };
   const journey: Journey = { depart: 0, arrive: 120, transfers: 0, legs: [ride, walk] };
@@ -65,7 +64,7 @@ describe("tripGeoJson", () => {
   };
 
   it("draws the ride along its route in the direction of travel, the walk straight, and every change", () => {
-    const drawn = tripGeoJson(bundle([at(0, 0), at(4, 0), at(4, 4)]), journey);
+    const drawn = tripGeoJson(bundle, shapes([at(0, 0), at(4, 0), at(4, 4)]), journey);
     const { color, line } = lineOf(drawn, "ride");
     expect(color).toBe("#ff0000");
     near(line, [at(0, 0), at(4, 0), at(4, 4)]);
@@ -74,7 +73,7 @@ describe("tripGeoJson", () => {
   });
 
   it("joins the stops when the route's drawing goes elsewhere", () => {
-    const drawn = tripGeoJson(bundle([at(50, 50), at(60, 50)]), journey);
+    const drawn = tripGeoJson(bundle, shapes([at(50, 50), at(60, 50)]), journey);
     near(lineOf(drawn, "ride").line, [stops.A, stops.B, stops.C]);
   });
 });

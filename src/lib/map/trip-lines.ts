@@ -1,4 +1,4 @@
-import type { NetworkBundle } from "@/lib/model/types";
+import type { NetworkBundle, Shape } from "@/lib/model/types";
 import type { Journey } from "@/lib/routing/types";
 
 type Point = [number, number];
@@ -88,7 +88,7 @@ export function cutLine(line: Point[], stops: Point[]): { line: Point[]; offset:
  * A journey as the map draws it: a line per leg (`kind` "ride", along the route's own drawing, or
  * "walk") and a point (`kind` "stop") wherever the traveller starts, changes or arrives.
  */
-export function tripGeoJson(bundle: NetworkBundle, journey: Journey): GeoJSON.FeatureCollection {
+export function tripGeoJson(bundle: NetworkBundle, shapes: Shape[], journey: Journey): GeoJSON.FeatureCollection {
   const wanted = new Set(journey.legs.flatMap((leg) => (leg.type === "ride" ? leg.stops : [leg.fromStop, leg.toStop])));
   const coords = new Map<string, Point>();
   for (const s of bundle.stops) if (wanted.has(s.id)) coords.set(s.id, [s.lon, s.lat]);
@@ -110,7 +110,7 @@ export function tripGeoJson(bundle: NetworkBundle, journey: Journey): GeoJSON.Fe
       const route = bundle.routes.find((r) => r.id === leg.routeId);
       color = route?.color ?? color;
       const cuts = (route?.shapeIds ?? []).flatMap((id) => {
-        const shape = bundle.shapes.find((s) => s.id === id);
+        const shape = shapes.find((s) => s.id === id);
         return (shape && cutLine(shape.coordinates, stops)) ?? [];
       });
       const best = cuts.sort((a, b) => a.offset - b.offset)[0];

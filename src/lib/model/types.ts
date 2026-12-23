@@ -145,6 +145,8 @@ export interface NetworkBundle {
   routes: Route[];
   stops: Stop[];
   shapes: Shape[];
+  /** The drawings of the rest of the lines are in shapes.json, which the map downloads once the app is open. */
+  moreShapes?: true;
   calendars: Calendar[];
   calendarDates: CalendarDate[];
 }

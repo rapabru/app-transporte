@@ -83,6 +83,7 @@ const nextConfig: NextConfig = {
       "./public/data/*/routing.json",
       "./public/data/*/lines/**",
       "./public/data/*/network.json",
+      "./public/data/*/shapes.json",
     ],
   },
   async headers() {
