@@ -238,8 +238,8 @@ describe("lines split into branches", () => {
       "506",
     );
     expect(hits.map((h) => [h.kind, h.id, h.name, h.detail]).sort()).toEqual([
-      ["line", "colectivo:506:JMALBR", "Línea 506", "2 ramales · JMALBR506"],
-      ["line", "colectivo:506:JMLPLA", "Línea 506", "2 ramales · JMLPLA506"],
+      ["line", "colectivo:506:JMALBR", "Línea 506", "2 ramales · Almirante Brown"],
+      ["line", "colectivo:506:JMLPLA", "Línea 506", "2 ramales · La Plata"],
     ]);
   });
 

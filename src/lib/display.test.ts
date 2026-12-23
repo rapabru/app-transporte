@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { directionName, formatHeadsign, lineName, lineRoute, uniqueBy } from "./display";
+import { directionName, districtOf, formatHeadsign, lineName, lineRoute, uniqueBy } from "./display";
 
 describe("formatHeadsign", () => {
   it("adds the 'a' only when the feed did not", () => {
@@ -42,6 +42,14 @@ describe("lineName and lineRoute", () => {
   ] as const)("%s %s (%s)", (mode, shortName, longName, name, route) => {
     expect(lineName({ mode, shortName, longName })).toBe(name);
     expect(lineRoute({ mode, shortName, longName })).toBe(route);
+  });
+});
+
+describe("districtOf", () => {
+  it("names the district of a municipal line, and nothing for the others", () => {
+    expect(districtOf("JMLPLA506")).toBe("La Plata");
+    expect(districtOf("JNAMBA152")).toBeNull();
+    expect(districtOf("Retiro - Constitución")).toBeNull();
   });
 });
 

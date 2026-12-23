@@ -60,3 +60,25 @@ export function lineRoute({ mode, shortName, longName }: Pick<Route, "mode" | "s
   const text = mode === "tren" ? longName.split(" / ").at(-1)! : longName;
   return text === shortName || text === lineName({ mode, shortName, longName }) || /^J[A-Z]{4,5}[A-Z0-9]*\d*$/.test(text) ? null : text || null;
 }
+
+/** Checked against where each district's stops are in the feed. */
+const DISTRICTS: Record<string, string> = {
+  JMALBR: "Almirante Brown",
+  JMAVEL: "Avellaneda",
+  JMGNSM: "General San Martín",
+  JMITUZ: "Ituzaingó",
+  JMJUNI: "Junín",
+  JMLANU: "Lanús",
+  JMLDZM: "Lomas de Zamora",
+  JMLMTZ: "La Matanza",
+  JMLPLA: "La Plata",
+  JMMERL: "Merlo",
+  JMMORN: "Morón",
+  JMQUIL: "Quilmes",
+  JMSIDR: "San Isidro",
+  JMSMIG: "San Miguel",
+  JMTIGR: "Tigre",
+};
+
+/** The district of a municipal bus line, from the code the CABA feed gives as its long name ("JMALBR506"). */
+export const districtOf = (longName: string): string | null => DISTRICTS[longName.slice(0, 6)] ?? null;
