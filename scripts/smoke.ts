@@ -243,8 +243,8 @@ async function toggleModes(browser: Browser, labels: RegExp) {
 const REAL_FEED = !(JSON.parse(readFileSync(join("public", "data", "amba", "network.json"), "utf8")) as { sample?: boolean }).sample;
 /** A bus branch with the real feed; the samples have no branches. */
 const LINE = REAL_FEED
-  ? { query: "152A", option: /^152A /, name: "Línea 152 · ramal A", more: true }
-  : { query: "subte C", option: /^C /, name: "Subte C", more: false };
+  ? { query: "152A", option: /^Línea 152 · ramal A /, name: "Línea 152 · ramal A", more: true }
+  : { query: "subte C", option: /^Subte C /, name: "Subte C", more: false };
 const NO_WEBGL2 = ["--disable-3d-apis"];
 const SOFTWARE_WEBGL2 = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
 
@@ -314,6 +314,12 @@ async function serviceWorkerChecks(url: string, stopApp: () => Promise<void>) {
       await browser.eval(`document.querySelector("section ol button").click()`);
       await until("se abren los horarios de la parada", async () => (await browser.text()).includes("PRÓXIMAS SALIDAS") && !(await browser.text()).includes("Cargando…"));
       check(!(await browser.text()).includes("No se pudieron cargar los horarios"), "la parada no cargó sus horarios");
+      const escape = () => browser.eval(`document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+      await click(browser, "Salir de acá");
+      await escape();
+      await until("Escape cierra la parada y deja el planificador", async () => { const t = await browser.text(); return !t.includes("PRÓXIMAS SALIDAS") && t.includes("Cómo llegar"); });
+      await escape();
+      await until("Escape cierra el planificador", async () => !(await browser.text()).includes("Cómo llegar"));
       if (SHOTS) {
         await browser.phone();
         await search(browser, LINE.query, LINE.option);
@@ -372,6 +378,7 @@ async function plannerChecks(url: string) {
       check((await search(browser, "707", /^Línea 707 \d+ ramales/)).length > 0, "falta la línea 707");
       const groups = (await search(browser, "506", /^Línea 506 \d+ ramales/)).filter((o) => /^Línea 506 /.test(o));
       check(groups.length === 2, `506 tenía que dar dos grupos: ${groups.join(" | ")}`);
+      check(!/\bJ[NPM][A-Z]{4}/.test(await browser.text()), "se ve el código del feed en la búsqueda");
       return groups.join(" | ");
     });
     await step(browser, "00:30, todos los medios: sin dos caminatas seguidas", async () => {

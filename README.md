@@ -76,6 +76,7 @@ Decisiones:
   esperar al JavaScript. Con un celular simulado (CPU 4 veces más lenta, 9 Mbps), la red de AMBA queda
   lista en 1,9 s en vez de 3,2 y la búsqueda responde a los 2,3 s en vez de 3,3.
 - **Pestañas de medios:** cada región muestra solo los medios que tiene (AMBA no tiene líneas interurbanas cargadas).
+- **Escape** cierra la parada o la línea abierta y, si no hay ninguna, el planificador.
 - **Panel de línea:** nombre legible ("Línea 152 · ramal A" en vez de "JNAMBA152", `lineName` en
   `src/lib/display.ts`) y las paradas en orden por sentido, de a tandas. Salen de `lines/<línea>.json`
   (0,6 KB con gzip en promedio) y no de `routing.json` (1,4 MB). Si la línea tiene servicios cortos o
@@ -154,7 +155,8 @@ Decisiones:
   ramales debajo, sin dibujarlos en el mapa (Escape los pliega). Un ramal escrito completo ("60C") va
   primero, solo. Se agrupa todo nombre de número seguido de letras ("60C", "707AZU", "505R3", "96Ñ").
   Los municipios repiten números: el 506 de Almirante Brown y el de La Plata son dos grupos, y cuando
-  pasa eso cada uno muestra su nombre largo ("Línea 506 · 6 ramales · JMALBR506").
+  pasa eso cada uno muestra su partido ("Línea 506 · 6 ramales · Almirante Brown"). Los códigos del feed
+  ("JNAMBA152") se pueden buscar, pero nunca se muestran.
 - **Palabras de tipo:** "línea", "ramal", "estación" y "parada" no se buscan; "subte", "tren" y
   "colectivo" (también "bondi" y "micro") tampoco, y además filtran por modo, aunque haya otra pestaña
   elegida: "subte d" busca "d" solo en el subte. Si la consulta es solo esa palabra, se busca tal cual.

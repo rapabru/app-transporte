@@ -42,6 +42,20 @@ export default function TransitApp() {
   const trips = useFavorites((s) => s.trips).filter((t) => t.region === region);
   const online = useOnline();
 
+  // Escape closes the open stop or line and, with none open, the planner.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      // The search box keeps Escape for its list and its text, and a field being filled in is not thrown away.
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (e.target instanceof Element && e.target.closest("select, textarea, input[type=time]")) return;
+      const { selection, select, clearPlan } = useAppStore.getState();
+      if (selection) select(null);
+      else clearPlan();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   // Hydrate after mount so server and client markup match.
   useEffect(() => {
     void useFavorites.persist.rehydrate();
