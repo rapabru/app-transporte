@@ -1,0 +1,32 @@
+name: Supabase despierto
+
+# The free plan pauses a project with little database activity in 7 days, and the daily purge cron
+# was not enough: production lost its timetables and reports from 2026-12-13 to 2026-12-23.
+# Reads real data through the app several times a day; a failed run is emailed by GitHub.
+on:
+  schedule:
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    name: Consulta la base y los horarios
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      APP: https://app-transporte-eight.vercel.app
+    steps:
+      - name: Reportes (base de datos)
+        run: |
+          # The app only queries the database for stops that exist.
+          for stop in 205696 204229 20855 207307 6861100616 6861127342; do
+            curl --fail --silent --show-error --retry 3 --retry-all-errors --max-time 30 \
+              "$APP/api/reports?region=amba&stop=amba:colectivos:$stop" | tee /dev/stderr | grep -q '"enabled":true'
+          done
+      - name: Horarios (bucket)
+        run: |
+          base=$(curl --fail --silent --head "$APP/" | grep -i '^content-security-policy' | grep -oE 'https://[a-z0-9]+\.supabase\.co')
+          curl --fail --silent --show-error --retry 3 --retry-all-errors --max-time 30 --output /dev/null \
+            "$base/storage/v1/object/public/transito-datos/amba/departures/amba__colectivos__205696.json"
