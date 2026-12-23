@@ -62,6 +62,14 @@ export default function StopReports({ region, stopId }: { region: RegionId; stop
         </button>
       </div>
 
+      {reports.isError && (
+        <p role="alert" className="mt-2 text-sm text-red-700">
+          No se pudieron cargar los reportes.{" "}
+          <button onClick={() => void reports.refetch()} className="font-medium underline">
+            Reintentar
+          </button>
+        </p>
+      )}
       {list && list.length > 0 && (
         <ul className="mt-2 space-y-1">
           {list.map((r) => (

@@ -216,6 +216,19 @@ describe("POST /api/reports, pending queue cap", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  it("says so when the reports of a stop cannot be read, without details", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    g.__reportStore = fakeStore({
+      listApproved: async () => {
+        throw new Error("supabase 500 internal-detail");
+      },
+    });
+    const { GET } = await load();
+    const res = await GET(get());
+    expect(res.status).toBe(502);
+    expect(await res.text()).not.toContain("internal-detail");
+  });
+
   it("falls back to 500 and warns once when REPORTS_MAX_PENDING is not a positive integer", async () => {
     const countPending = vi.fn(async () => 499);
     g.__reportStore = fakeStore({ countPending });
