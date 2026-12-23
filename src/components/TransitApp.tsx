@@ -56,7 +56,7 @@ export default function TransitApp() {
   return (
     <main className="relative h-dvh w-full overflow-hidden bg-slate-100 text-slate-900">
       {/* The controls come first in the DOM so keyboard users reach them before the map's many tab stops. */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex max-h-dvh flex-col gap-2 p-3 sm:max-w-md">
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex max-h-dvh flex-col gap-2 p-3 sm:max-w-md" data-map-cover>
         {/* Outside the scrolling area on purpose: the search results hang below this card, and a
             scroll container would clip them (or scroll the card out of view) instead of letting them overlap. */}
         <div className="pointer-events-auto relative z-20 flex shrink-0 flex-col gap-2 rounded-2xl bg-white/90 p-2 shadow backdrop-blur">

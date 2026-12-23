@@ -14,6 +14,7 @@ const ride = (routeId: string, depart: number, arrive: number, dayOffset?: numbe
   routeId,
   fromStop: "x",
   toStop: "y",
+  stops: ["x", "y"],
   depart,
   arrive,
   ...(dayOffset !== undefined && { dayOffset }),

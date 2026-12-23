@@ -153,6 +153,12 @@ class Browser {
     await until("la página carga", () => this.eval<boolean>(`document.readyState === "complete" && !!document.querySelector("input[role=combobox]")`));
   }
 
+  /** A phone 390 px wide; without arguments, back to the desktop window. */
+  async phone(on = true) {
+    if (on) await this.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+    else await this.send("Emulation.clearDeviceMetricsOverride");
+  }
+
   async screenshot(name: string) {
     if (!SHOTS) return;
     mkdirSync(SHOTS, { recursive: true });
@@ -194,6 +200,7 @@ async function pickStop(browser: Browser, query: string, match: RegExp, end: "Sa
 
 const LA_PLATA = /^La Plata Líneas:.*Roca/i;
 const CONSTITUCION = /^Constitución Líneas:.*Roca/i;
+const TRIP_DRAWN = "El viaje elegido está dibujado en el mapa";
 const RETIRO_C = /^Retiro Líneas: C\b/i;
 
 async function planTrip(browser: Browser, to: string, toMatch: RegExp) {
@@ -261,6 +268,26 @@ async function serviceWorkerChecks(url: string, stopApp: () => Promise<void>) {
       await planTrip(browser, "Constitución", CONSTITUCION);
       await until("aparece el mapa", () => browser.eval<boolean>(`!!document.querySelector(".maplibregl-canvas")`));
       await until("el service worker toma la página", controlled);
+    });
+    await step(browser, "el viaje elegido se dibuja en el mapa y se borra al cerrar", async () => {
+      await click(browser, "Ver en el mapa");
+      await until("se dibuja", async () => (await browser.text()).includes(TRIP_DRAWN));
+      await sleep(SHOTS ? 3000 : 0);
+      await browser.screenshot("viaje-en-el-mapa-escritorio");
+      await browser.eval(`document.querySelector('section [aria-label="Cerrar"]').click()`);
+      await until("se borra", async () => !(await browser.text()).includes(TRIP_DRAWN));
+    });
+    await step(browser, "en el celular, el viaje elegido deja lugar al mapa", async () => {
+      await browser.phone();
+      await planTrip(browser, "Constitución", CONSTITUCION);
+      await click(browser, "Ver en el mapa");
+      await until("se dibuja", async () => (await browser.text()).includes(TRIP_DRAWN));
+      const bottom = await browser.eval<number>(`Math.max(...[...document.querySelectorAll("section")].map((s) => s.getBoundingClientRect().bottom))`);
+      check(bottom < 844 * 0.6, `la tarjeta llega hasta ${Math.round(bottom)} px de 844`);
+      await sleep(SHOTS ? 3000 : 0);
+      await browser.screenshot("viaje-en-el-mapa-390");
+      await click(browser, "Ver las otras opciones");
+      await browser.phone(false);
     });
     // Both workers must be in the cache before the visits that read from it.
     for (const visit of ["segunda", "tercera"]) {

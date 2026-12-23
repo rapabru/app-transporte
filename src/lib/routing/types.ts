@@ -57,6 +57,8 @@ export type Leg =
       routeId: string;
       fromStop: string;
       toStop: string;
+      /** Every stop the vehicle calls at along the way, from `fromStop` to `toStop`. */
+      stops: string[];
       depart: number;
       arrive: number;
       /** Set when the trip belongs to one of `PlanQuery.otherDays`: that day's offset. */

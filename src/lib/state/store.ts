@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { Mode, RegionId } from "@/lib/model/types";
+import type { Journey } from "@/lib/routing/types";
 
 export type Selection = { kind: "stop" | "route"; id: string } | null;
 
@@ -12,7 +13,16 @@ export interface PlanState {
   avoidModes: Mode[];
 }
 
+/** The planned journey drawn on the map. */
+export interface DrawnTrip {
+  journey: Journey;
+  /** The choice that drew it. It outlives the journey's refreshes, so the map is framed once per choice. */
+  pick: object;
+}
+
 interface AppState {
+  trip: DrawnTrip | null;
+  drawTrip(trip: DrawnTrip | null): void;
   plan: PlanState;
   setPlanStop(end: "from" | "to", stopId: string | null): void;
   swapPlan(): void;
@@ -34,6 +44,8 @@ const toggled = (modes: Mode[], mode: Mode) =>
   modes.includes(mode) ? modes.filter((m) => m !== mode) : [...modes, mode];
 
 export const useAppStore = create<AppState>((set) => ({
+  trip: null,
+  drawTrip: (trip) => set({ trip }),
   plan: EMPTY_PLAN,
   setPlanStop: (end, stopId) => set((s) => ({ plan: { ...s.plan, [end]: stopId } })),
   swapPlan: () => set((s) => ({ plan: { ...s.plan, from: s.plan.to, to: s.plan.from } })),

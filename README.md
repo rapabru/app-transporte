@@ -207,6 +207,11 @@ Decisiones:
 - **Empates:** a igual hora de llegada y cantidad de combinaciones, gana el viaje que sube más tarde
   al primer vehículo, también entre viajes de días de servicio distintos. En la tarjeta: "más rápido",
   "menos combinaciones" y "sale más tarde".
+- **Viaje en el mapa:** al elegir una tarjeta se dibujan sus tramos y el mapa se encuadra ahí (una vez por
+  elección: la actualización de cada minuto no lo mueve). El ruteador devuelve todas las paradas de cada
+  tramo y `src/lib/map/trip-lines.ts` recorta con ellas el recorrido de la línea; si ninguno pasa por ahí,
+  une las paradas. Las caminatas van en línea recta, punteadas. En el celular el planificador se achica al
+  viaje elegido.
 - Se calcula en un Web Worker (`routing.worker.ts`): descarga `routing.json` solo al abrir un plan y el mapa no se traba.
 - **Formato compacto de `routing.json` (versión 2):** los viajes de un patrón casi siempre comparten los
   tiempos entre paradas, así que cada juego distinto de tiempos se guarda una vez (perfil) y cada viaje es
