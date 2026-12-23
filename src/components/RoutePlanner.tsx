@@ -168,7 +168,7 @@ function PlannerCard({ bundle }: { bundle: NetworkBundle }) {
     <section className="pointer-events-auto rounded-2xl bg-white p-4 shadow-lg ring-1 ring-slate-200">
       <header className="mb-3 flex items-start justify-between gap-2">
         <h2 className="text-base font-semibold">Cómo llegar</h2>
-        <button onClick={clearPlan} aria-label="Cerrar" className="text-slate-500 hover:text-slate-700">
+        <button onClick={clearPlan} aria-label="Cerrar" className="-m-1 p-1 text-slate-500 hover:text-slate-700">
           <X className="size-5" />
         </button>
       </header>
@@ -236,7 +236,7 @@ function PlannerCard({ bundle }: { bundle: NetworkBundle }) {
 
           <button
             onClick={() => trips.toggleTrip({ region, from: plan.from!, to: plan.to! })}
-            className={`mt-3 flex items-center gap-1 text-sm text-slate-700 hover:text-amber-600 ${tucked}`}
+            className={`mt-3 flex min-h-6 items-center gap-1 text-sm text-slate-700 hover:text-amber-700 ${tucked}`}
           >
             <Star
               className={`size-4 ${hasTrip(trips.trips, { region, from: plan.from!, to: plan.to! }) ? "fill-amber-400 text-amber-500" : ""}`}
@@ -264,7 +264,7 @@ function PlannerCard({ bundle }: { bundle: NetworkBundle }) {
               })}
             </div>
           )}
-          <label className={`mt-2 flex items-center gap-2 text-sm text-slate-700 ${tucked}`}>
+          <label className={`mt-2 flex min-h-6 items-center gap-2 text-sm text-slate-700 ${tucked}`}>
             <input type="checkbox" checked={plan.liveOnly} onChange={(e) => setLiveOnly(e.target.checked)} />
             Solo líneas con monitoreo en vivo
           </label>
@@ -274,11 +274,11 @@ function PlannerCard({ bundle }: { bundle: NetworkBundle }) {
               Elegí al menos un medio de transporte.
             </p>
           ) : routingState === "loading" || (routingState === "ready" && !result && departureMs !== null) ? (
-            <p className="mt-3 text-sm text-slate-500">Calculando…</p>
+            <p role="status" className="mt-3 text-sm text-slate-500">Calculando…</p>
           ) : routingState === "error" ? (
-            <p className="mt-3 text-sm text-red-600">No se pudieron cargar los datos de ruteo.</p>
+            <p role="alert" className="mt-3 text-sm text-red-600">No se pudieron cargar los datos de ruteo.</p>
           ) : departureMs === null ? null : journeys.length === 0 ? (
-            <p className="mt-3 text-sm text-slate-500">
+            <p role="status" className="mt-3 text-sm text-slate-500">
               No hay viajes para {departureDay} ni para {departureDay === "hoy" ? "mañana" : "pasado mañana"} entre estas paradas{plan.liveOnly || plan.avoidModes.length > 0 ? " con los filtros elegidos" : ""}.
             </p>
           ) : (
@@ -308,7 +308,7 @@ function PlannerCard({ bundle }: { bundle: NetworkBundle }) {
                     <ol className="mt-2 space-y-1 text-sm">
                       {j.legs.map((leg, li) =>
                         leg.type === "walk" ? (
-                          <li key={li} className="flex items-center gap-2 text-slate-500">
+                          <li key={li} className="flex items-center gap-2 text-slate-600">
                             <Footprints className="size-4" aria-hidden /> Caminar a {stopName(leg.toStop)}
                           </li>
                         ) : (
@@ -322,7 +322,7 @@ function PlannerCard({ bundle }: { bundle: NetworkBundle }) {
                             <span className="min-w-0 flex-1 truncate">
                               {stopName(leg.fromStop)} → {stopName(leg.toStop)}
                             </span>
-                            <span className="tabular-nums text-xs text-slate-500">
+                            <span className="tabular-nums text-xs text-slate-600">
                               {clock(leg.depart)}–{clock(leg.arrive)}
                             </span>
                           </li>
@@ -335,7 +335,7 @@ function PlannerCard({ bundle }: { bundle: NetworkBundle }) {
                         aria-pressed={i === picked}
                         aria-describedby={`${departureId}-${keys[i]}`}
                         // The pseudo-element stretches the click area over the whole card.
-                        className="mt-2 flex items-center gap-1 text-xs font-medium text-sky-800 after:absolute after:inset-0 after:rounded-xl"
+                        className="mt-1 flex min-h-6 items-center gap-1 text-xs font-medium text-sky-800 after:absolute after:inset-0 after:rounded-xl"
                       >
                         <MapIcon className="size-4" aria-hidden />
                         Ver en el mapa

@@ -21,10 +21,10 @@ export default function LineStops({ bundle, route }: { bundle: NetworkBundle; ro
     return (id: string) => names.get(id) ?? id;
   }, [bundle, route.id]);
 
-  if (isPending) return <p className="mt-3 text-sm text-slate-500">Cargando paradas…</p>;
+  if (isPending) return <p role="status" className="mt-3 text-sm text-slate-500">Cargando paradas…</p>;
   if (isError) {
     return (
-      <p className="mt-3 text-sm text-red-700">
+      <p role="alert" className="mt-3 text-sm text-red-700">
         No se pudieron cargar las paradas.{" "}
         <button onClick={() => void refetch()} className="font-medium underline">
           Reintentar

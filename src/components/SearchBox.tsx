@@ -107,7 +107,7 @@ export default function SearchBox({ bundle }: { bundle?: NetworkBundle }) {
 
   return (
     <div className="relative">
-      <div className="flex items-center rounded-xl bg-white shadow ring-1 ring-slate-200 focus-within:ring-2 focus-within:ring-sky-500">
+      <div className="flex items-center rounded-xl bg-white shadow ring-1 ring-slate-200 focus-within:ring-2 focus-within:ring-sky-600">
         <label className="flex min-w-0 flex-1 items-center gap-2 py-2 pl-3 pr-3">
           <Search className="size-4 shrink-0 text-slate-500" aria-hidden />
           <input
@@ -129,7 +129,7 @@ export default function SearchBox({ bundle }: { bundle?: NetworkBundle }) {
             placeholder="Buscar línea o estación"
             autoComplete="off"
             spellCheck={false}
-            className="w-full bg-transparent text-sm outline-none placeholder:text-slate-500"
+            className="w-full bg-transparent text-sm outline-hidden placeholder:text-slate-500"
           />
         </label>
         {query && (
@@ -140,7 +140,7 @@ export default function SearchBox({ bundle }: { bundle?: NetworkBundle }) {
               inputRef.current?.focus();
             }}
             aria-label="Borrar búsqueda"
-            className="mr-2 rounded-md p-1 text-slate-500 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+            className="mr-2 rounded-md p-1 text-slate-500 hover:text-slate-700 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-sky-600"
           >
             <X className="size-4" aria-hidden />
           </button>
@@ -175,7 +175,7 @@ export default function SearchBox({ bundle }: { bundle?: NetworkBundle }) {
                       if (h.kind !== "line") inputRef.current?.blur();
                     }}
                     className={`flex cursor-pointer items-center gap-3 py-2 pr-3 ${line ? "pl-9" : "pl-3"} ${
-                      i === activeIndex ? "bg-sky-100 ring-2 ring-inset ring-sky-500" : "hover:bg-slate-50"
+                      i === activeIndex ? "bg-sky-100 ring-2 ring-inset ring-sky-600" : "hover:bg-slate-50"
                     }`}
                   >
                     <Icon className="size-4 shrink-0 text-slate-600" aria-hidden />

@@ -30,7 +30,7 @@ function MapWithoutWebGL2() {
 }
 
 // Visible keyboard focus for every control in the floating panels (the map behind is busy).
-const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-1";
+const FOCUS = "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-1";
 
 export default function TransitApp() {
   const { region, setRegion, modes, toggleMode } = useAppStore();
@@ -56,6 +56,7 @@ export default function TransitApp() {
 
   return (
     <main className="relative h-dvh w-full overflow-hidden bg-slate-100 text-slate-900">
+      <h1 className="sr-only">Tránsito: transporte público en {CONNECTORS[region].label}</h1>
       {/* The controls come first in the DOM so keyboard users reach them before the map's many tab stops. */}
       <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex max-h-dvh flex-col gap-2 p-3 sm:max-w-md" data-map-cover>
         {/* Outside the scrolling area on purpose: the search results hang below this card, and a
@@ -173,7 +174,8 @@ export default function TransitApp() {
       </MapBoundary>
 
       {network.data && (
-        <p className="absolute bottom-1 left-2 z-10 rounded bg-white/80 px-1.5 text-xs text-slate-600">
+        // On a phone the map's own credits take the whole width of the bottom edge.
+        <p className="absolute bottom-1 left-2 z-10 rounded bg-white/80 max-sm:bottom-13 max-sm:max-w-[75%] px-1.5 text-xs text-slate-600">
           {network.data.sample || !CONNECTORS[region].attribution
             ? "Datos de ejemplo · no usar para viajar"
             : CONNECTORS[region].attribution}

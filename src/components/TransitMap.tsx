@@ -25,6 +25,13 @@ const OFFLINE_STYLE: StyleSpecification = {
   layers: [{ id: "background", type: "background", paint: { "background-color": "#e5e7eb" } }],
 };
 
+const SPANISH = {
+  "Map.Title": "Mapa",
+  "NavigationControl.ZoomIn": "Acercar",
+  "NavigationControl.ZoomOut": "Alejar",
+  "AttributionControl.ToggleAttribution": "Mostrar u ocultar los créditos del mapa",
+};
+
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 
 const STOP_LAYERS = ["stops", "stops-minor"] as const;
@@ -100,7 +107,7 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
 
   useEffect(() => {
     const c = CONNECTORS[useAppStore.getState().region];
-    const map = new maplibregl.Map({ container: container.current!, style: MAP_STYLE, center: c.center, zoom: c.zoom });
+    const map = new maplibregl.Map({ container: container.current!, style: MAP_STYLE, center: c.center, zoom: c.zoom, locale: SPANISH });
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
     let styleLoaded = false;
     let usingFallback = false;
@@ -288,7 +295,7 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
       {shapesFailed && (
         <p
           role="alert"
-          className="absolute bottom-14 left-2 rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900 ring-1 ring-amber-300"
+          className="absolute bottom-14 left-2 rounded bg-amber-100 max-sm:bottom-32 px-2 py-0.5 text-xs text-amber-900 ring-1 ring-amber-300"
         >
           No se pudieron cargar los recorridos de los colectivos.{" "}
           <button onClick={() => void retryShapes()} className="font-medium underline">
@@ -299,7 +306,7 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
       {baseOffline && (
         <p
           role="status"
-          className="absolute bottom-7 left-2 rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900 ring-1 ring-amber-300"
+          className="absolute bottom-7 left-2 rounded bg-amber-100 max-sm:bottom-24 px-2 py-0.5 text-xs text-amber-900 ring-1 ring-amber-300"
         >
           Mapa base no disponible: se muestran las líneas y las paradas
         </p>
