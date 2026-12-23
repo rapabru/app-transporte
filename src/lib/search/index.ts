@@ -1,4 +1,5 @@
 import MiniSearch from "minisearch";
+import { districtOf } from "@/lib/display";
 import type { Mode, NetworkBundle } from "@/lib/model/types";
 
 export interface SearchDoc {
@@ -163,12 +164,13 @@ function lineGroups(docs: SearchDoc[]): Map<string, SearchHit> {
   for (const { number, jurisdiction, branches } of groups) {
     const plainId = `${branches[0].modes[0]}:${number}`;
     const shared = sharedNumbers.has(plainId);
+    const district = shared ? districtOf(branches[0].detail) : null;
     branches.sort((a, b) => a.name.localeCompare(b.name, "es", { numeric: true }));
     const line: SearchHit = {
       id: shared ? `${plainId}:${jurisdiction}` : plainId,
       kind: "line",
       name: `Línea ${number}`,
-      detail: shared ? `${branches.length} ramales · ${branches[0].detail}` : `${branches.length} ramales`,
+      detail: `${branches.length} ramales${district ? ` · ${district}` : ""}`,
       modes: branches[0].modes,
       score: 0,
       branches: branches.map(({ id, kind, name, detail, modes }) => ({ id, kind, name, detail, modes, score: 0 })),

@@ -1,11 +1,13 @@
 // Static GTFS -> per-region bundles the client downloads:
 //   public/data/<region>/network.json     routes, stops, shapes, calendars, validity
+//   public/data/<region>/shapes.json      bus shapes of a big network, downloaded after the app opens
 //   public/data/<region>/stop-ids.json    stop ids only, for server-side validation
 //   public/data/<region>/departures/<stop>.json  scheduled departures, one file per stop
 //   public/data/<region>/routing.json     patterns and trips for the journey planner
+//   public/data/<region>/lines/<line>.json  the stops of a line in order, one file per line
 //
 //   npm run gtfs:ingest              real feeds where they are on disk, samples elsewhere
-//   npm run gtfs:ingest -- --sample  samples only (what the tests read)
+//   npm run gtfs:ingest -- --sample  samples only
 //   npm run gtfs:ingest -- --real    real feeds or fail (npm run gtfs:fetch downloads them)
 //
 // GTFS_SOURCE=auto|real|sample does the same as the flags.

@@ -26,10 +26,11 @@ Variables de entorno: copiá `.env.example` a `.env.local` (todas son opcionales
 | Comando | Qué hace |
 | --- | --- |
 | `npm run check` | typecheck + lint (sin avisos) + tests |
-| `npm test` | tests; antes regenera `public/data` **con los datos de ejemplo** (los tests de búsqueda lo leen) |
+| `npm test` | tests; no leen ni regeneran `public/data` (usan `data/gtfs`, y lo que generan va a carpetas temporales) |
 | `npm run gtfs:fetch [región]` | baja y descomprime los GTFS reales que declara cada conector (reusa el zip si el portal dice que no cambió; `--force` lo baja igual) |
 | `npm run gtfs:ingest [-- --sample\|--real]` | GTFS -> `public/data`; por defecto, reales donde estén bajados |
 | `npm run data:upload [-- región\|--dry-run]` | sube las salidas por parada a un bucket público de Supabase (ver "Despliegue") |
+| `npm run smoke` | prueba el build de producción en Chrome sin ventana: service worker (segunda visita y sin servidor), búsqueda, planificador, viaje en el mapa, panel de línea, pestañas y sin WebGL2. Antes, `npm run build`. Los viajes nocturnos necesitan los feeds reales; `CHROME_PATH` y `SMOKE_SHOTS=<carpeta>` son opcionales |
 | `npm run lint` / `typecheck` / `build` | como indican sus nombres |
 | `npm run audit:prod` | `npm audit` solo de dependencias de producción |
 | `npm run bench:ingest [filas]` | mide tiempo y memoria de la ingesta con un GTFS sintético grande |
@@ -46,8 +47,10 @@ scripts/fetch-gtfs.ts                descarga de los GTFS reales
 scripts/make-sample-gtfs.ts          generador de los feeds de ejemplo
 scripts/ingest.ts                    GTFS -> public/data/<región>/
   network.json                       líneas, paradas, recorridos, calendarios y vigencia
+  shapes.json                        recorridos de los colectivos, solo en una red grande
   stop-ids.json                      solo los ids de las paradas (el servidor valida contra este archivo)
   routing.json                       patrones de recorrido y viajes para el ruteo
+  lines/<línea>.json                 paradas de la línea en orden, por sentido, un archivo por línea
   departures/<parada>.json           salidas programadas, un archivo por parada
 src/lib/model/types.ts               modelo normalizado (Agency, Route, Stop, Trip, NetworkValidity…)
 src/lib/gtfs/                        parser CSV en streaming, normalización, vigencia
@@ -68,8 +71,21 @@ Decisiones:
 - **Las salidas se reparten por parada** para que el cliente baje solo lo que mira.
 - **Cada dato con horario lleva su origen** (`Freshness`: `live`, `stale` o `scheduled`).
   Hoy todo es `scheduled` y se muestra "Horario programado (sin señal en vivo)".
+- **Carga inicial:** en una red grande, los recorridos que no se dibujan al abrir (colectivos) van en
+  `shapes.json`, que el mapa baja cuando la app ya está abierta, y el HTML pide `network.json` sin
+  esperar al JavaScript. Con un celular simulado (CPU 4 veces más lenta, 9 Mbps), la red de AMBA queda
+  lista en 1,9 s en vez de 3,2 y la búsqueda responde a los 2,3 s en vez de 3,3.
+- **Pestañas de medios:** cada región muestra solo los medios que tiene (AMBA no tiene líneas interurbanas cargadas).
+- **Escape** cierra la parada o la línea abierta y, si no hay ninguna, el planificador.
+- **Panel de línea:** nombre legible ("Línea 152 · ramal A" en vez de "JNAMBA152", `lineName` en
+  `src/lib/display.ts`) y las paradas en orden por sentido, de a tandas. Salen de `lines/<línea>.json`
+  (0,6 KB con gzip en promedio) y no de `routing.json` (1,4 MB). Si la línea tiene servicios cortos o
+  ramales, la lista los junta a todos y avisa que algunos servicios no pasan por todas.
 - **Mapa base:** OpenFreeMap (sin API key). Se cambia con `NEXT_PUBLIC_MAP_STYLE`; solo el
   origen de esa URL se agrega a la política de seguridad de contenido.
+- **Líneas en el mapa:** en una red grande (más de 2.000 paradas) los colectivos no se dibujan hasta tocar su
+  pestaña, y una línea elegida se dibuja sola. Los tramos que comparten varias líneas del mismo color se
+  dibujan una sola vez (en AMBA, 220 mil tramos de colectivo -> 61 mil).
 - **Zona horaria:** los horarios se interpretan y se muestran en la zona de la agencia
   (por defecto `America/Argentina/Buenos_Aires`), no en la del dispositivo.
 
@@ -115,7 +131,7 @@ Decisiones:
   prefijos de id, líneas como índices, coordenadas en microgrados con deltas) y los recorridos como
   polilíneas codificadas con 6 decimales. La app también lee el formato anterior, sin `format`.
 - Con los feeds reales de CABA (29,3 millones de filas de `stop_times`) la ingesta tarda ~33 s y usa ~1,3 GB.
-  Resultado: `network.json` 4,5 MB (1,5 MB con gzip), `routing.json` 7,4 MB (1,4 MB con gzip) y 43.287
+  Resultado: `network.json` 3,4 MB (0,9 MB con gzip), `shapes.json` 1,2 MB (0,6), `routing.json` 7,4 MB (1,4) y 43.395
   archivos de salidas (474 MB en total, el más grande 202 KB).
 
 ## Búsqueda
@@ -139,7 +155,8 @@ Decisiones:
   ramales debajo, sin dibujarlos en el mapa (Escape los pliega). Un ramal escrito completo ("60C") va
   primero, solo. Se agrupa todo nombre de número seguido de letras ("60C", "707AZU", "505R3", "96Ñ").
   Los municipios repiten números: el 506 de Almirante Brown y el de La Plata son dos grupos, y cuando
-  pasa eso cada uno muestra su nombre largo ("Línea 506 · 6 ramales · JMALBR506").
+  pasa eso cada uno muestra su partido ("Línea 506 · 6 ramales · Almirante Brown"). Los códigos del feed
+  ("JNAMBA152") se pueden buscar, pero nunca se muestran.
 - **Palabras de tipo:** "línea", "ramal", "estación" y "parada" no se buscan; "subte", "tren" y
   "colectivo" (también "bondi" y "micro") tampoco, y además filtran por modo, aunque haya otra pestaña
   elegida: "subte d" busca "d" solo en el subte. Si la consulta es solo esa palabra, se busca tal cual.
@@ -186,8 +203,8 @@ Decisiones:
   viaje corrido por el desfasaje de su día (medido, así que respeta los cambios de horario). Un
   viaje puede combinar un servicio de anoche con uno de hoy, o el último de hoy con el primero de mañana.
 - La UI ("Salir de acá" / "Llegar acá" en una parada) muestra el viaje más rápido y el de menos
-  combinaciones, con filtro "solo líneas con monitoreo en vivo" y selector de salida
-  (ahora, o una hora de hoy o de mañana). Las llegadas después de medianoche se marcan "día siguiente".
+  combinaciones, con filtros por medio de transporte (propios del viaje, aparte de las pestañas del
+  mapa) y "solo líneas con monitoreo en vivo", y selector de salida (ahora, o una hora de hoy o de mañana). Las llegadas después de medianoche se marcan "día siguiente".
 - **Mañana como respaldo (decidido):** los viajes de mañana solo aparecen si con los de hoy y anoche
   no se llega. Si con hoy y anoche se llega, no se ofrece uno que use servicios de mañana aunque
   llegue antes: así no se mezclan días cuando no hace falta. No se mira más allá de mañana.
@@ -203,6 +220,11 @@ Decisiones:
 - **Empates:** a igual hora de llegada y cantidad de combinaciones, gana el viaje que sube más tarde
   al primer vehículo, también entre viajes de días de servicio distintos. En la tarjeta: "más rápido",
   "menos combinaciones" y "sale más tarde".
+- **Viaje en el mapa:** al elegir una tarjeta se dibujan sus tramos y el mapa se encuadra ahí (una vez por
+  elección: la actualización de cada minuto no lo mueve). El ruteador devuelve todas las paradas de cada
+  tramo y `src/lib/map/trip-lines.ts` recorta con ellas el recorrido de la línea; si ninguno pasa por ahí,
+  une las paradas. Las caminatas van en línea recta, punteadas. En el celular el planificador se achica al
+  viaje elegido.
 - Se calcula en un Web Worker (`routing.worker.ts`): descarga `routing.json` solo al abrir un plan y el mapa no se traba.
 - **Formato compacto de `routing.json` (versión 2):** los viajes de un patrón casi siempre comparten los
   tiempos entre paradas, así que cada juego distinto de tiempos se guarda una vez (perfil) y cada viaje es
@@ -224,6 +246,8 @@ Decisiones:
   de la segunda visita; sin conexión se muestra un aviso y los horarios programados de lo ya visto.
 - **Mapa sin conexión:** si el estilo del mapa base no se puede bajar, se dibujan las líneas y las paradas
   sobre un fondo liso y se avisa.
+- **Sin WebGL2** (MapLibre lo necesita) o si el mapa falla al arrancar, se muestra un aviso en su lugar y el
+  resto de la app sigue andando.
 - **Favoritos y viajes diarios** (paradas y pares origen→destino) se guardan en el navegador; lo leído se
   valida y sanea, y un JSON corrupto no rompe la app.
 
@@ -296,14 +320,13 @@ menos de 2 minutos, y una segunda pasada sin cambios no sube nada.
 - Cabeceras en `next.config.ts`: política de seguridad de contenido (con `'unsafe-inline'` en scripts,
   porque Next no usa nonces aquí), `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`,
   COOP y HSTS (solo en producción). `/admin` y `/api/admin` salen con `noindex`.
-- CI (`.github/workflows/ci.yml`): typecheck, lint, tests con dos zonas horarias, build y auditoría de
+- CI (`.github/workflows/ci.yml`): typecheck, lint, tests con dos zonas horarias, build, smoke (con los datos de ejemplo) y auditoría de
   dependencias. Las acciones están fijadas por SHA, con la versión en un comentario; Dependabot las
   propone una vez por mes.
 - `npm audit --omit=dev` da 0 vulnerabilidades. Next 16.5.0 ya trae `postcss` 8.5.23, así que no hace falta
   ningún `overrides`.
-- Next 16 compila con Turbopack. Los 4 avisos "file pattern … matches N files" del build son esperados:
-  `next.config.ts` saca de todas las funciones de `/api/**` las salidas por parada, `routing.json` y
-  `network.json`, y cada función lleva unos 115 archivos (sin eso, `/api/reports` arrastraba 43 mil).
+- Next 16 compila con Turbopack, sin avisos en el build. `next.config.ts` saca de todas las funciones de
+  `/api/**` las salidas por parada, `routing.json` y `network.json`, y cada función lleva unos 115 archivos (sin eso, `/api/reports` arrastraba 43 mil).
 
 ## Próximos pasos
 

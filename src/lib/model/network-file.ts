@@ -155,6 +155,14 @@ function encodeCoordinates(values: number[]): number[] {
   return out;
 }
 
+export const encodeShapes = (shapes: Shape[]): EncodedShapes => ({
+  id: shapes.map((shape) => shape.id),
+  line: shapes.map((shape) => encodePolyline(shape.coordinates)),
+});
+
+export const decodeShapes = (file: EncodedShapes): Shape[] =>
+  file.id.map((id, i) => ({ id, coordinates: decodePolyline(file.line[i]) }));
+
 export function encodeNetwork(bundle: NetworkBundle): EncodedNetwork {
   const { stops, shapes, ...rest } = bundle;
   const routeIndex = new Map(bundle.routes.map((route, i) => [route.id, i]));
@@ -192,7 +200,7 @@ export function encodeNetwork(bundle: NetworkBundle): EncodedNetwork {
     format: NETWORK_FORMAT,
     ...rest,
     stops: columns,
-    shapes: { id: shapes.map((shape) => shape.id), line: shapes.map((shape) => encodePolyline(shape.coordinates)) },
+    shapes: encodeShapes(shapes),
   };
 }
 
@@ -228,10 +236,6 @@ export function decodeNetwork(file: NetworkFile): NetworkBundle {
       routeIds: ids,
     };
   }
-  const shapes = new Array<Shape>(file.shapes.id.length);
-  for (let i = 0; i < shapes.length; i++) {
-    shapes[i] = { id: file.shapes.id[i], coordinates: decodePolyline(file.shapes.line[i]) };
-  }
   return {
     region: file.region,
     generatedAt: file.generatedAt,
@@ -240,7 +244,8 @@ export function decodeNetwork(file: NetworkFile): NetworkBundle {
     agencies: file.agencies,
     routes: file.routes,
     stops,
-    shapes,
+    shapes: decodeShapes(file.shapes),
+    ...(file.moreShapes === undefined ? {} : { moreShapes: file.moreShapes }),
     calendars: file.calendars,
     calendarDates: file.calendarDates,
   };

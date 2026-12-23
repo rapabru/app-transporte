@@ -1,9 +1,9 @@
 "use client";
 
 import { Star, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useStopArrivals, useStopDepartures } from "@/lib/data/queries";
-import { formatHeadsign, uniqueBy } from "@/lib/display";
+import { formatHeadsign, lineName, lineRoute, uniqueBy } from "@/lib/display";
 import { MODE_META } from "@/lib/model/modes";
 import type { NetworkBundle, Route } from "@/lib/model/types";
 import { classifyFreshness } from "@/lib/realtime/freshness";
@@ -12,6 +12,7 @@ import { dayDifference, formatClock, resolveTimeZone } from "@/lib/schedule/time
 import { isFavorite, useFavorites } from "@/lib/state/favorites";
 import { useAppStore } from "@/lib/state/store";
 import FreshnessBadge from "./FreshnessBadge";
+import LineStops from "./LineStops";
 import StopReports from "./StopReports";
 
 function useNow(intervalMs = 30_000) {
@@ -43,6 +44,12 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
   const arrivals = useStopArrivals(region, stop?.id ?? null);
   const now = useNow();
   const favorites = useFavorites();
+  const heading = useRef<HTMLHeadingElement>(null);
+  // What opened the panel may be gone with it (a stop of the line that was open here): without this the
+  // keyboard and the screen reader are left nowhere, and the new panel stays scrolled to where the old one was.
+  useEffect(() => {
+    if (selection && document.activeElement === document.body) heading.current?.focus();
+  }, [selection]);
   // Days and clock times are the agency's, not the browser's: a visitor abroad still sees the local timetable.
   const timeZone = resolveTimeZone(bundle.agencies[0]?.timezone);
 
@@ -71,41 +78,45 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
     <section className="pointer-events-auto rounded-2xl bg-white p-4 shadow-lg ring-1 ring-slate-200">
       <header className="mb-3 flex items-start justify-between gap-2">
         <div>
-          <h2 className="text-base font-semibold">{stop?.name ?? route?.longName}</h2>
+          <h2 ref={heading} tabIndex={-1} className="text-base font-semibold outline-hidden">{stop ? stop.name : lineName(route!)}</h2>
           <div className="mt-1 flex flex-wrap gap-1">
             {uniqueBy(
-              (stop ? stop.routeIds.map((id) => routeById.get(id)!) : [route!]).filter(Boolean),
+              (stop?.routeIds ?? []).map((id) => routeById.get(id)!).filter(Boolean),
               (r) => `${r.mode}|${r.shortName || r.longName}`,
             ).map((r) => (
-              <button key={r.id} onClick={() => select({ kind: "route", id: r.id })} title={r.longName}>
+              <button key={r.id} className="min-h-6" onClick={() => select({ kind: "route", id: r.id })} title={lineName(r)}>
                 <RouteChip route={r} />
               </button>
             ))}
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
           {stop && (
             <button
               onClick={() => favorites.toggle({ region, stopId: stop.id })}
               aria-label={isFavorite(favorites.items, { region, stopId: stop.id }) ? "Quitar de favoritos" : "Agregar a favoritos"}
-              className="text-slate-500 hover:text-amber-600"
+              className="-m-1 p-1 text-slate-500 hover:text-amber-700"
             >
               <Star
                 className={`size-5 ${isFavorite(favorites.items, { region, stopId: stop.id }) ? "fill-amber-400 text-amber-500" : ""}`}
               />
             </button>
           )}
-          <button onClick={() => select(null)} aria-label="Cerrar" className="text-slate-500 hover:text-slate-700">
+          <button onClick={() => select(null)} aria-label="Cerrar" className="-m-1 p-1 text-slate-500 hover:text-slate-700">
             <X className="size-5" />
           </button>
         </div>
       </header>
 
       {route && (
-        <p className="text-sm text-slate-600">
-          {MODE_META[route.mode].label} · {bundle.agencies.find((a) => a.id === route.agencyId)?.name}
-          {!route.hasLiveFeed && " · sin monitoreo en vivo"}
-        </p>
+        <>
+          {lineRoute(route) && <p className="text-sm font-medium text-slate-700">{lineRoute(route)}</p>}
+          <p className="text-sm text-slate-600">
+            {MODE_META[route.mode].label} · {bundle.agencies.find((a) => a.id === route.agencyId)?.name}
+            {!route.hasLiveFeed && " · sin monitoreo en vivo"}
+          </p>
+          <LineStops key={route.id} bundle={bundle} route={route} />
+        </>
       )}
 
       {stop && (
@@ -129,16 +140,20 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
             <FreshnessBadge freshness={freshness} simulated={live ? liveData!.simulated : false} />
           </div>
           {departures.isPending ? (
-            <p className="text-sm text-slate-500">Cargando…</p>
+            <p role="status" className="text-sm text-slate-500">Cargando…</p>
           ) : departures.isError ? (
-            <p className="text-sm text-red-700">
+            <p role="alert" className="text-sm text-red-700">
               No se pudieron cargar los horarios.{" "}
               <button onClick={() => void departures.refetch()} className="font-medium underline">
                 Reintentar
               </button>
             </p>
           ) : upcoming.length === 0 ? (
-            <p className="text-sm text-slate-500">Sin salidas programadas próximas.</p>
+            <p className="text-sm text-slate-500">
+              {departures.data.length === 0
+                ? "Ninguna línea sale de esta parada: es el final del recorrido."
+                : "Sin salidas programadas próximas."}
+            </p>
           ) : (
             <ul className="divide-y divide-slate-100">
               {upcoming.map((d, i) => {

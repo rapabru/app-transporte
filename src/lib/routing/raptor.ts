@@ -403,6 +403,7 @@ export function createRouter(input: RoutingBundle | PackedRoutingBundle): Router
             routeId: pat.routeId,
             fromStop: bundle.stopIds[pat.stops[par.boardPos]],
             toStop: bundle.stopIds[stop],
+            stops: Array.from(pat.stops.subarray(par.boardPos, par.alightPos + 1), (s) => bundle.stopIds[s]),
             depart: departure(pat, par.trip, par.boardPos) + offset,
             arrive: departure(pat, par.trip, par.alightPos) + offset,
             ...(isOther && { dayOffset: offset }),

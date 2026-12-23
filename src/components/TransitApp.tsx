@@ -2,34 +2,59 @@
 
 import { WifiOff } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { CONNECTORS, REGION_IDS } from "@/lib/connectors";
 import { useNetwork } from "@/lib/data/queries";
-import { MODE_META } from "@/lib/model/modes";
-import { MODES, type RegionId } from "@/lib/model/types";
+import { MODE_META, modesOf } from "@/lib/model/modes";
+import type { NetworkBundle, RegionId } from "@/lib/model/types";
 import { announceDataVersion } from "@/lib/pwa/dataVersion";
 import { useOnline } from "@/lib/pwa/useOnline";
 import { useFavorites } from "@/lib/state/favorites";
 import { useAppStore } from "@/lib/state/store";
+import { supportsWebGL2 } from "@/lib/webgl";
 import DetailPanel from "./DetailPanel";
 import FeedValidityBanner from "./FeedValidityBanner";
+import MapBoundary from "./MapBoundary";
+import MapUnavailable from "./MapUnavailable";
 import RoutePlanner from "./RoutePlanner";
 import SearchBox from "./SearchBox";
 
 // MapLibre touches `window` at import time.
-const TransitMap = dynamic(() => import("./TransitMap"), { ssr: false });
+const TransitMap = dynamic<{ bundle?: NetworkBundle }>(
+  async () => (supportsWebGL2() ? (await import("./TransitMap")).default : MapWithoutWebGL2),
+  { ssr: false },
+);
+
+function MapWithoutWebGL2() {
+  return <MapUnavailable reason="Tu navegador no puede mostrar el mapa" />;
+}
 
 // Visible keyboard focus for every control in the floating panels (the map behind is busy).
-const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-1";
+const FOCUS = "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-1";
 
 export default function TransitApp() {
   const { region, setRegion, modes, toggleMode } = useAppStore();
   const network = useNetwork(region);
+  const tabs = useMemo(() => (network.data ? modesOf(network.data) : []), [network.data]);
   const favorites = useFavorites((s) => s.items).filter((f) => f.region === region);
   const select = useAppStore((s) => s.select);
   const setPlanStop = useAppStore((s) => s.setPlanStop);
   const trips = useFavorites((s) => s.trips).filter((t) => t.region === region);
   const online = useOnline();
+
+  // Escape closes the open stop or line and, with none open, the planner.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      // The search box keeps Escape for its list and its text, and a field being filled in is not thrown away.
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (e.target instanceof Element && e.target.closest("select, textarea, input[type=time]")) return;
+      const { selection, select, clearPlan } = useAppStore.getState();
+      if (selection) select(null);
+      else clearPlan();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   // Hydrate after mount so server and client markup match.
   useEffect(() => {
@@ -45,8 +70,9 @@ export default function TransitApp() {
 
   return (
     <main className="relative h-dvh w-full overflow-hidden bg-slate-100 text-slate-900">
+      <h1 className="sr-only">Tránsito: transporte público en {CONNECTORS[region].label}</h1>
       {/* The controls come first in the DOM so keyboard users reach them before the map's many tab stops. */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex max-h-dvh flex-col gap-2 p-3 sm:max-w-md">
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex max-h-dvh flex-col gap-2 p-3 sm:max-w-md" data-map-cover>
         {/* Outside the scrolling area on purpose: the search results hang below this card, and a
             scroll container would clip them (or scroll the card out of view) instead of letting them overlap. */}
         <div className="pointer-events-auto relative z-20 flex shrink-0 flex-col gap-2 rounded-2xl bg-white/90 p-2 shadow backdrop-blur">
@@ -67,8 +93,9 @@ export default function TransitApp() {
               <SearchBox bundle={network.data} />
             </div>
           </div>
-          <nav className="flex gap-1" aria-label="Modos de transporte">
-            {MODES.map((mode) => {
+          {/* Keeps its height while the network loads, when the region's modes are not known yet. */}
+          <nav className="flex min-h-7 gap-1" aria-label="Modos de transporte">
+            {tabs.map((mode) => {
               const { label, icon: Icon } = MODE_META[mode];
               const active = modes.includes(mode);
               return (
@@ -156,10 +183,13 @@ export default function TransitApp() {
         </div>
       </div>
 
-      <TransitMap bundle={network.data} />
+      <MapBoundary>
+        <TransitMap bundle={network.data} />
+      </MapBoundary>
 
       {network.data && (
-        <p className="absolute bottom-1 left-2 z-10 rounded bg-white/80 px-1.5 text-xs text-slate-600">
+        // On a phone the map's own credits take the whole width of the bottom edge.
+        <p className="absolute bottom-1 left-2 z-10 rounded bg-white/80 max-sm:bottom-13 max-sm:max-w-[75%] px-1.5 text-xs text-slate-600">
           {network.data.sample || !CONNECTORS[region].attribution
             ? "Datos de ejemplo · no usar para viajar"
             : CONNECTORS[region].attribution}

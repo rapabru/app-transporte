@@ -2,6 +2,8 @@ import { groupRowsByTrip, timetableFromObjects, type Timetable } from "@/lib/gtf
 import type { RegionId, Stop, StopTime, Trip } from "@/lib/model/types";
 import type { PackedRoutingBundle, PackedRoutingPattern, RoutingBundle, RoutingPattern } from "./types";
 
+export type OnPattern = (pattern: RoutingPattern, trip: Trip) => void;
+
 interface PatternDraft {
   routeId: string;
   stops: number[];
@@ -20,8 +22,10 @@ interface PatternDraft {
  * Calls at stops outside the network are ignored, and trips left with fewer than two calls
  * are not routable. Patterns come in order of their first trip; trips inside a pattern are
  * sorted by first departure.
+ *
+ * `onPattern` also gets one trip of each pattern, for what a pattern does not keep (direction, destination).
  */
-export function* iterateRoutingPatterns(tt: Timetable): Generator<RoutingPattern> {
+export function* iterateRoutingPatterns(tt: Timetable, onPattern?: OnPattern): Generator<RoutingPattern> {
   const { start, rows } = groupRowsByTrip(tt);
   const drafts = new Map<string, PatternDraft>();
   const stops: number[] = [];
@@ -45,7 +49,7 @@ export function* iterateRoutingPatterns(tt: Timetable): Generator<RoutingPattern
 
   for (const draft of drafts.values()) {
     const order = draft.trips.map((_, i) => i).sort((a, b) => draft.firstTimes[a] - draft.firstTimes[b] || a - b);
-    yield {
+    const pattern: RoutingPattern = {
       routeId: draft.routeId,
       stops: draft.stops,
       trips: order.map((i) => {
@@ -57,6 +61,8 @@ export function* iterateRoutingPatterns(tt: Timetable): Generator<RoutingPattern
         return { serviceId: tt.trips[t].serviceId, times };
       }),
     };
+    onPattern?.(pattern, tt.trips[draft.trips[0]]);
+    yield pattern;
   }
 }
 
@@ -128,12 +134,13 @@ export function serializeRoutingBundle(
   stops: readonly Stop[],
   tt: Timetable,
   write: (text: string) => void,
+  onPattern?: OnPattern,
 ): { patterns: number } {
   const { services, index } = serviceList(tt.trips.map((t) => t.serviceId));
   const head = JSON.stringify({ version: 2, region, stopIds: stopIdsOf(stops), stopCoords: stopCoordsOf(stops), services });
   write(`${head.slice(0, -1)},"patterns":[`);
   let patterns = 0;
-  for (const pattern of iterateRoutingPatterns(tt)) {
+  for (const pattern of iterateRoutingPatterns(tt, onPattern)) {
     write((patterns > 0 ? "," : "") + JSON.stringify(packRoutingPattern(pattern, index)));
     patterns++;
   }

@@ -6,6 +6,7 @@ import { parseNewReport } from "@/lib/reports/validate";
 import { readJsonLimited } from "@/lib/server/body";
 import { clientIp } from "@/lib/server/client-ip";
 import { getKnownStopIds, isStopIdShape } from "@/lib/server/known-stops";
+import { warnOnce } from "@/lib/server/warn-once";
 
 export const dynamic = "force-dynamic";
 
@@ -31,8 +32,9 @@ export async function GET(req: Request) {
   if (!known?.has(stop)) return NextResponse.json({ reports: [], enabled: true });
   try {
     return NextResponse.json({ reports: await store.listApproved(region as RegionId, stop), enabled: true });
-  } catch {
-    return NextResponse.json({ reports: [], enabled: true });
+  } catch (error) {
+    warnOnce("reports-list", `[reports] could not read the reports: ${error instanceof Error ? error.message : "unknown error"}`);
+    return NextResponse.json({ error: "No se pudieron cargar los reportes" }, { status: 502 });
   }
 }
 

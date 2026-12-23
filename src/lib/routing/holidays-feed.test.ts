@@ -20,7 +20,7 @@ import {
   activeServicesOn,
   decodeStopDepartures,
   nextDepartures,
-  stopFileName,
+  dataFileName,
   type StopDeparturesFile,
 } from "@/lib/schedule/departures";
 import { DEFAULT_TIME_ZONE, type CivilDate, zonedTimeToMs } from "@/lib/schedule/time";
@@ -40,9 +40,9 @@ async function loadRegion(feeds: StaticFeed[], options: { sample?: boolean; toda
   const engine = createEngine(routing, { calendars: network.calendars, calendarDates: network.calendarDates });
   const departuresOf = (stopId: string) =>
     decodeStopDepartures(
-      JSON.parse(readFileSync(join(dir, "departures", stopFileName(stopId)), "utf8")) as StopDeparturesFile,
+      JSON.parse(readFileSync(join(dir, "departures", dataFileName(stopId)), "utf8")) as StopDeparturesFile,
     );
-  const rawDepartures = (stopId: string) => readFileSync(join(dir, "departures", stopFileName(stopId)), "utf8");
+  const rawDepartures = (stopId: string) => readFileSync(join(dir, "departures", dataFileName(stopId)), "utf8");
   return { network, engine, departuresOf, rawDepartures, cleanup: () => rmSync(out, { recursive: true, force: true }) };
 }
 

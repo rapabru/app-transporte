@@ -92,9 +92,10 @@ interface Entry {
 
 /**
  * Stop ids that exist in each region, for validating ids that come from users.
- * Reads `public/data/<region>/network.json` from disk; when that is not in the
- * deployment (serverless output does not carry `public/` unless it is traced),
- * fetches it from the site itself, see `siteOrigin`. Results are cached per
+ * Reads `public/data/<region>/stop-ids.json` from disk, or `network.json` when that
+ * is missing; when neither is in the deployment (serverless output does not carry
+ * `public/` unless it is traced), fetches them from the site itself in the same order,
+ * see `siteOrigin`. Results are cached per
  * region, loads are shared between concurrent callers, an expired list keeps
  * being served while it reloads, and a failed refresh keeps serving the
  * previous list.

@@ -57,11 +57,11 @@ export function decodeStopDepartures(file: StopDeparturesFile): Departure[] {
 }
 
 /**
- * File name for a stop's departures. Raw GTFS ids may hold ':' or non-ASCII
+ * File name for the data of a stop or a line. Raw GTFS ids may hold ':' or non-ASCII
  * characters, which would need URL encoding that dev and static hosts decode
  * differently; keep names to a URL-safe alphabet instead.
  */
-export function stopFileName(stopId: string): string {
+export function dataFileName(stopId: string): string {
   return `${stopId.replace(/:/g, "__").replace(/[^A-Za-z0-9._-]/g, "_")}.json`;
 }
 

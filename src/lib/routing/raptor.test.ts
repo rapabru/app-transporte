@@ -51,7 +51,7 @@ describe("RAPTOR", () => {
     const fast = router.plan({ ...base, from: "A", to: "D" })[1];
     expect(fast.legs.map((l) => l.type)).toEqual(["ride", "walk", "ride"]);
     expect(fast.legs[0]).toMatchObject({ routeId: "R1", fromStop: "A", toStop: "B", depart: t(8), arrive: t(8, 10) });
-    expect(fast.legs[2]).toMatchObject({ routeId: "R2", fromStop: "B2", toStop: "D" });
+    expect(fast.legs[2]).toMatchObject({ routeId: "R2", fromStop: "B2", toStop: "D", stops: ["B2", "C", "D"] });
   });
 
   it("ignores trips of services that are not running", () => {
@@ -137,7 +137,7 @@ describe("RAPTOR", () => {
       // Ready at B at 8:25: the express (8:20) is gone, the local (8:30) is the one to take.
       const fromB = r.plan({ from: "B", to: "C", departAt: t(8, 25), services });
       expect(fromB.map((j) => j.legs[0])).toEqual([
-        { type: "ride", routeId: "L", fromStop: "B", toStop: "C", depart: t(8, 30), arrive: t(9) },
+        { type: "ride", routeId: "L", fromStop: "B", toStop: "C", stops: ["B", "C"], depart: t(8, 30), arrive: t(9) },
       ]);
       // From A at 8:05 the express still arrives first.
       expect(r.plan({ from: "A", to: "C", departAt: t(8, 5), services })[0].arrive).toBe(t(8, 30));
@@ -197,8 +197,8 @@ describe("RAPTOR", () => {
         expect(js).toHaveLength(1);
         expect(js[0]).toMatchObject({ depart: t(22), arrive: t(24, 40), transfers: 1 });
         expect(js[0].legs).toEqual([
-          { type: "ride", routeId: "XY", fromStop: "X", toStop: "Y", depart: t(23), arrive: t(23, 30) },
-          { type: "ride", routeId: "YZ", fromStop: "Y", toStop: "Z", depart: t(24, 10), arrive: t(24, 40), dayOffset: DAY },
+          { type: "ride", routeId: "XY", fromStop: "X", toStop: "Y", stops: ["X", "Y"], depart: t(23), arrive: t(23, 30) },
+          { type: "ride", routeId: "YZ", fromStop: "Y", toStop: "Z", stops: ["Y", "Z"], depart: t(24, 10), arrive: t(24, 40), dayOffset: DAY },
         ]);
       });
 
@@ -211,8 +211,8 @@ describe("RAPTOR", () => {
         // 23:00 of the day before is -01:00 here: ready at -01:30 at Y, today's 00:10 goes on.
         const js = r.plan({ ...q, departAt: -t(1, 30), otherDays: [{ offset: -DAY, services }] });
         expect(js[0].legs).toEqual([
-          { type: "ride", routeId: "XY", fromStop: "X", toStop: "Y", depart: -t(1), arrive: -t(0, 30), dayOffset: -DAY },
-          { type: "ride", routeId: "YZ", fromStop: "Y", toStop: "Z", depart: t(0, 10), arrive: t(0, 40) },
+          { type: "ride", routeId: "XY", fromStop: "X", toStop: "Y", stops: ["X", "Y"], depart: -t(1), arrive: -t(0, 30), dayOffset: -DAY },
+          { type: "ride", routeId: "YZ", fromStop: "Y", toStop: "Z", stops: ["Y", "Z"], depart: t(0, 10), arrive: t(0, 40) },
         ]);
       });
 
@@ -245,14 +245,14 @@ describe("RAPTOR", () => {
           const js = createRouter(pack(line([t(0, 15), t(0, 50)], [t(24, 30), t(24, 50)]))).plan(tie);
           expect(js).toHaveLength(1);
           expect(js[0].legs).toEqual([
-            { type: "ride", routeId: "L", fromStop: "X", toStop: "Y", depart: t(0, 30), arrive: t(0, 50), dayOffset: -DAY },
+            { type: "ride", routeId: "L", fromStop: "X", toStop: "Y", stops: ["X", "Y"], depart: t(0, 30), arrive: t(0, 50), dayOffset: -DAY },
           ]);
         });
 
         it(`keeps the one that leaves later when it is today's (${label})`, () => {
           const js = createRouter(pack(line([t(0, 30), t(0, 50)], [t(24, 15), t(24, 50)]))).plan(tie);
           expect(js).toHaveLength(1);
-          expect(js[0].legs).toEqual([{ type: "ride", routeId: "L", fromStop: "X", toStop: "Y", depart: t(0, 30), arrive: t(0, 50) }]);
+          expect(js[0].legs).toEqual([{ type: "ride", routeId: "L", fromStop: "X", toStop: "Y", stops: ["X", "Y"], depart: t(0, 30), arrive: t(0, 50) }]);
         });
       }
 

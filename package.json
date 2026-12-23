@@ -15,13 +15,14 @@
     "bench:search": "node --import tsx scripts/bench-search.ts",
     "bench:plan": "node --import tsx scripts/bench-plan.ts",
     "test": "vitest run",
+    "smoke": "node --import tsx scripts/smoke.ts",
     "typecheck": "tsc --noEmit",
     "check": "npm run typecheck && npm run lint && npm test",
     "audit:prod": "npm audit --omit=dev",
     "icons": "node --import tsx scripts/make-icons.ts",
     "predev": "npm run prepare:assets",
     "prebuild": "node scripts/copy-maplibre-worker.mjs && npm run gtfs:ingest -- --build",
-    "pretest": "node scripts/copy-maplibre-worker.mjs && npm run gtfs:ingest -- --sample",
+    "pretest": "node scripts/copy-maplibre-worker.mjs",
     "prepare:assets": "node scripts/copy-maplibre-worker.mjs && npm run gtfs:ingest"
   },
   "dependencies": {

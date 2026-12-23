@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { decodeNetwork, type NetworkFile } from "@/lib/model/network-file";
 import type { NetworkBundle, RegionId } from "@/lib/model/types";
-import { decodeStopDepartures, nextDepartures, stopFileName, type StopDeparturesFile } from "@/lib/schedule/departures";
+import { decodeStopDepartures, nextDepartures, dataFileName, type StopDeparturesFile } from "@/lib/schedule/departures";
 import type { ArrivalsSource } from "../types";
 
 // Every join below carries turbopackIgnore: Turbopack treats a path.join it can follow as a file
@@ -38,7 +38,7 @@ export const mockSource: ArrivalsSource = {
   async fetchArrivals(region, stopId, now) {
     const [network, file] = await Promise.all([
       loadNetwork(region),
-      readFile(join(/* turbopackIgnore: true */ DATA_DIR, region, "departures", stopFileName(stopId)), "utf8").then(
+      readFile(join(/* turbopackIgnore: true */ DATA_DIR, region, "departures", dataFileName(stopId)), "utf8").then(
         (t) => JSON.parse(t) as StopDeparturesFile,
       ),
     ]);

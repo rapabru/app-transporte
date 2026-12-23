@@ -7,7 +7,7 @@ import {
   decodeStopDepartures,
   encodeStopDepartures,
   nextDepartures,
-  stopFileName,
+  dataFileName,
 } from "./departures";
 
 // Instants are spelled in UTC (or through `ba`, a fixed UTC-3 offset), never with the Date
@@ -328,6 +328,6 @@ describe("stop departures files", () => {
   });
 
   it("produces URL-safe file names", () => {
-    expect(stopFileName("amba:sample:constitución")).toBe("amba__sample__constituci_n.json");
+    expect(dataFileName("amba:sample:constitución")).toBe("amba__sample__constituci_n.json");
   });
 });

@@ -1,8 +1,10 @@
 "use client";
 
 import { ChevronDown, MapPin, Search, X } from "lucide-react";
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { districtOf, lineName, lineRoute } from "@/lib/display";
 import { MODE_META } from "@/lib/model/modes";
+import type { SearchHit } from "@/lib/search";
 import type { NetworkBundle } from "@/lib/model/types";
 import { useAppStore } from "@/lib/state/store";
 import { listOptions, nextActiveIndex, useSearch, type ListNavKey, type SearchOption } from "./useSearch";
@@ -33,6 +35,20 @@ export default function SearchBox({ bundle }: { bundle?: NetworkBundle }) {
   const { modes, select } = useAppStore();
   const { hits, ms, phase } = useSearch(bundle, query, modes);
   const options = listOptions(hits, openLine);
+  // The index keeps the feed's codes, which are also searched; what is read here is their readable form.
+  const lines = useMemo(() => {
+    const agencies = new Map(bundle?.agencies.map((a) => [a.id, a.name]));
+    return new Map(
+      bundle?.routes.map((r) => [
+        r.id,
+        { name: lineName(r), detail: lineRoute(r) ?? [districtOf(r.longName), agencies.get(r.agencyId)].filter(Boolean).join(" · ") },
+      ]),
+    );
+  }, [bundle]);
+  const textOf = (hit: SearchHit) => {
+    if (hit.kind === "stop") return { name: hit.name, detail: `Líneas: ${hit.detail}` };
+    return (hit.kind === "route" && lines.get(hit.id)) || hit;
+  };
   const openHit = options.find((o) => o.key === openLine)?.hit;
 
   const hasQuery = query.trim() !== "";
@@ -107,7 +123,7 @@ export default function SearchBox({ bundle }: { bundle?: NetworkBundle }) {
 
   return (
     <div className="relative">
-      <div className="flex items-center rounded-xl bg-white shadow ring-1 ring-slate-200 focus-within:ring-2 focus-within:ring-sky-500">
+      <div className="flex items-center rounded-xl bg-white shadow ring-1 ring-slate-200 focus-within:ring-2 focus-within:ring-sky-600">
         <label className="flex min-w-0 flex-1 items-center gap-2 py-2 pl-3 pr-3">
           <Search className="size-4 shrink-0 text-slate-500" aria-hidden />
           <input
@@ -129,7 +145,7 @@ export default function SearchBox({ bundle }: { bundle?: NetworkBundle }) {
             placeholder="Buscar línea o estación"
             autoComplete="off"
             spellCheck={false}
-            className="w-full bg-transparent text-sm outline-none placeholder:text-slate-500"
+            className="w-full bg-transparent text-sm outline-hidden placeholder:text-slate-500"
           />
         </label>
         {query && (
@@ -140,7 +156,7 @@ export default function SearchBox({ bundle }: { bundle?: NetworkBundle }) {
               inputRef.current?.focus();
             }}
             aria-label="Borrar búsqueda"
-            className="mr-2 rounded-md p-1 text-slate-500 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+            className="mr-2 rounded-md p-1 text-slate-500 hover:text-slate-700 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-sky-600"
           >
             <X className="size-4" aria-hidden />
           </button>
@@ -159,6 +175,7 @@ export default function SearchBox({ bundle }: { bundle?: NetworkBundle }) {
             <ul id={listId} ref={listRef} role="listbox" aria-label="Resultados de búsqueda" className="max-h-80 overflow-y-auto">
               {options.map((option, i) => {
                 const { key, hit: h, line } = option;
+                const text = textOf(h);
                 const Icon = h.kind === "stop" ? MapPin : MODE_META[h.modes[0]].icon;
                 return (
                   <li
@@ -175,14 +192,14 @@ export default function SearchBox({ bundle }: { bundle?: NetworkBundle }) {
                       if (h.kind !== "line") inputRef.current?.blur();
                     }}
                     className={`flex cursor-pointer items-center gap-3 py-2 pr-3 ${line ? "pl-9" : "pl-3"} ${
-                      i === activeIndex ? "bg-sky-100 ring-2 ring-inset ring-sky-500" : "hover:bg-slate-50"
+                      i === activeIndex ? "bg-sky-100 ring-2 ring-inset ring-sky-600" : "hover:bg-slate-50"
                     }`}
                   >
                     <Icon className="size-4 shrink-0 text-slate-600" aria-hidden />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium">{h.name}</span>
+                      <span className="block truncate text-sm font-medium">{text.name}</span>
                       <span className="block truncate text-xs text-slate-600">
-                        {h.kind === "stop" ? `Líneas: ${h.detail}` : h.detail}
+                        {text.detail}
                       </span>
                     </span>
                     {h.kind === "line" && (

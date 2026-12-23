@@ -57,11 +57,19 @@ export default function StopReports({ region, stopId }: { region: RegionId; stop
     <div className="mt-4 border-t border-slate-100 pt-3">
       <div className="flex items-center justify-between">
         <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Reportes de la comunidad</h3>
-        <button onClick={() => { setOpen(!open); send.reset(); }} className="text-xs font-medium text-sky-700 hover:underline">
+        <button onClick={() => { setOpen(!open); send.reset(); }} aria-expanded={open} className="min-h-6 text-xs font-medium text-sky-700 hover:underline">
           {open ? "Cancelar" : "Reportar"}
         </button>
       </div>
 
+      {reports.isError && (
+        <p role="alert" className="mt-2 text-sm text-red-700">
+          No se pudieron cargar los reportes.{" "}
+          <button onClick={() => void reports.refetch()} className="font-medium underline">
+            Reintentar
+          </button>
+        </p>
+      )}
       {list && list.length > 0 && (
         <ul className="mt-2 space-y-1">
           {list.map((r) => (
@@ -77,7 +85,7 @@ export default function StopReports({ region, stopId }: { region: RegionId; stop
 
       {open &&
         (send.isSuccess ? (
-          <p className="mt-2 text-sm text-emerald-700">Gracias. Tu reporte se publica cuando lo revisemos.</p>
+          <p role="status" className="mt-2 text-sm text-emerald-700">Gracias. Tu reporte se publica cuando lo revisemos.</p>
         ) : (
           <form
             className="mt-2 space-y-2"
@@ -104,7 +112,8 @@ export default function StopReports({ region, stopId }: { region: RegionId; stop
               maxLength={NOTE_MAX}
               rows={2}
               placeholder="Detalle (opcional)"
-              className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm"
+              aria-label="Detalle (opcional)"
+              className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm placeholder:text-slate-500"
             />
             {send.isError && (
               <p role="alert" className="text-sm text-red-600">

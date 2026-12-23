@@ -1,6 +1,6 @@
 // Where the per-stop departure files are served from. They are most of the generated data
 // (hundreds of MB for the AMBA), so production can serve them from a public bucket instead of
-// the app's own /data, while network.json and routing.json stay with the app.
+// the app's own /data, while network.json, routing.json and lines/ stay with the app.
 
 import type { RegionId } from "@/lib/model/types";
 
