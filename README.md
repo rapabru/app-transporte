@@ -30,7 +30,7 @@ Variables de entorno: copiá `.env.example` a `.env.local` (todas son opcionales
 | `npm run gtfs:fetch [región]` | baja y descomprime los GTFS reales que declara cada conector (reusa el zip si el portal dice que no cambió; `--force` lo baja igual) |
 | `npm run gtfs:ingest [-- --sample\|--real]` | GTFS -> `public/data`; por defecto, reales donde estén bajados |
 | `npm run data:upload [-- región\|--dry-run]` | sube las salidas por parada a un bucket público de Supabase (ver "Despliegue") |
-| `npm run smoke` | prueba el build de producción en Chrome sin ventana: service worker (segunda visita y sin servidor), búsqueda, planificador y sin WebGL2. Antes, `npm run build`. Los viajes nocturnos necesitan los feeds reales; `CHROME_PATH` y `SMOKE_SHOTS=<carpeta>` son opcionales |
+| `npm run smoke` | prueba el build de producción en Chrome sin ventana: service worker (segunda visita y sin servidor), búsqueda, planificador, viaje en el mapa, panel de línea, pestañas y sin WebGL2. Antes, `npm run build`. Los viajes nocturnos necesitan los feeds reales; `CHROME_PATH` y `SMOKE_SHOTS=<carpeta>` son opcionales |
 | `npm run lint` / `typecheck` / `build` | como indican sus nombres |
 | `npm run audit:prod` | `npm audit` solo de dependencias de producción |
 | `npm run bench:ingest [filas]` | mide tiempo y memoria de la ingesta con un GTFS sintético grande |
@@ -318,7 +318,7 @@ menos de 2 minutos, y una segunda pasada sin cambios no sube nada.
 - Cabeceras en `next.config.ts`: política de seguridad de contenido (con `'unsafe-inline'` en scripts,
   porque Next no usa nonces aquí), `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`,
   COOP y HSTS (solo en producción). `/admin` y `/api/admin` salen con `noindex`.
-- CI (`.github/workflows/ci.yml`): typecheck, lint, tests con dos zonas horarias, build y auditoría de
+- CI (`.github/workflows/ci.yml`): typecheck, lint, tests con dos zonas horarias, build, smoke (con los datos de ejemplo) y auditoría de
   dependencias. Las acciones están fijadas por SHA, con la versión en un comentario; Dependabot las
   propone una vez por mes.
 - `npm audit --omit=dev` da 0 vulnerabilidades. Next 16.5.0 ya trae `postcss` 8.5.23, así que no hace falta
