@@ -29,6 +29,9 @@ jobs:
       - run: npm run lint
       # The build also generates public/data (see the prebuild script).
       - run: npm run build
+      # With the sample feeds (the real ones are not in the repo) it skips the night trips.
+      # Uses the Chrome that ubuntu-latest brings.
+      - run: npm run smoke
 
   test:
     name: Tests (TZ ${{ matrix.tz }})
