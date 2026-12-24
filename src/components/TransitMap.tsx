@@ -3,19 +3,25 @@
 import * as maplibregl from "maplibre-gl";
 import type { ExpressionSpecification, GeoJSONSource, StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { Protocol } from "pmtiles";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CONNECTORS } from "@/lib/connectors";
 import { useMoreShapes } from "@/lib/data/queries";
+import { BASEMAP_SOURCE, basemapStyle, OWN_BASEMAP_URL, withOverlays } from "@/lib/map/basemap";
 import { DENSE_NETWORK_STOPS, drawnModes, MAJOR_MODES, routeLines } from "@/lib/map/route-lines";
 import { tripGeoJson } from "@/lib/map/trip-lines";
 import type { NetworkBundle, Shape } from "@/lib/model/types";
 import { useAppStore } from "@/lib/state/store";
 
-// OpenFreeMap needs no API key; swap via env for MapTiler or self-hosted PMTiles.
+// OpenFreeMap needs no API key. It is the basemap without NEXT_PUBLIC_FILES_URL, and the fallback with it.
 const MAP_STYLE = process.env.NEXT_PUBLIC_MAP_STYLE ?? "https://tiles.openfreemap.org/styles/positron";
 
 // Copied by scripts/copy-maplibre-worker.mjs; versioned so upgrades bust caches.
 maplibregl.setWorkerUrl(`/vendor/maplibre-gl-worker.mjs?v=${maplibregl.getVersion()}`);
+
+if (OWN_BASEMAP_URL) maplibregl.addProtocol("pmtiles", new Protocol().tile);
+/** Tiles of our own basemap that may fail before giving up on it: one can be bad luck. */
+const MAX_FAILED_TILES = 3;
 
 // Plain background, used when the base style cannot be fetched (offline, blocked): without any
 // style the map never fires "load", and then no line or stop would be drawn at all.
@@ -107,14 +113,36 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
 
   useEffect(() => {
     const c = CONNECTORS[useAppStore.getState().region];
-    const map = new maplibregl.Map({ container: container.current!, style: MAP_STYLE, center: c.center, zoom: c.zoom, locale: SPANISH });
+    const firstStyle = OWN_BASEMAP_URL ? basemapStyle(OWN_BASEMAP_URL, window.location.origin) : MAP_STYLE;
+    const map = new maplibregl.Map({ container: container.current!, style: firstStyle, center: c.center, zoom: c.zoom, locale: SPANISH });
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
     let styleLoaded = false;
     let usingFallback = false;
     map.on("style.load", () => {
       styleLoaded = true;
     });
-    map.on("error", () => {
+    let removed = false;
+    let failedTiles = 0;
+    let ownBasemap = OWN_BASEMAP_URL !== null;
+    const leaveOwnBasemap = async () => {
+      ownBasemap = false;
+      let next = OFFLINE_STYLE;
+      try {
+        const res = await fetch(MAP_STYLE);
+        if (!res.ok) throw new Error(`${MAP_STYLE}: ${res.status}`);
+        next = (await res.json()) as StyleSpecification;
+      } catch {
+        if (!removed) setBaseOffline(true);
+      }
+      if (!removed) map.setStyle(withOverlays(next, map.getStyle()));
+    };
+    map.on("error", (e: maplibregl.ErrorEvent & { sourceId?: string; tile?: unknown }) => {
+      if (ownBasemap && e.sourceId === BASEMAP_SOURCE) {
+        // Without a connection the public basemap would fail too, and this one may still have some tiles.
+        if (e.tile && (!navigator.onLine || ++failedTiles < MAX_FAILED_TILES)) return;
+        void leaveOwnBasemap();
+        return;
+      }
       // Tile and sprite failures after the style is up are not this case; only a style that never arrived is.
       if (styleLoaded || usingFallback) return;
       usingFallback = true;
@@ -207,6 +235,7 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
     });
     mapRef.current = map;
     return () => {
+      removed = true;
       setReady(false);
       map.remove();
       mapRef.current = null;

@@ -3,7 +3,7 @@ import { decodeNetwork, decodeShapes, type EncodedShapes, type NetworkFile } fro
 import type { LineStopsFile } from "@/lib/lines/line-stops";
 import type { Departure, NetworkBundle, RegionId } from "@/lib/model/types";
 import { withDataVersion } from "@/lib/pwa/dataVersion";
-import { departuresPath } from "./departuresUrl";
+import { departuresPath } from "./filesUrl";
 import type { ArrivalsResponse } from "@/lib/realtime/types";
 import { decodeStopDepartures, dataFileName, type StopDeparturesFile } from "@/lib/schedule/departures";
 

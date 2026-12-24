@@ -1,14 +1,16 @@
-// Where the per-stop departure files are served from. They are most of the generated data
-// (hundreds of MB for the AMBA), so production can serve them from a public bucket instead of
-// the app's own /data, while network.json, routing.json and lines/ stay with the app.
+// Where the large files are served from, when it is not the app itself:
+//
+//   NEXT_PUBLIC_FILES_URL                the Worker that publishes the R2 bucket (see worker/). It
+//                                        serves the basemap.
+//   NEXT_PUBLIC_DEPARTURES_BASE_URL      a public bucket with only the per-stop departure files.
+//
+// The departures are most of the generated data (hundreds of MB for the AMBA). Without a bucket
+// they are served from the app's own /data, like network.json, routing.json and lines/ always are.
 
 import type { RegionId } from "@/lib/model/types";
 
-/**
- * The base URL that serves `<region>/departures/<file>`, without a trailing slash, or null to
- * use `/data/<region>/departures/<file>`. Only https URLs are accepted (http for localhost).
- */
-export function parseDeparturesBase(value: string | undefined | null): string | null {
+/** A base URL without its trailing slash, or null. Only https URLs are accepted (http for localhost). */
+export function parseBaseUrl(value: string | undefined | null): string | null {
   if (!value) return null;
   try {
     const url = new URL(value);
@@ -21,8 +23,9 @@ export function parseDeparturesBase(value: string | undefined | null): string | 
   }
 }
 
-/** NEXT_PUBLIC_DEPARTURES_BASE_URL, inlined at build time. */
-export const DEPARTURES_BASE = parseDeparturesBase(process.env.NEXT_PUBLIC_DEPARTURES_BASE_URL);
+// Both are inlined at build time, so each has to be written out in full.
+export const FILES_BASE = parseBaseUrl(process.env.NEXT_PUBLIC_FILES_URL);
+export const DEPARTURES_BASE = parseBaseUrl(process.env.NEXT_PUBLIC_DEPARTURES_BASE_URL);
 
 export function departuresPath(region: RegionId, file: string, base: string | null = DEPARTURES_BASE): string {
   return base ? `${base}/${region}/departures/${file}` : `/data/${region}/departures/${file}`;

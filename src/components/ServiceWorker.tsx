@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { DEPARTURES_BASE } from "@/lib/data/departuresUrl";
+import { DEPARTURES_BASE } from "@/lib/data/filesUrl";
 import { removeServiceWorkers } from "@/lib/pwa/devCleanup";
 
 /**

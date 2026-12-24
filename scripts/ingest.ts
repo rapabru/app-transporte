@@ -20,7 +20,7 @@
 
 import { join } from "node:path";
 import { CONNECTORS } from "../src/lib/connectors";
-import { parseDeparturesBase } from "../src/lib/data/departuresUrl";
+import { parseBaseUrl } from "../src/lib/data/filesUrl";
 import { type FeedSource, ingestRegion, selectFeeds } from "../src/lib/gtfs/pipeline";
 import { classifyValidity, describeValidity, formatGtfsDate, todayInBuenosAires } from "../src/lib/gtfs/validity";
 
@@ -28,7 +28,7 @@ const gtfsRoot = join(process.cwd(), "data", "gtfs");
 const outRoot = join(process.cwd(), "public", "data");
 const today = todayInBuenosAires();
 const remoteDepartures =
-  process.argv.includes("--build") && parseDeparturesBase(process.env.NEXT_PUBLIC_DEPARTURES_BASE_URL) !== null;
+  process.argv.includes("--build") && parseBaseUrl(process.env.NEXT_PUBLIC_DEPARTURES_BASE_URL) !== null;
 
 function feedSource(): FeedSource {
   if (process.argv.includes("--sample")) return "sample";

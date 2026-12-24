@@ -5,6 +5,9 @@
 //
 // Uses its own `next start` and a throwaway Chrome profile. CHROME_PATH overrides where Chrome is;
 // SMOKE_SHOTS=<dir> saves a screenshot per check. The night trips need the real AMBA feed.
+//
+// The checks of our own basemap need the files Worker running, and the same NEXT_PUBLIC_FILES_URL
+// for the build and for this script (see "Archivos en Cloudflare R2" in the README).
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -20,6 +23,7 @@ const CHROME_CANDIDATES = [
   process.env.PROGRAMFILES && join(process.env.PROGRAMFILES, "Google", "Chrome", "Application", "chrome.exe"),
 ];
 const SHOTS = process.env.SMOKE_SHOTS;
+const FILES_URL = process.env.NEXT_PUBLIC_FILES_URL?.replace(/\/+$/, "");
 /** Wednesday noon in Buenos Aires: night services and "mañana" depend on the day of the week. */
 const FAKE_NOW = Date.parse("2026-12-09T15:00:00Z");
 const TIMEOUT_MS = 20_000;
@@ -73,6 +77,8 @@ type CdpMessage = { id?: number; result?: unknown; error?: { message: string }; 
 class Browser {
   /** Uncaught exceptions and console errors, of the page and of its workers. */
   readonly errors: string[] = [];
+  /** Every request of the page and its workers since the last clear. */
+  readonly requests: string[] = [];
   private nextId = 0;
   private readonly pending = new Map<number, (m: CdpMessage) => void>();
 
@@ -102,6 +108,7 @@ class Browser {
     const browser = new Browser(socket, chrome, profile);
     await browser.send("Runtime.enable");
     await browser.send("Page.enable");
+    await browser.send("Network.enable");
     await browser.send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
     await browser.send("Page.addScriptToEvaluateOnNewDocument", {
       source: `{ const Real = Date, shift = ${FAKE_NOW} - Real.now();
@@ -128,6 +135,8 @@ class Browser {
     } else if (message.method === "Runtime.consoleAPICalled") {
       const { type, args } = params as { type: string; args: { value?: unknown; description?: string }[] };
       if (type === "error") this.errors.push(args.map((a) => a.description ?? String(a.value)).join(" "));
+    } else if (message.method === "Network.requestWillBeSent") {
+      this.requests.push((params as { request: { url: string } }).request.url);
     }
   }
 
@@ -424,7 +433,72 @@ async function plannerChecks(url: string) {
   }
 }
 
+/** Our own basemap, read from the files Worker, and what happens without it. */
+async function basemapChecks(url: string) {
+  const browser = await Browser.launch(SOFTWARE_WEBGL2);
+  const asked = (what: string) => browser.requests.filter((r) => r.startsWith(what)).length;
+  const settled = async () => {
+    for (let seen = -1; seen !== browser.requests.length; ) {
+      seen = browser.requests.length;
+      await sleep(1500);
+    }
+  };
+  const PUBLIC_MAP = "https://tiles.openfreemap.org/";
+  // The browser logs the requests this check blocks; the app must have no other error.
+  const ignoreBlocked = () => browser.errors.splice(0, Infinity, ...browser.errors.filter((e) => !/Failed to fetch|AJAXError/.test(e)));
+  const chooseTrip = async () => {
+    await planTrip(browser, "Constitución", CONSTITUCION);
+    await click(browser, "Ver en el mapa");
+    await until("se dibuja el viaje", async () => (await browser.text()).includes(TRIP_DRAWN));
+  };
+  try {
+    // A service worker would answer some requests on its own, and blocked URLs do not reach it.
+    await browser.send("Network.setBypassServiceWorker", { bypass: true });
+    await step(browser, "mapa propio: se dibuja sin el mapa público, con el crédito", async () => {
+      await browser.open(url);
+      await until("pide el mapa", async () => asked(`${FILES_URL}/maps/`) > 1);
+      await settled();
+      const opening = asked(FILES_URL!);
+      check((await browser.eval<string>(`document.querySelector(".maplibregl-ctrl-attrib").textContent`)).includes("OpenStreetMap"), "falta el crédito a OpenStreetMap");
+      await chooseTrip();
+      await settled();
+      check(asked(PUBLIC_MAP) === 0, "le pidió algo al mapa público");
+      return `pedidos al Worker: ${opening} al abrir, ${asked(FILES_URL!)} después de elegir un viaje`;
+    });
+    await step(browser, "mapa propio cortado a mitad de uso: sigue el público, con el viaje dibujado", async () => {
+      browser.requests.length = 0;
+      await browser.send("Network.setBlockedURLs", { urls: [`${FILES_URL}/*`] });
+      await browser.eval(`{ const s = document.querySelector('[aria-label="Región"]');
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(s, "cordoba");
+        s.dispatchEvent(new Event("change", { bubbles: true })); }`);
+      await until("pide el mapa público", async () => asked(PUBLIC_MAP) > 1);
+      await settled();
+      check(!(await browser.text()).includes("Mapa base no disponible"), "avisa que no hay mapa base");
+      ignoreBlocked();
+    });
+    await step(browser, "mapa propio caído al abrir: usa el público", async () => {
+      browser.requests.length = 0;
+      await browser.open(url);
+      await until("pide el mapa público", async () => asked(PUBLIC_MAP) > 1);
+      await chooseTrip();
+      await settled();
+      check(!(await browser.text()).includes("Mapa base no disponible"), "avisa que no hay mapa base");
+      ignoreBlocked();
+    });
+    await step(browser, "sin ninguno de los dos mapas: avisa y dibuja el viaje igual", async () => {
+      await browser.send("Network.setBlockedURLs", { urls: [`${FILES_URL}/*`, `${PUBLIC_MAP}*`] });
+      await browser.open(url);
+      await until("avisa", async () => (await browser.text()).includes("Mapa base no disponible"));
+      await chooseTrip();
+      ignoreBlocked();
+    });
+  } finally {
+    await browser.close();
+  }
+}
+
 async function main() {
+  if (FILES_URL) check(await fetch(FILES_URL).then((r) => r.status === 404, () => false), `no responde el Worker en ${FILES_URL}`);
   const [portA, portB] = [await freePort(), await freePort()];
   const apps = await Promise.all([startApp(portA), startApp(portB)]);
   try {
@@ -432,6 +506,7 @@ async function main() {
     await Promise.all([
       serviceWorkerChecks(`http://localhost:${portA}/`, () => stop(apps[0])),
       plannerChecks(`http://localhost:${portB}/`),
+      FILES_URL ? basemapChecks(`http://localhost:${portB}/`) : console.log("  SKIP  mapa propio: necesita NEXT_PUBLIC_FILES_URL"),
     ]);
   } finally {
     await Promise.all(apps.map(stop));
