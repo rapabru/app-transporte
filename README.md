@@ -254,6 +254,8 @@ Decisiones:
   de la segunda visita; sin conexión se muestra un aviso y los horarios programados de lo ya visto.
 - **Mapa sin conexión:** si el estilo del mapa base no se puede bajar, se dibujan las líneas y las paradas
   sobre un fondo liso y se avisa.
+  Con el mapa propio, el service worker guarda los pedazos ya vistos (hasta 600, además del índice del
+  mapa), así que lo recorrido sigue ahí. Al volver la conexión se piden los que faltaban.
 - **Sin WebGL2** (MapLibre lo necesita) o si el mapa falla al arrancar, se muestra un aviso en su lugar y el
   resto de la app sigue andando.
 - **Favoritos y viajes diarios** (paradas y pares origen→destino) se guardan en el navegador; lo leído se

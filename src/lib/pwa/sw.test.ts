@@ -94,6 +94,7 @@ interface FetchInit {
   mode?: string;
   destination?: string;
   method?: string;
+  cache?: string;
   headers?: Record<string, string>;
 }
 
@@ -126,6 +127,7 @@ function boot(swUrl = `${ORIGIN}/sw.js`) {
       method: init.method ?? "GET",
       mode: init.mode ?? "cors",
       destination: init.destination ?? "",
+      cache: init.cache ?? "default",
       headers: new Headers(init.headers),
     };
     let answer: Promise<Response> | undefined;
@@ -512,5 +514,83 @@ describe("service worker: departures served from a bucket", () => {
   it("ignores a base that is not https", async () => {
     const sw = bootWithBucket("http://abc.supabase.co/storage/v1/object/public/transito-datos");
     expect((await sw.request(versioned("http://abc.supabase.co/storage/v1/object/public/transito-datos/amba/departures/a.json", V1))).handled).toBe(false);
+  });
+});
+
+describe("service worker: our own basemap", () => {
+  const MAPS = "https://files.test/maps";
+  const MAP = `${MAPS}/transito-1.pmtiles`;
+  const bootWithMaps = () => boot(`${ORIGIN}/sw.js?maps=${encodeURIComponent(MAPS)}`);
+  type Sw = ReturnType<typeof boot>;
+
+  /** Answers ranges of `content` like the files Worker does. */
+  function publish(sw: Sw, content: string) {
+    let online = true;
+    sw.fetchSpy.mockImplementation(async (input) => {
+      if (!online) throw new TypeError("Failed to fetch");
+      const range = (input as unknown as { headers: Headers }).headers.get("range");
+      const [, start, end] = /^bytes=(\d+)-(\d+)$/.exec(range!)!.map(Number);
+      const headers = { ETag: '"m"', "Content-Range": `bytes ${start}-${end}/${content.length}` };
+      return new Response(content.slice(start, end + 1), { status: 206, headers });
+    });
+    return { goOffline: () => void (online = false) };
+  }
+  const part = (sw: Sw, start: number, end: number, map = MAP) => sw.request(map, { headers: { range: `bytes=${start}-${end}` } });
+  const stored = async (sw: Sw) => (await (await sw.caches.open("map-v2")).keys()).map(({ url }) => url.slice(MAPS.length + 1));
+
+  it("keeps each part seen and serves it offline as the same 206", async () => {
+    const sw = bootWithMaps();
+    const { goOffline } = publish(sw, "0123456789");
+    expect(await (await part(sw, 0, 3)).response!.text()).toBe("0123");
+    expect(await (await part(sw, 4, 6)).response!.text()).toBe("456");
+    goOffline();
+    const again = (await part(sw, 4, 6)).response!;
+    expect(again.status).toBe(206);
+    expect(again.headers.get("etag")).toBe('"m"');
+    expect(again.headers.get("content-range")).toBe("bytes 4-6/10");
+    expect(await again.text()).toBe("456");
+    expect(sw.fetchSpy).toHaveBeenCalledTimes(2);
+    expect((await part(sw, 7, 9)).response!.type).toBe("error");
+  });
+
+  it("forgets the previous map when a new one is opened", async () => {
+    const sw = bootWithMaps();
+    publish(sw, "0123456789");
+    await part(sw, 0, 3);
+    await part(sw, 4, 6);
+    const next = `${MAPS}/transito-2.pmtiles`;
+    await part(sw, 0, 3, next);
+    expect(await stored(sw)).toEqual(["transito-2.pmtiles?bytes=0-3"]);
+  });
+
+  it("caps the parts it keeps, but never drops the index that locates them", async () => {
+    const sw = bootWithMaps();
+    // Bytes 56 to 63 of a PMTiles file say where its tiles start: 100 here.
+    publish(sw, `${"x".repeat(56)}${String.fromCharCode(100)}${"\0".repeat(7)}${"x".repeat(2000)}`);
+    await part(sw, 0, 63);
+    await part(sw, 70, 80);
+    for (let i = 100; i < 705; i++) await part(sw, i, i);
+    const kept = await stored(sw);
+    expect(kept).toHaveLength(600);
+    expect(kept.slice(0, 3)).toEqual(["0-63", "70-80", "107-107"].map((range) => `transito-1.pmtiles?bytes=${range}`));
+  });
+
+  it("asks the network again when told to reload, and stays out of anything else", async () => {
+    const sw = bootWithMaps();
+    publish(sw, "0123456789");
+    await part(sw, 0, 3);
+    await sw.request(MAP, { headers: { range: "bytes=0-3" }, cache: "reload" });
+    expect(sw.fetchSpy).toHaveBeenCalledTimes(2);
+    expect((await sw.request(MAP)).handled).toBe(false);
+    expect((await sw.request(MAP, { headers: { range: "bytes=-5" } })).handled).toBe(false);
+    expect((await part(sw, 0, 3, "https://otro.test/maps/a.pmtiles")).handled).toBe(false);
+  });
+
+  it("keeps the map's fonts and icons, which the app serves", async () => {
+    const sw = boot();
+    sw.server.serve("/basemap/1/sprite.json", "{}");
+    await sw.request("/basemap/1/sprite.json");
+    sw.server.setOnline(false);
+    expect(await (await sw.request("/basemap/1/sprite.json")).response!.text()).toBe("{}");
   });
 });

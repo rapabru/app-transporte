@@ -19,7 +19,8 @@ const MAP_STYLE = process.env.NEXT_PUBLIC_MAP_STYLE ?? "https://tiles.openfreema
 // Copied by scripts/copy-maplibre-worker.mjs; versioned so upgrades bust caches.
 maplibregl.setWorkerUrl(`/vendor/maplibre-gl-worker.mjs?v=${maplibregl.getVersion()}`);
 
-if (OWN_BASEMAP_URL) maplibregl.addProtocol("pmtiles", new Protocol().tile);
+const pmtiles = new Protocol();
+if (OWN_BASEMAP_URL) maplibregl.addProtocol("pmtiles", pmtiles.tile);
 /** Tiles of our own basemap that may fail before giving up on it: one can be bad luck. */
 const MAX_FAILED_TILES = 3;
 
@@ -124,7 +125,7 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
     let removed = false;
     let failedTiles = 0;
     let ownBasemap = OWN_BASEMAP_URL !== null;
-    const leaveOwnBasemap = async () => {
+    const leaveOwnBasemap = async (opened: boolean) => {
       ownBasemap = false;
       let next = OFFLINE_STYLE;
       try {
@@ -132,6 +133,12 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
         if (!res.ok) throw new Error(`${MAP_STYLE}: ${res.status}`);
         next = (await res.json()) as StyleSpecification;
       } catch {
+        if (opened) {
+          // Neither works: the parts of ours already seen are better than a plain background.
+          ownBasemap = true;
+          failedTiles = 0;
+          return;
+        }
         if (!removed) setBaseOffline(true);
       }
       if (!removed) map.setStyle(withOverlays(next, map.getStyle()));
@@ -140,7 +147,7 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
       if (ownBasemap && e.sourceId === BASEMAP_SOURCE) {
         // Without a connection the public basemap would fail too, and this one may still have some tiles.
         if (e.tile && (!navigator.onLine || ++failedTiles < MAX_FAILED_TILES)) return;
-        void leaveOwnBasemap();
+        void leaveOwnBasemap(!!e.tile);
         return;
       }
       // Tile and sprite failures after the style is up are not this case; only a style that never arrived is.
@@ -149,6 +156,14 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
       setBaseOffline(true);
       map.setStyle(OFFLINE_STYLE);
     });
+    const retryBasemap = () => {
+      if (!ownBasemap) return;
+      // The library remembers a part of the index that failed to load as failed forever.
+      pmtiles.tiles.clear();
+      failedTiles = 0;
+      map.refreshTiles(BASEMAP_SOURCE);
+    };
+    window.addEventListener("online", retryBasemap);
     map.on("load", () => {
       map.addSource("routes", { type: "geojson", data: EMPTY });
       map.addSource("route-selected", { type: "geojson", data: EMPTY });
@@ -236,6 +251,7 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
     mapRef.current = map;
     return () => {
       removed = true;
+      window.removeEventListener("online", retryBasemap);
       setReady(false);
       map.remove();
       mapRef.current = null;

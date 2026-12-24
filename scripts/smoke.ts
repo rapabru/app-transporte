@@ -79,6 +79,8 @@ class Browser {
   readonly errors: string[] = [];
   /** Every request of the page and its workers since the last clear. */
   readonly requests: string[] = [];
+  /** Workers of the page, the service worker included. */
+  private readonly workers = new Set<string>();
   private nextId = 0;
   private readonly pending = new Map<number, (m: CdpMessage) => void>();
 
@@ -128,7 +130,11 @@ class Browser {
     }
     const params = message.params as never;
     if (message.method === "Target.attachedToTarget") {
-      void this.send("Runtime.enable", {}, (params as { sessionId: string }).sessionId);
+      const { sessionId } = params as { sessionId: string };
+      this.workers.add(sessionId);
+      void this.send("Runtime.enable", {}, sessionId);
+    } else if (message.method === "Target.detachedFromTarget") {
+      this.workers.delete((params as { sessionId: string }).sessionId);
     } else if (message.method === "Runtime.exceptionThrown") {
       const { exceptionDetails: d } = params as { exceptionDetails: { text: string; exception?: { description?: string } } };
       this.errors.push(d.exception?.description ?? d.text);
@@ -166,6 +172,16 @@ class Browser {
   async phone(on = true, height = 844) {
     if (on) await this.send("Emulation.setDeviceMetricsOverride", { width: 390, height, deviceScaleFactor: 2, mobile: true });
     else await this.send("Emulation.clearDeviceMetricsOverride");
+  }
+
+  /** Cuts the connection of the page and its workers. */
+  async offline() {
+    const cut = { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 };
+    for (const session of [undefined, ...this.workers]) {
+      // A worker without network of its own does not know the command.
+      await this.send("Network.enable", {}, session).catch(() => {});
+      await this.send("Network.emulateNetworkConditions", cut, session).catch(() => {});
+    }
   }
 
   async screenshot(name: string) {
@@ -533,6 +549,38 @@ async function basemapChecks(url: string) {
   }
 }
 
+/** The parts of our own basemap already seen, without a connection. */
+async function offlineMapChecks(url: string) {
+  const browser = await Browser.launch(SOFTWARE_WEBGL2);
+  const kept = () => browser.eval<number>(`caches.open("map-v2").then((c) => c.keys()).then((k) => k.length)`);
+  const settled = () =>
+    until("deja de guardar pedazos", async () => {
+      const before = await kept();
+      await sleep(1500);
+      return before > 3 && (await kept()) === before;
+    });
+  try {
+    await step(browser, "mapa propio sin conexión: queda lo ya visto", async () => {
+      await browser.open(url);
+      await until("el service worker toma la página", () => browser.eval<boolean>(`!!navigator.serviceWorker.controller`));
+      // The first visit may have loaded the map before the service worker was there.
+      await browser.open(url);
+      await settled();
+      await browser.offline();
+      await browser.open(url);
+      check(!(await browser.eval<boolean>("navigator.onLine")), "el navegador cree que hay conexión");
+      await sleep(3000);
+      const text = await browser.text();
+      check(text.includes("Sin conexión"), "no avisa que no hay conexión");
+      check(!text.includes("Mapa base no disponible"), "perdió el mapa base");
+      browser.errors.splice(0, Infinity, ...browser.errors.filter((e) => !/Failed to fetch|AJAXError|NetworkError/.test(e)));
+      return `${await kept()} pedazos guardados`;
+    });
+  } finally {
+    await browser.close();
+  }
+}
+
 async function main() {
   if (FILES_URL) check(await fetch(FILES_URL).then((r) => r.status === 404, () => false), `no responde el Worker en ${FILES_URL}`);
   const [portA, portB] = [await freePort(), await freePort()];
@@ -542,6 +590,7 @@ async function main() {
     await Promise.all([
       serviceWorkerChecks(`http://localhost:${portA}/`, () => stop(apps[0])),
       plannerChecks(`http://localhost:${portB}/`),
+      FILES_URL && offlineMapChecks(`http://localhost:${portB}/`),
       FILES_URL ? basemapChecks(`http://localhost:${portB}/`) : console.log("  SKIP  mapa propio: necesita NEXT_PUBLIC_FILES_URL"),
     ]);
   } finally {
