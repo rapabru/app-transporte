@@ -49,6 +49,9 @@ next-env.d.ts
 /data/gtfs/*/*
 !/data/gtfs/*/sample/
 
+# basemap cuts and the tool that makes them (npm run map:build)
+/data/maps/
+
 # supabase CLI local state
 /supabase/.temp
 /supabase/.branches

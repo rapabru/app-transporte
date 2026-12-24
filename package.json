@@ -11,6 +11,7 @@
     "gtfs:ingest": "node --import tsx scripts/ingest.ts",
     "gtfs:fetch": "node --import tsx scripts/fetch-gtfs.ts",
     "data:upload": "node --env-file-if-exists=.env.local --import tsx scripts/upload-departures.ts",
+    "map:build": "node --import tsx scripts/map-build.ts",
     "bench:ingest": "node --import tsx scripts/bench-ingest.ts",
     "bench:search": "node --import tsx scripts/bench-search.ts",
     "bench:plan": "node --import tsx scripts/bench-plan.ts",
