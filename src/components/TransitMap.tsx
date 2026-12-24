@@ -45,6 +45,8 @@ const STOP_LAYERS = ["stops", "stops-minor"] as const;
 const MAJOR_STOPS: ExpressionSpecification = ["==", ["get", "major"], 1];
 const MINOR_STOPS: ExpressionSpecification = ["==", ["get", "major"], 0];
 const MINOR_STOPS_MIN_ZOOM = 14;
+/** Loaded a little before they show, so they are there on arrival. */
+const MINOR_STOPS_LOAD_ZOOM = 12.5;
 
 function selectedRouteGeoJson(bundle: NetworkBundle, shapes: Shape[], routeId: string | null): GeoJSON.FeatureCollection {
   const route = bundle.routes.find((r) => r.id === routeId);
@@ -62,10 +64,11 @@ function selectedRouteGeoJson(bundle: NetworkBundle, shapes: Shape[], routeId: s
   };
 }
 
-function stopsGeoJson(bundle: NetworkBundle): GeoJSON.FeatureCollection {
+function stopsGeoJson(bundle: NetworkBundle, withMinor: boolean): GeoJSON.FeatureCollection {
+  const isMajor = (s: NetworkBundle["stops"][number]) => s.modes.some((m) => MAJOR_MODES.has(m));
   return {
     type: "FeatureCollection",
-    features: bundle.stops.map((s) => ({
+    features: (withMinor ? bundle.stops : bundle.stops.filter(isMajor)).map((s) => ({
       type: "Feature" as const,
       // GeoJSON properties are flattened by MapLibre; keep modes as a delimited string.
       properties: {
@@ -73,7 +76,7 @@ function stopsGeoJson(bundle: NetworkBundle): GeoJSON.FeatureCollection {
         name: s.name,
         modes: `|${s.modes.join("|")}|`,
         // Stations stay visible at every zoom; bus stops only up close on a big network.
-        major: s.modes.some((m) => MAJOR_MODES.has(m)) ? 1 : 0,
+        major: isMajor(s) ? 1 : 0,
       },
       geometry: { type: "Point" as const, coordinates: [s.lon, s.lat] },
     })),
@@ -106,6 +109,7 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const [ready, setReady] = useState(false);
+  const [near, setNear] = useState(false);
   const [baseOffline, setBaseOffline] = useState(false);
   const { region, modes, selection, trip } = useAppStore();
   const { data: moreShapes, isError: shapesFailed, refetch: retryShapes } = useMoreShapes(bundle, ready);
@@ -248,6 +252,13 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
       }
       setReady(true);
     });
+    const checkZoom = () => {
+      if (map.getZoom() < MINOR_STOPS_LOAD_ZOOM) return;
+      setNear(true);
+      map.off("zoom", checkZoom);
+    };
+    map.on("zoom", checkZoom);
+    checkZoom();
     mapRef.current = map;
     return () => {
       removed = true;
@@ -258,13 +269,16 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
     };
   }, []);
 
-  // Data: replace sources when the region bundle changes.
+  // Data: replace sources when the region bundle changes. Handing over the 43 thousand stops of the AMBA
+  // blocks a phone for some 300 ms, right when the search is about to answer, so the bus stops wait until
+  // the map is close enough to show them.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready || !bundle) return;
-    (map.getSource("stops") as GeoJSONSource).setData(stopsGeoJson(bundle));
-    map.setLayerZoomRange("stops-minor", bundle.stops.length > DENSE_NETWORK_STOPS ? MINOR_STOPS_MIN_ZOOM : 0, 24);
-  }, [bundle, ready]);
+    const dense = bundle.stops.length > DENSE_NETWORK_STOPS;
+    (map.getSource("stops") as GeoJSONSource).setData(stopsGeoJson(bundle, near || !dense));
+    map.setLayerZoomRange("stops-minor", dense ? MINOR_STOPS_MIN_ZOOM : 0, 24);
+  }, [bundle, near, ready]);
 
   useEffect(() => {
     const c = CONNECTORS[region];

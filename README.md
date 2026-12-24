@@ -79,6 +79,8 @@ Decisiones:
   `shapes.json`, que el mapa baja cuando la app ya está abierta, y el HTML pide `network.json` sin
   esperar al JavaScript. Con un celular simulado (CPU 4 veces más lenta, 9 Mbps), la red de AMBA queda
   lista en 1,9 s en vez de 3,2 y la búsqueda responde a los 2,3 s en vez de 3,3.
+  Las paradas de colectivo pasan al mapa recién al acercarse (zoom 12,5): entregarle las 43 mil lo traba
+  unos 300 ms.
 - **Pestañas de medios:** cada región muestra solo los medios que tiene (AMBA no tiene líneas interurbanas cargadas).
 - **Escape** cierra la parada o la línea abierta y, si no hay ninguna, el planificador.
 - **Panel de línea:** nombre legible ("Línea 152 · ramal A" en vez de "JNAMBA152", `lineName` en
