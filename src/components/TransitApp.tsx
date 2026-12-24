@@ -72,7 +72,12 @@ export default function TransitApp() {
     <main className="relative h-dvh w-full overflow-hidden bg-slate-100 text-slate-900">
       <h1 className="sr-only">Tránsito: transporte público en {CONNECTORS[region].label}</h1>
       {/* The controls come first in the DOM so keyboard users reach them before the map's many tab stops. */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex max-h-dvh flex-col gap-2 p-3 sm:max-w-md" data-map-cover>
+      <div
+        // On a phone it takes the whole width: it stops above the map's buttons and credits, which a long
+        // panel would hide while they still took the keyboard focus.
+        className="pointer-events-none absolute inset-x-0 top-0 z-10 flex max-h-dvh flex-col gap-2 p-3 max-sm:max-h-[calc(100dvh-9rem)] sm:max-w-md"
+        data-map-cover
+      >
         {/* Outside the scrolling area on purpose: the search results hang below this card, and a
             scroll container would clip them (or scroll the card out of view) instead of letting them overlap. */}
         <div className="pointer-events-auto relative z-20 flex shrink-0 flex-col gap-2 rounded-2xl bg-white/90 p-2 shadow backdrop-blur">

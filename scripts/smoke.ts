@@ -163,8 +163,8 @@ class Browser {
   }
 
   /** A phone 390 px wide; without arguments, back to the desktop window. */
-  async phone(on = true) {
-    if (on) await this.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  async phone(on = true, height = 844) {
+    if (on) await this.send("Emulation.setDeviceMetricsOverride", { width: 390, height, deviceScaleFactor: 2, mobile: true });
     else await this.send("Emulation.clearDeviceMetricsOverride");
   }
 
@@ -349,6 +349,28 @@ async function serviceWorkerChecks(url: string, stopApp: () => Promise<void>) {
       await sleep(SHOTS ? 3000 : 0);
       await browser.screenshot("viaje-en-el-mapa-390");
       await click(browser, "Ver las otras opciones");
+      await browser.phone(false);
+    });
+    await step(browser, "en el celular, un panel largo no tapa los botones ni los créditos del mapa", async () => {
+      await browser.phone();
+      await planTrip(browser, "Constitución", CONSTITUCION);
+      await search(browser, "La Plata", LA_PLATA);
+      await browser.eval(`[...document.querySelectorAll("[role=option]")].find((o) => ${LA_PLATA}.test(o.innerText.replace(/\\s+/g, " ").trim())).click()`);
+      await until("se abre la parada", async () => (await browser.text()).includes("PRÓXIMAS SALIDAS"));
+      for (const height of [844, 667]) {
+        await browser.phone(true, height);
+        await sleep(500);
+        const { covered, seen, long } = await browser.eval<{ covered: string[]; seen: number; long: boolean }>(`(() => {
+          const controls = [...document.querySelectorAll(".maplibregl-control-container :is(button, a, summary)")].filter((c) => c.getClientRects().length);
+          const covered = controls.filter((c) => { const r = c.getClientRects()[0]; return !c.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); });
+          const panel = document.querySelector("[data-map-cover] > .overflow-y-auto");
+          return { seen: controls.length, covered: covered.map((c) => c.ariaLabel || c.textContent), long: panel.scrollHeight > panel.clientHeight };
+        })()`);
+        check(long, `a ${height} px el panel entra entero: la prueba no prueba nada`);
+        check(seen >= 3, "no están los botones del mapa");
+        check(covered.length === 0, `a ${height} px quedan tapados: ${covered.join(", ")}`);
+      }
+      await browser.screenshot("panel-largo-390");
       await browser.phone(false);
     });
     // Both workers must be in the cache before the visits that read from it.
