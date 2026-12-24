@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { departuresPath, parseBaseUrl } from "./filesUrl";
+import { departuresBase, departuresPath, parseBaseUrl } from "./filesUrl";
 
 const BUCKET = "https://abc.supabase.co/storage/v1/object/public/transito-datos";
 
@@ -15,6 +15,15 @@ describe("parseBaseUrl", () => {
     for (const bad of [undefined, "", "not a url", "http://abc.supabase.co/x", "javascript:alert(1)", `${BUCKET}?a=1`, "https://u:p@x.co/y"]) {
       expect(parseBaseUrl(bad), String(bad)).toBeNull();
     }
+  });
+});
+
+describe("departuresBase", () => {
+  it("is the departures bucket if there is one, else the files Worker, else the app", () => {
+    expect(departuresBase(BUCKET, "https://files.test")).toBe(BUCKET);
+    expect(departuresBase(undefined, "https://files.test/")).toBe("https://files.test/data");
+    expect(departuresBase("", "https://files.test")).toBe("https://files.test/data");
+    expect(departuresBase(undefined, undefined)).toBeNull();
   });
 });
 

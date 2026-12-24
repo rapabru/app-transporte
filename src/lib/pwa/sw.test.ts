@@ -475,6 +475,16 @@ describe("service worker: departures served from a bucket", () => {
     expect(sw.fetchSpy).toHaveBeenCalledTimes(1);
   });
 
+  it("does the same with the files Worker, and leaves its maps alone", async () => {
+    const sw = bootWithBucket("https://files.test/data");
+    const stop = versioned("https://files.test/data/amba/departures/a.json", V1);
+    sw.server.serve("/data/amba/departures/a.json", "A");
+    await sw.request(stop);
+    sw.server.setOnline(false);
+    expect(await (await sw.request(stop)).response!.text()).toBe("A");
+    expect((await sw.request("https://files.test/maps/x.pmtiles", { headers: { range: "bytes=0-9" } })).handled).toBe(false);
+  });
+
   it("leaves unversioned bucket URLs, other paths and other buckets alone", async () => {
     const sw = bootWithBucket();
     for (const url of [

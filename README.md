@@ -29,7 +29,9 @@ Variables de entorno: copiá `.env.example` a `.env.local` (todas son opcionales
 | `npm test` | tests; no leen ni regeneran `public/data` (usan `data/gtfs`, y lo que generan va a carpetas temporales) |
 | `npm run gtfs:fetch [región]` | baja y descomprime los GTFS reales que declara cada conector (reusa el zip si el portal dice que no cambió; `--force` lo baja igual) |
 | `npm run gtfs:ingest [-- --sample\|--real]` | GTFS -> `public/data`; por defecto, reales donde estén bajados |
-| `npm run data:upload [-- región\|--dry-run]` | sube las salidas por parada a un bucket público de Supabase (ver "Despliegue") |
+| `npm run data:upload [-- región\|--dry-run\|--to=r2]` | sube las salidas por parada a un bucket: el público de Supabase o, con `--to=r2`, el de Cloudflare R2 (ver "Despliegue") |
+| `npm run map:build [-- --build=AAAAMMDD\|--dry-run]` | recorta el mapa base propio (AMBA, La Plata y Córdoba) en `data/maps`, sin versionar |
+| `npm run map:upload` | lo publica en Cloudflare R2 y deja a la app apuntando a él (`src/lib/map/basemap.json`) |
 | `npm run smoke` | prueba el build de producción en Chrome sin ventana: service worker (segunda visita y sin servidor), búsqueda, planificador, viaje en el mapa, panel de línea, pestañas y sin WebGL2. Antes, `npm run build`. Los viajes nocturnos necesitan los feeds reales; `CHROME_PATH` y `SMOKE_SHOTS=<carpeta>` son opcionales |
 | `npm run lint` / `typecheck` / `build` | como indican sus nombres |
 | `npm run audit:prod` | `npm audit` solo de dependencias de producción |
@@ -61,6 +63,8 @@ src/lib/search/                      índice MiniSearch, ejecutado en un Web Wor
 src/lib/realtime/                    caché con coalescencia y fuentes de llegadas
 src/lib/reports/, src/lib/server/    reportes de la comunidad y utilidades de servidor
 src/lib/pwa/, public/sw.js           service worker, versionado de datos, modo sin conexión
+worker/                              Worker de Cloudflare que publica el mapa y las salidas (proyecto aparte, con su lockfile)
+public/basemap/<versión>/            fuentes e íconos del mapa base propio
 src/components/                      mapa (MapLibre), búsqueda, planificador, panel de detalle
 ```
 
@@ -81,8 +85,12 @@ Decisiones:
   `src/lib/display.ts`) y las paradas en orden por sentido, de a tandas. Salen de `lines/<línea>.json`
   (0,6 KB con gzip en promedio) y no de `routing.json` (1,4 MB). Si la línea tiene servicios cortos o
   ramales, la lista los junta a todos y avisa que algunos servicios no pasan por todas.
-- **Mapa base:** OpenFreeMap (sin API key). Se cambia con `NEXT_PUBLIC_MAP_STYLE`; solo el
-  origen de esa URL se agrega a la política de seguridad de contenido.
+- **Mapa base:** OpenFreeMap (sin API key), que se cambia con `NEXT_PUBLIC_MAP_STYLE`. Con
+  `NEXT_PUBLIC_FILES_URL` la app usa su propio mapa (`src/lib/map/basemap.ts`): datos de OpenStreetMap
+  en un solo archivo PMTiles que el navegador lee por partes, con el estilo de Protomaps en los mismos
+  grises, nombres en castellano, y fuentes e íconos de la app. Si no se puede abrir, o fallan tres
+  pedazos con conexión, sigue OpenFreeMap sin perder las líneas, las paradas ni el viaje dibujado; si ese
+  tampoco responde, queda el fondo liso. Solo los orígenes de esas URL entran en la política de seguridad.
 - **Líneas en el mapa:** en una red grande (más de 2.000 paradas) los colectivos no se dibujan hasta tocar su
   pestaña, y una línea elegida se dibuja sola. Los tramos que comparten varias líneas del mismo color se
   dibujan una sola vez (en AMBA, 220 mil tramos de colectivo -> 61 mil).
@@ -287,7 +295,7 @@ Decisiones:
 ## Despliegue con datos reales
 
 Las salidas por parada de AMBA son 43 mil archivos (~474 MB): no conviene que viajen con el deploy.
-Se sirven desde un bucket público de Supabase Storage y el resto (`network.json`, `routing.json`,
+Se sirven desde un bucket público de Supabase Storage (o desde R2, ver "Archivos en Cloudflare R2") y el resto (`network.json`, `routing.json`,
 ~22 MB) sigue en la app.
 
 1. `npm run gtfs:fetch && npm run gtfs:ingest` en una máquina con los feeds.
@@ -314,6 +322,58 @@ salidas nuevas; con los mismos feeds el contenido es idéntico. Plan gratis de S
 almacenamiento y 5 GB + 5 GB (CDN) de tráfico por mes; cada parada consultada pesa ~11 KB en promedio.
 Probado contra un servidor que imita la API de Storage (con errores 503 al azar): 43.424 archivos en
 menos de 2 minutos, y una segunda pasada sin cambios no sube nada.
+
+## Archivos en Cloudflare R2
+
+El mapa base propio y las salidas por parada pueden servirse desde un bucket privado de R2, que publica un
+Worker de solo lectura (`worker/`). Así una pausa de Supabase solo afecta a los reportes.
+
+**El Worker** acepta GET y HEAD, con rangos (206), `ETag` y 304, y solo publica `maps/*.pmtiles` y
+`data/<región>/departures/*.json`; el resto del bucket responde 404. Los navegadores solo pueden leerlo desde
+los orígenes de `ALLOWED_ORIGINS` (`worker/wrangler.jsonc`) y desde localhost. No lleva claves: el
+bucket está vinculado.
+
+```bash
+cd worker
+npm ci
+npx wrangler login     # una sola vez, con la cuenta de Cloudflare que tiene el bucket
+npm run deploy         # imprime la URL https://transito-archivos.<cuenta>.workers.dev
+```
+
+**Para activarlo,** en el deploy de la app: `NEXT_PUBLIC_FILES_URL=<esa URL>` y un build nuevo. Desde ahí el
+mapa es el propio. Las salidas siguen en Supabase mientras exista `NEXT_PUBLIC_DEPARTURES_BASE_URL`, que
+tiene prioridad: al borrarla (y con otro build) pasan a R2. Para usar un dominio propio alcanza con
+cambiar `NEXT_PUBLIC_FILES_URL`. Si cambia el dominio de la app, hay que sumarlo a `ALLOWED_ORIGINS`.
+
+**Para actualizar los archivos** hacen falta `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID` y
+`R2_SECRET_ACCESS_KEY` en `.env.local`:
+
+- Mapa (un par de veces por año): `npm run map:build && npm run map:upload`, commit de `basemap.json` y deploy.
+  Son 73 MB. El nombre lleva la fecha y un hash, así que nunca se pisa el que está en uso.
+- Salidas: `npm run gtfs:ingest && npm run data:upload -- --to=r2`. Solo sube lo que cambió.
+
+**Límites del plan gratis:**
+
+| | Límite | Uso |
+| --- | --- | --- |
+| Pedidos al Worker | 100.000 por día | 14 al abrir el mapa; entre 44 y 76 si además se busca un viaje; 1 por parada consultada |
+| Escrituras en R2 | 1 millón por mes | 43.424 por cada subida completa de las salidas |
+| Lecturas de R2 | 10 millones por mes | a lo sumo una por pedido al Worker |
+| Espacio en R2 | 10 GB | 73 MB por mapa y 475 MB de salidas |
+
+El primero es el que manda: alcanza para unas 1.300 visitas diarias con viaje (o 7.000 que solo abran el
+mapa), sin contar lo que el navegador ya tiene guardado. Pasado el límite, el Worker responde con error
+hasta las 21:00 (medianoche UTC): el mapa vuelve solo a OpenFreeMap, pero las paradas no muestran horarios. El
+plan pago de Workers (US$ 5 por mes) incluye 10 millones de pedidos por mes. La caché en el borde ahorra lecturas de R2, no pedidos, y
+Cloudflare solo la garantiza con un dominio propio.
+
+**Para probarlo sin tocar el bucket real:**
+
+```bash
+cd worker && npm run seed && npm run dev      # bucket local con public/data y data/maps, en el puerto 8788
+NEXT_PUBLIC_FILES_URL=http://localhost:8788 npx next build
+NEXT_PUBLIC_FILES_URL=http://localhost:8788 npm run smoke    # suma las pruebas del mapa propio
+```
 
 ## Seguridad y calidad
 

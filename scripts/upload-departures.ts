@@ -1,15 +1,17 @@
-// Uploads public/data/<region>/departures/*.json to a public Supabase Storage bucket, so the
-// deploy does not have to carry them (hundreds of MB for the AMBA). The app reads them from
-// NEXT_PUBLIC_DEPARTURES_BASE_URL, which this script prints at the end.
+// Uploads public/data/<region>/departures/*.json to a bucket, so the deploy does not have to carry
+// them (hundreds of MB for the AMBA): the public Supabase Storage one, or the Cloudflare R2 one that
+// the Worker in worker/ publishes. At the end it prints the variable that makes the app read them.
 //
 //   npm run gtfs:ingest                      generate the files first
-//   npm run data:upload                      every region in public/data
+//   npm run data:upload                      every region in public/data, to Supabase
+//   npm run data:upload -- --to=r2           the same, to Cloudflare R2
 //   npm run data:upload -- amba              only these regions
 //   npm run data:upload -- --dry-run         say what would change, upload nothing
 //
-// Needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (the secret key: never in the browser), read
-// from the environment or .env.local. DATA_BUCKET picks the bucket (default transito-datos); it is
-// created public, JSON only, if it does not exist.
+// Supabase needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (the secret key: never in the browser);
+// DATA_BUCKET picks the bucket (default transito-datos), created public, JSON only, if it does not
+// exist. R2 needs R2_ACCOUNT_ID, R2_BUCKET, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY. All are read
+// from the environment or .env.local.
 //
 // Only files whose content changed are uploaded, and files of stops that no longer exist are
 // deleted. What was uploaded is recorded in <region>/departures-manifest.json in the bucket, which
@@ -19,11 +21,11 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { r2FromEnv } from "./lib/r2";
+import { failure, fetchWithRetries, pool } from "./lib/upload";
 
 const dataRoot = join(process.cwd(), "public", "data");
 const MANIFEST = "departures-manifest.json";
-const CONCURRENCY = 12;
-const ATTEMPTS = 4;
 /** Browsers keep a file this long; new data versions use a new ?v= URL anyway. */
 const CACHE_SECONDS = 3600;
 /** The largest AMBA stop file is ~200 KB, and the AMBA manifest ~2 MB. */
@@ -35,8 +37,21 @@ interface Manifest {
   files: Record<string, string>;
 }
 
+/** Where the files go. Paths are `<region>/...`; each bucket decides what it puts before them. */
+interface Destination {
+  concurrency: number;
+  prepare(): Promise<void>;
+  /** Null when there is none yet. */
+  manifest(path: string): Promise<Manifest | null>;
+  upload(path: string, body: Uint8Array): Promise<void>;
+  remove(paths: string[]): Promise<void>;
+  /** What to set in the deploy so the app reads from here. */
+  setting: string;
+}
+
 const args = process.argv.slice(2);
 const dryRun = args.includes("--dry-run");
+const to = args.find((arg) => arg.startsWith("--to="))?.slice("--to=".length) ?? "supabase";
 const onlyRegions = args.filter((arg) => !arg.startsWith("-"));
 
 function config() {
@@ -55,28 +70,9 @@ function config() {
 }
 type Config = NonNullable<ReturnType<typeof config>>;
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-/** fetch with retries on network errors, 429 and 5xx. */
-async function request(cfg: Config, path: string, init: RequestInit = {}): Promise<Response> {
+function request(cfg: Config, path: string, init: RequestInit = {}): Promise<Response> {
   const headers = { apikey: cfg.key, Authorization: `Bearer ${cfg.key}`, ...(init.headers as Record<string, string>) };
-  for (let attempt = 1; ; attempt++) {
-    try {
-      const res = await fetch(`${cfg.url}/storage/v1/${path}`, { ...init, headers });
-      if ((res.status === 429 || res.status >= 500) && attempt < ATTEMPTS) {
-        await sleep(500 * 2 ** attempt);
-        continue;
-      }
-      return res;
-    } catch (error) {
-      if (attempt >= ATTEMPTS) throw error;
-      await sleep(500 * 2 ** attempt);
-    }
-  }
-}
-
-async function failure(res: Response, what: string): Promise<Error> {
-  return new Error(`${what}: HTTP ${res.status} ${(await res.text()).slice(0, 300)}`);
+  return fetchWithRetries(`${cfg.url}/storage/v1/${path}`, () => ({ ...init, headers }));
 }
 
 async function ensureBucket(cfg: Config): Promise<void> {
@@ -104,68 +100,71 @@ async function ensureBucket(cfg: Config): Promise<void> {
   if (!created.ok) throw await failure(created, `crear el bucket ${cfg.bucket}`);
 }
 
-async function remoteManifest(cfg: Config | null, region: string): Promise<Manifest> {
-  const empty: Manifest = { version: 1, files: {} };
-  if (!cfg) return empty;
-  // A unique query string skips the CDN copy, which may be older than the last upload.
-  const res = await request(cfg, `object/${cfg.bucket}/${region}/${MANIFEST}?fresh=${Date.now()}`);
-  if (!res.ok) {
-    await res.body?.cancel();
-    return empty;
-  }
-  const manifest = (await res.json()) as Manifest;
-  return manifest?.version === 1 && manifest.files && typeof manifest.files === "object" ? manifest : empty;
-}
-
-async function upload(cfg: Config, path: string, body: Buffer | string): Promise<void> {
-  const res = await request(cfg, `object/${cfg.bucket}/${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-upsert": "true", "cache-control": `max-age=${CACHE_SECONDS}` },
-    body: typeof body === "string" ? body : new Uint8Array(body),
-  });
-  if (!res.ok) throw await failure(res, `subir ${path}`);
-  await res.body?.cancel();
-}
-
-async function remove(cfg: Config, paths: string[]): Promise<void> {
-  for (let i = 0; i < paths.length; i += 1000) {
-    const res = await request(cfg, `object/${cfg.bucket}`, {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prefixes: paths.slice(i, i + 1000) }),
-    });
-    if (!res.ok) throw await failure(res, "borrar archivos viejos");
-    await res.body?.cancel();
-  }
-}
-
-/** Runs `work` over `items` with at most CONCURRENCY at a time, reporting progress. */
-async function pool<T>(items: T[], label: string, work: (item: T) => Promise<void>): Promise<void> {
-  let next = 0;
-  let done = 0;
-  let lastReport = 0;
-  const worker = async () => {
-    while (next < items.length) {
-      const item = items[next++];
-      await work(item);
-      done++;
-      if (Date.now() - lastReport > 5000) {
-        lastReport = Date.now();
-        console.log(`  ${label}: ${done.toLocaleString("es-AR")} de ${items.length.toLocaleString("es-AR")}`);
+function supabase(cfg: Config): Destination {
+  return {
+    concurrency: 12,
+    prepare: () => ensureBucket(cfg),
+    async manifest(path) {
+      // A unique query string skips the CDN copy, which may be older than the last upload.
+      const res = await request(cfg, `object/${cfg.bucket}/${path}?fresh=${Date.now()}`);
+      if (res.ok) return (await res.json()) as Manifest;
+      await res.body?.cancel();
+      return null;
+    },
+    async upload(path, body) {
+      const res = await request(cfg, `object/${cfg.bucket}/${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-upsert": "true", "cache-control": `max-age=${CACHE_SECONDS}` },
+        body: new Uint8Array(body),
+      });
+      if (!res.ok) throw await failure(res, `subir ${path}`);
+      await res.body?.cancel();
+    },
+    async remove(paths) {
+      for (let i = 0; i < paths.length; i += 1000) {
+        const res = await request(cfg, `object/${cfg.bucket}`, {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prefixes: paths.slice(i, i + 1000) }),
+        });
+        if (!res.ok) throw await failure(res, "borrar archivos viejos");
+        await res.body?.cancel();
       }
-    }
+    },
+    setting: `NEXT_PUBLIC_DEPARTURES_BASE_URL=${cfg.url}/storage/v1/object/public/${cfg.bucket}`,
   };
-  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, items.length) }, worker));
+}
+
+function r2(): Destination {
+  const bucket = r2FromEnv();
+  const concurrency = 48;
+  return {
+    concurrency,
+    prepare: async () => {},
+    // The Worker publishes data/<region>/departures/, and nothing else under data/.
+    manifest: async (path) => ((await (await bucket.get(`data/${path}`))?.json()) as Manifest | undefined) ?? null,
+    upload: (path, body) => bucket.put(`data/${path}`, body, "application/json"),
+    remove: (paths) => pool(paths, concurrency, "borrados", (path) => bucket.remove(`data/${path}`)),
+    setting: "NEXT_PUBLIC_FILES_URL=<URL del Worker> (y sin NEXT_PUBLIC_DEPARTURES_BASE_URL, que tiene prioridad)",
+  };
+}
+
+/** Null for a dry run without credentials: then everything counts as new. */
+function destination(): Destination | null {
+  if (to === "r2") return r2();
+  if (to !== "supabase") throw new Error(`--to=${to}: tiene que ser supabase o r2`);
+  const cfg = config();
+  return cfg && supabase(cfg);
 }
 
 async function main() {
-  const cfg = config();
+  const bucket = destination();
   if (!existsSync(dataRoot)) throw new Error("No existe public/data: corré npm run gtfs:ingest");
   const regions = readdirSync(dataRoot).filter(
     (region) => (onlyRegions.length === 0 || onlyRegions.includes(region)) && existsSync(join(dataRoot, region, "network.json")),
   );
   if (regions.length === 0) throw new Error("No hay regiones para subir en public/data");
-  if (cfg && !dryRun) await ensureBucket(cfg);
+  if (!dryRun) await bucket?.prepare();
 
   for (const region of regions) {
     const dir = join(dataRoot, region, "departures");
@@ -178,24 +177,26 @@ async function main() {
       if (!name.endsWith(".json")) continue;
       local.files[name] = createHash("sha1").update(readFileSync(join(dir, name))).digest("hex").slice(0, 16);
     }
-    const remote = await remoteManifest(cfg, region);
+    const found = await bucket?.manifest(`${region}/${MANIFEST}`);
+    const remote: Manifest = found?.version === 1 && found.files && typeof found.files === "object" ? found : { version: 1, files: {} };
     const changed = Object.keys(local.files).filter((name) => remote.files[name] !== local.files[name]);
     const gone = Object.keys(remote.files).filter((name) => !(name in local.files));
     console.log(
       `[${region}] ${network.sample ? "datos de ejemplo" : "datos reales"}: ${Object.keys(local.files).length} archivos, ` +
         `${changed.length} para subir, ${gone.length} para borrar${dryRun ? " (simulación)" : ""}.`,
     );
-    if (dryRun || !cfg) continue;
+    if (dryRun || !bucket) continue;
 
-    await pool(changed, `[${region}] subidos`, (name) => upload(cfg, `${region}/departures/${name}`, readFileSync(join(dir, name))));
-    if (gone.length > 0) await remove(cfg, gone.map((name) => `${region}/departures/${name}`));
-    await upload(cfg, `${region}/${MANIFEST}`, JSON.stringify(local));
+    await pool(changed, bucket.concurrency, `[${region}] subidos`, (name) =>
+      bucket.upload(`${region}/departures/${name}`, readFileSync(join(dir, name))),
+    );
+    if (gone.length > 0) await bucket.remove(gone.map((name) => `${region}/departures/${name}`));
+    // Not when nothing changed: in R2 every write counts towards the monthly limit.
+    if (changed.length + gone.length > 0) await bucket.upload(`${region}/${MANIFEST}`, Buffer.from(JSON.stringify(local)));
     console.log(`[${region}] listo.`);
   }
 
-  if (cfg && !dryRun) {
-    console.log(`\nPoné en el entorno del deploy:\n  NEXT_PUBLIC_DEPARTURES_BASE_URL=${cfg.url}/storage/v1/object/public/${cfg.bucket}`);
-  }
+  if (bucket && !dryRun) console.log(`\nPoné en el entorno del deploy:\n  ${bucket.setting}`);
 }
 
 main().catch((error) => {
