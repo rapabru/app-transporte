@@ -52,3 +52,8 @@ next-env.d.ts
 # supabase CLI local state
 /supabase/.temp
 /supabase/.branches
+
+# files Worker (worker/): its own dependencies and the local bucket of `wrangler dev`
+/worker/node_modules
+/worker/.wrangler
+/worker/.dev.vars*

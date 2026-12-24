@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "transito-archivos",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "send_metrics": false,
+  "workers_dev": true,
+  "preview_urls": false,
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "transito" }],
+  "vars": {
+    // Origins of the app, separated by commas. localhost is always allowed.
+    "ALLOWED_ORIGINS": "https://app-transporte-eight.vercel.app"
+  }
+}

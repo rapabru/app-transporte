@@ -19,6 +19,7 @@ const eslintConfig = defineConfig([
     "**/*.tsbuildinfo",
     "public/vendor/**",
     "public/data/**",
+    "worker/.wrangler/**",
   ]),
 ]);
 
