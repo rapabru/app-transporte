@@ -290,3 +290,9 @@ export type BasemapName = keyof typeof BASEMAP_THEMES;
 
 /** The look everyone gets. */
 export const DEFAULT_BASEMAP: BasemapName = "clasico";
+
+/** The one asked for with `?estilo=<name>`, to compare them; the default for any other name. */
+export function basemapNamed(search: string): BasemapName {
+  const name = new URLSearchParams(search).get("estilo") ?? "";
+  return Object.hasOwn(BASEMAP_THEMES, name) ? (name as BasemapName) : DEFAULT_BASEMAP;
+}

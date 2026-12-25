@@ -14,6 +14,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { BASEMAP_THEMES, DEFAULT_BASEMAP } from "../src/lib/map/basemap-themes";
 
 const CHROME_CANDIDATES = [
   process.env.CHROME_PATH,
@@ -502,6 +503,25 @@ async function basemapChecks(url: string) {
       await settled();
       check(asked(PUBLIC_MAP) === 0, "le pidió algo al mapa público");
       return `pedidos al Worker: ${opening} al abrir, ${asked(FILES_URL!)} después de elegir un viaje`;
+    });
+    await step(browser, "?estilo=: cambia el mapa propio, y un nombre desconocido deja el de siempre", async () => {
+      // The colour of the open river, in the corner of the map that no panel covers.
+      const water = async (query: string) => {
+        await browser.open(`${url}${query}`);
+        await until("aparece el mapa", () => browser.eval<boolean>(`!!document.querySelector(".maplibregl-canvas")`));
+        await settled();
+        const clip = { x: 1150, y: 40, width: 1, height: 1, scale: 1 };
+        const { data } = (await browser.send("Page.captureScreenshot", { format: "png", clip })) as { data: string };
+        await browser.screenshot(`estilo-${query.replace(/\W+/g, "") || "por-defecto"}`);
+        return data;
+      };
+      const usual = await water("");
+      check((await water("?estilo=cualquiera")) === usual, "un nombre desconocido cambió el mapa");
+      const seen = new Set([usual]);
+      for (const name of Object.keys(BASEMAP_THEMES)) if (name !== DEFAULT_BASEMAP) seen.add(await water(`?estilo=${name}`));
+      check(seen.size === Object.keys(BASEMAP_THEMES).length, `solo se ven ${seen.size} estilos distintos`);
+      check(asked(PUBLIC_MAP) === 0, "le pidió algo al mapa público");
+      await browser.open(url);
     });
     if (!process.env.NEXT_PUBLIC_DEPARTURES_BASE_URL) {
       await step(browser, "horarios desde el Worker: una parada con salidas y una sin archivo", async () => {

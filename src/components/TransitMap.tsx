@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CONNECTORS } from "@/lib/connectors";
 import { useMoreShapes } from "@/lib/data/queries";
 import { BASEMAP_SOURCE, basemapStyle, OWN_BASEMAP_URL, withOverlays } from "@/lib/map/basemap";
-import { BASEMAP_THEMES, DEFAULT_BASEMAP } from "@/lib/map/basemap-themes";
+import { BASEMAP_THEMES, basemapNamed } from "@/lib/map/basemap-themes";
 import { DENSE_NETWORK_STOPS, drawnModes, MAJOR_MODES, routeLines } from "@/lib/map/route-lines";
 import { tripGeoJson } from "@/lib/map/trip-lines";
 import type { NetworkBundle, Shape } from "@/lib/model/types";
@@ -115,7 +115,7 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
   const [ready, setReady] = useState(false);
   const [near, setNear] = useState(false);
   const [baseOffline, setBaseOffline] = useState(false);
-  const basemap = DEFAULT_BASEMAP;
+  const [basemap] = useState(() => basemapNamed(window.location.search));
   const lineEdge = OWN_BASEMAP_URL ? BASEMAP_THEMES[basemap].lineEdge : undefined;
   const { region, modes, selection, trip } = useAppStore();
   const { data: moreShapes, isError: shapesFailed, refetch: retryShapes } = useMoreShapes(bundle, ready);

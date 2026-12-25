@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { basemapStyle } from "./basemap";
-import { BASEMAP_THEMES, type BasemapName } from "./basemap-themes";
+import { BASEMAP_THEMES, type BasemapName, basemapNamed, DEFAULT_BASEMAP } from "./basemap-themes";
 
 const NAMES = Object.keys(BASEMAP_THEMES) as BasemapName[];
 const NEW = NAMES.filter((name) => name !== "clasico");
@@ -86,5 +86,12 @@ describe.each(NEW)("colours of %s", (name) => {
         expect(seen, `${line} over ${under}`).toBeGreaterThan(8);
       }
     }
+  });
+});
+
+describe("basemapNamed", () => {
+  it("takes the style from the address, and the default for a name that is not one", () => {
+    for (const name of NAMES) expect(basemapNamed(`?estilo=${name}`)).toBe(name);
+    for (const search of ["", "?estilo=", "?estilo=Noche", "?estilo=constructor", "?otra=noche"]) expect(basemapNamed(search), search).toBe(DEFAULT_BASEMAP);
   });
 });
