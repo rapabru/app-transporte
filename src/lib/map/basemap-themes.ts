@@ -196,8 +196,11 @@ const QUIET_NAMES = {
       "text-variable-anchor-offset": ASIDE,
     },
   },
-  // Without the streams and storm drains that run underground.
-  water_waterway_label: { filter: ["all", ["in", "kind", "river", "stream"], ["!has", "tunnel"]] },
+  // Without the streams and storm drains that run underground: the map only tells them by their level, from zoom 14.
+  water_waterway_label: {
+    minzoom: 14,
+    filter: ["all", ["in", "kind", "river", "stream"], ["any", ["!has", "layer"], [">=", "layer", 0]]],
+  },
 } satisfies Record<string, LayerChange>;
 
 /**
@@ -273,7 +276,8 @@ const stationNames = (color: string, halo: string): LayerSpecification => ({
     "text-size": ["interpolate", ["linear"], ["zoom"], 13, 11, 17, 14],
     "text-max-width": 8,
     "text-variable-anchor": ["top", "bottom", "left", "right"],
-    "text-radial-offset": 0.8,
+    // Past the room that the station itself takes.
+    "text-radial-offset": 1.3,
     "symbol-sort-key": ["get", "min_zoom"],
   },
   paint: { "text-color": color, "text-halo-color": halo, "text-halo-width": 1.5 },
