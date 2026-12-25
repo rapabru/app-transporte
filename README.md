@@ -32,6 +32,7 @@ Variables de entorno: copiá `.env.example` a `.env.local` (todas son opcionales
 | `npm run data:upload [-- región\|--dry-run\|--to=r2]` | sube las salidas por parada a un bucket: el público de Supabase o, con `--to=r2`, el de Cloudflare R2 (ver "Despliegue") |
 | `npm run map:build [-- --build=AAAAMMDD\|--dry-run]` | recorta el mapa base propio (AMBA, La Plata y Córdoba) en `data/maps`, sin versionar |
 | `npm run map:upload` | lo publica en Cloudflare R2 y deja a la app apuntando a él (`src/lib/map/basemap.json`) |
+| `npm run bocas:build -- --fecha=AAAA-MM-DD [archivo]` | baja las bocas de subte de la Ciudad y arma `public/bocas/subte.json`, que se versiona; la fecha es la de última actualización que muestra el portal |
 | `npm run smoke` | prueba el build de producción en Chrome sin ventana: service worker (segunda visita y sin servidor), búsqueda, planificador, viaje en el mapa, panel de línea, pestañas y sin WebGL2; con el mapa propio, también sus estilos. Antes, `npm run build`. Los viajes nocturnos necesitan los feeds reales; `CHROME_PATH` y `SMOKE_SHOTS=<carpeta>` son opcionales |
 | `npm run lint` / `typecheck` / `build` | como indican sus nombres |
 | `npm run audit:prod` | `npm audit` solo de dependencias de producción |
@@ -57,6 +58,7 @@ scripts/ingest.ts                    GTFS -> public/data/<región>/
 src/lib/model/types.ts               modelo normalizado (Agency, Route, Stop, Trip, NetworkValidity…)
 src/lib/gtfs/                        parser CSV en streaming, normalización, vigencia
 src/lib/connectors/<región>/         feeds reales y de ejemplo de cada región, y cómo clasificar sus líneas
+src/lib/entrances/                   bocas de subte: del GeoJSON de la Ciudad a public/bocas/subte.json
 src/lib/schedule/                    calendarios, feriados, próximas salidas y zonas horarias
 src/lib/routing/                     RAPTOR y combinación de días de servicio
 src/lib/search/                      índice MiniSearch, ejecutado en un Web Worker
