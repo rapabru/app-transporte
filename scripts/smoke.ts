@@ -14,7 +14,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { EntrancesFile } from "../src/lib/entrances/entrances";
 import { BASEMAP_THEMES, DEFAULT_BASEMAP } from "../src/lib/map/basemap-themes";
+import { decodeNetwork, type NetworkFile } from "../src/lib/model/network-file";
 
 const CHROME_CANDIDATES = [
   process.env.CHROME_PATH,
@@ -410,6 +412,88 @@ async function serviceWorkerChecks(url: string, stopApp: () => Promise<void>) {
   }
 }
 
+/** Pixels from one place to another on the map at zoom 15. */
+function pixelsAtZoom15(from: { lon: number; lat: number }, to: { lon: number; lat: number }) {
+  const world = 512 * 2 ** 15;
+  const x = (lon: number) => ((lon + 180) / 360) * world;
+  const y = (lat: number) => ((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * world;
+  return { x: x(to.lon) - x(from.lon), y: y(to.lat) - y(from.lat) };
+}
+
+/** The subway entrances: only up close, what happens when they do not load, and the panel of one. */
+async function entranceChecks(url: string) {
+  const browser = await Browser.launch(SOFTWARE_WEBGL2);
+  const asked = () => browser.requests.filter((r) => r.includes("/bocas/")).length;
+  const credit = async () => (await browser.eval<string>(`document.querySelector(".maplibregl-ctrl-attrib")?.textContent ?? ""`)).includes("Bocas de subte: Ciudad de Buenos Aires");
+  const FAILED = "No se pudieron cargar las bocas de subte";
+  const { stops } = decodeNetwork(JSON.parse(readFileSync(join("public", "data", "amba", "network.json"), "utf8")) as NetworkFile);
+  const station = stops.find((s) => s.name === "Lavalle" && s.modes.includes("subte"));
+  const { entrances } = JSON.parse(readFileSync(join("public", "bocas", "subte.json"), "utf8")) as EntrancesFile;
+  const entrance = entrances.find((e) => e.line === "C" && e.station === "Lavalle");
+  try {
+    // Blocked URLs do not reach a service worker.
+    await browser.send("Network.setBypassServiceWorker", { bypass: true });
+    await browser.send("Network.setBlockedURLs", { urls: ["*/bocas/*"] });
+    await step(browser, "bocas de subte: no se piden al abrir y, si fallan al acercarse, avisa", async () => {
+      check(station !== undefined && entrance !== undefined, "no está Lavalle, de la línea C");
+      await browser.open(url);
+      await until("aparece el mapa", () => browser.eval<boolean>(`!!document.querySelector(".maplibregl-canvas")`));
+      await sleep(3000);
+      const match = /^Lavalle Líneas: C\b/i;
+      const index = (await search(browser, "Lavalle", match)).findIndex((o) => match.test(o));
+      await browser.eval(`document.querySelectorAll("[role=option]")[${index}].click()`);
+      // Longer than the flight to the station, which ends at zoom 14.
+      await sleep(2000);
+      check(asked() === 0, "las pidió antes de acercarse");
+      await browser.eval(`document.querySelector('section [aria-label="Cerrar"]').click()`);
+      await browser.eval(`document.querySelector('[aria-label="Acercar"]').click()`);
+      await until("avisa que fallaron", async () => (await browser.text()).includes(FAILED));
+      check(!(await credit()), "muestra el crédito de una capa que no está");
+      browser.errors.splice(0, Infinity, ...browser.errors.filter((e) => !/Failed to fetch/.test(e)));
+    });
+    await step(browser, "bocas de subte: Reintentar las trae, con el crédito a la Ciudad", async () => {
+      await browser.send("Network.setBlockedURLs", { urls: [] });
+      await click(browser, "Reintentar");
+      await until("aparece el crédito", credit);
+      check(!(await browser.text()).includes(FAILED), "sigue el aviso");
+    });
+    await step(browser, "bocas de subte: tocar una abre su panel, y Escape lo cierra", async () => {
+      const middle = await browser.eval<{ x: number; y: number }>(`(() => { const r = document.querySelector(".maplibregl-canvas").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      const away = pixelsAtZoom15(station!, entrance!);
+      const at = { x: middle.x + away.x, y: middle.y + away.y, button: "left", clickCount: 1 };
+      const panel = () => browser.eval<string>(`[...document.querySelectorAll("section")].map((s) => s.innerText.replace(/\\s+/g, " ")).find((t) => t.startsWith("Boca de ")) ?? ""`);
+      const text = await until("se abre el panel", async () => {
+        await browser.send("Input.dispatchMouseEvent", { ...at, type: "mousePressed" });
+        await browser.send("Input.dispatchMouseEvent", { ...at, type: "mouseReleased" });
+        await sleep(300);
+        return panel();
+      });
+      check(text.startsWith("Boca de Lavalle") && text.includes("Subte línea C"), `el panel dice: ${text}`);
+      check(text.includes(entrance!.address), `no es la boca que se tocó: ${text}`);
+      for (const kind of ["Ascensor", "Escalera mecánica", "Rampa"]) check(new RegExp(`${kind}: (sí|no)`).test(text), `falta "${kind}": ${text}`);
+      await sleep(SHOTS ? 3000 : 0);
+      await browser.screenshot("boca-escritorio");
+      if (SHOTS) {
+        await browser.phone();
+        await sleep(3000);
+        await browser.screenshot("boca-390");
+        await browser.phone(false);
+      }
+      await browser.eval(`document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+      await until("Escape lo cierra", async () => !(await panel()));
+      return text;
+    });
+    await step(browser, "bocas de subte: sin la pestaña Subte no se ven", async () => {
+      await click(browser, "Tren");
+      await until("se va el crédito", async () => !(await credit()));
+      await click(browser, "Tren");
+      await until("vuelve", credit);
+    });
+  } finally {
+    await browser.close();
+  }
+}
+
 async function plannerChecks(url: string) {
   const browser = await Browser.launch(NO_WEBGL2);
   try {
@@ -624,6 +708,7 @@ async function main() {
     await Promise.all([
       serviceWorkerChecks(`http://localhost:${portA}/`, () => stop(apps[0])),
       plannerChecks(`http://localhost:${portB}/`),
+      entranceChecks(`http://localhost:${portB}/`),
       FILES_URL && offlineMapChecks(`http://localhost:${portB}/`),
       FILES_URL ? basemapChecks(`http://localhost:${portB}/`) : console.log("  SKIP  mapa propio: necesita NEXT_PUBLIC_FILES_URL"),
     ]);

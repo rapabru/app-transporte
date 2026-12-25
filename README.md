@@ -33,7 +33,7 @@ Variables de entorno: copiá `.env.example` a `.env.local` (todas son opcionales
 | `npm run map:build [-- --build=AAAAMMDD\|--dry-run]` | recorta el mapa base propio (AMBA, La Plata y Córdoba) en `data/maps`, sin versionar |
 | `npm run map:upload` | lo publica en Cloudflare R2 y deja a la app apuntando a él (`src/lib/map/basemap.json`) |
 | `npm run bocas:build -- --fecha=AAAA-MM-DD [archivo]` | baja las bocas de subte de la Ciudad y arma `public/bocas/subte.json`, que se versiona; la fecha es la de última actualización que muestra el portal |
-| `npm run smoke` | prueba el build de producción en Chrome sin ventana: service worker (segunda visita y sin servidor), búsqueda, planificador, viaje en el mapa, panel de línea, pestañas y sin WebGL2; con el mapa propio, también sus estilos. Antes, `npm run build`. Los viajes nocturnos necesitan los feeds reales; `CHROME_PATH` y `SMOKE_SHOTS=<carpeta>` son opcionales |
+| `npm run smoke` | prueba el build de producción en Chrome sin ventana: service worker (segunda visita y sin servidor), búsqueda, planificador, viaje en el mapa, panel de línea, bocas de subte, pestañas y sin WebGL2; con el mapa propio, también sus estilos. Antes, `npm run build`. Los viajes nocturnos necesitan los feeds reales; `CHROME_PATH` y `SMOKE_SHOTS=<carpeta>` son opcionales |
 | `npm run lint` / `typecheck` / `build` | como indican sus nombres |
 | `npm run audit:prod` | `npm audit` solo de dependencias de producción |
 | `npm run bench:ingest [filas]` | mide tiempo y memoria de la ingesta con un GTFS sintético grande |
@@ -84,7 +84,7 @@ Decisiones:
   Las paradas de colectivo pasan al mapa recién al acercarse (zoom 12,5): entregarle las 43 mil lo traba
   unos 300 ms.
 - **Pestañas de medios:** cada región muestra solo los medios que tiene (AMBA no tiene líneas interurbanas cargadas).
-- **Escape** cierra la parada o la línea abierta y, si no hay ninguna, el planificador.
+- **Escape** cierra la parada, la línea o la boca abierta y, si no hay ninguna, el planificador.
 - **Panel de línea:** nombre legible ("Línea 152 · ramal A" en vez de "JNAMBA152", `lineName` en
   `src/lib/display.ts`) y las paradas en orden por sentido, de a tandas. Salen de `lines/<línea>.json`
   (0,6 KB con gzip en promedio) y no de `routing.json` (1,4 MB). Si la línea tiene servicios cortos o
@@ -109,6 +109,8 @@ Decisiones:
   color y la letra de su línea; las que son solo salida y la que figura cerrada van más claras. El archivo
   (`public/bocas/subte.json`, 65 KB) se pide recién al llegar a zoom 14,5, y el crédito a la Ciudad aparece solo
   mientras la capa se ve. Una pestaña de medios que no incluye Subte las oculta.
+  Al tocar una se abre su panel (`EntrancePanel.tsx`): línea, estación, hacia dónde van los trenes, dirección,
+  ascensor, escalera mecánica, rampa y si cierra el fin de semana.
 - **Zona horaria:** los horarios se interpretan y se muestran en la zona de la agencia
   (por defecto `America/Argentina/Buenos_Aires`), no en la del dispositivo.
 

@@ -9,7 +9,7 @@ import { CONNECTORS } from "@/lib/connectors";
 import { useEntrances, useMoreShapes } from "@/lib/data/queries";
 import { BASEMAP_SOURCE, basemapStyle, OWN_BASEMAP_URL, withOverlays } from "@/lib/map/basemap";
 import { BASEMAP_STORAGE_KEY, BASEMAP_THEMES, type BasemapName, type BasemapTheme, basemapNamed, NORMAL_BASEMAP } from "@/lib/map/basemap-themes";
-import { ENTRANCES_CREDIT, ENTRANCES_LOAD_ZOOM, ENTRANCES_SOURCE, entranceLayers, entrancesGeoJson } from "@/lib/map/entrance-layer";
+import { ENTRANCES_CREDIT, ENTRANCES_LOAD_ZOOM, ENTRANCES_MIN_ZOOM, ENTRANCES_SOURCE, entranceLayers, entrancesGeoJson } from "@/lib/map/entrance-layer";
 import { DENSE_NETWORK_STOPS, drawnModes, MAJOR_MODES, routeLines } from "@/lib/map/route-lines";
 import { tripGeoJson } from "@/lib/map/trip-lines";
 import type { NetworkBundle, Shape } from "@/lib/model/types";
@@ -374,6 +374,13 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
         map.on("mouseenter", layer, () => (map.getCanvas().style.cursor = "pointer"));
         map.on("mouseleave", layer, () => (map.getCanvas().style.cursor = ""));
       }
+      // After the stops: where an entrance covers one, both hear the click and the last to choose wins.
+      map.on("click", "entrances", (e) => {
+        const id = e.features?.[0]?.properties?.id;
+        if (id) useAppStore.getState().select({ kind: "entrance", id });
+      });
+      map.on("mouseenter", "entrances", () => (map.getCanvas().style.cursor = "pointer"));
+      map.on("mouseleave", "entrances", () => (map.getCanvas().style.cursor = ""));
       setReady(true);
     });
     const checkZoom = () => {
@@ -448,6 +455,15 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
     const stop = selection?.kind === "stop" && bundle.stops.find((s) => s.id === selection.id);
     if (stop) map.flyTo({ center: [stop.lon, stop.lat], zoom: Math.max(map.getZoom(), 14), duration: 600 });
   }, [selection, bundle, ready]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    const id = selection?.kind === "entrance" ? selection.id : "";
+    map.setFilter("entrances-selected", ["==", ["get", "id"], id]);
+    const entrance = id && entrances?.entrances.find((e) => e.id === id);
+    if (entrance) map.flyTo({ center: [entrance.lon, entrance.lat], zoom: Math.max(map.getZoom(), ENTRANCES_MIN_ZOOM), duration: 600 });
+  }, [selection, entrances, ready]);
 
   // The selected route is drawn on its own, so a bus line shows even while the rest of the buses are off.
   const framedRoute = useRef<typeof selection>(null);

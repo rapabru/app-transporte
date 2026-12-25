@@ -13,6 +13,7 @@ import { useFavorites } from "@/lib/state/favorites";
 import { useAppStore } from "@/lib/state/store";
 import { supportsWebGL2 } from "@/lib/webgl";
 import DetailPanel from "./DetailPanel";
+import EntrancePanel from "./EntrancePanel";
 import FeedValidityBanner from "./FeedValidityBanner";
 import MapBoundary from "./MapBoundary";
 import MapUnavailable from "./MapUnavailable";
@@ -42,7 +43,7 @@ export default function TransitApp() {
   const trips = useFavorites((s) => s.trips).filter((t) => t.region === region);
   const online = useOnline();
 
-  // Escape closes the open stop or line and, with none open, the planner.
+  // Escape closes the open stop, line or entrance and, with none open, the planner.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       // The search box keeps Escape for its list and its text, and a field being filled in is not thrown away.
@@ -185,6 +186,7 @@ export default function TransitApp() {
           )}
           {network.data && <RoutePlanner bundle={network.data} />}
           {network.data && <DetailPanel bundle={network.data} />}
+          {network.data && <EntrancePanel bundle={network.data} />}
         </div>
       </div>
 
