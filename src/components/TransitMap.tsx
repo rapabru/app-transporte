@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CONNECTORS } from "@/lib/connectors";
 import { useMoreShapes } from "@/lib/data/queries";
 import { BASEMAP_SOURCE, basemapStyle, OWN_BASEMAP_URL, withOverlays } from "@/lib/map/basemap";
-import { BASEMAP_THEMES, basemapNamed } from "@/lib/map/basemap-themes";
+import { BASEMAP_THEMES, type BasemapTheme, basemapNamed } from "@/lib/map/basemap-themes";
 import { DENSE_NETWORK_STOPS, drawnModes, MAJOR_MODES, routeLines } from "@/lib/map/route-lines";
 import { tripGeoJson } from "@/lib/map/trip-lines";
 import type { NetworkBundle, Shape } from "@/lib/model/types";
@@ -116,7 +116,7 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
   const [near, setNear] = useState(false);
   const [baseOffline, setBaseOffline] = useState(false);
   const [basemap] = useState(() => basemapNamed(window.location.search));
-  const lineEdge = OWN_BASEMAP_URL ? BASEMAP_THEMES[basemap].lineEdge : undefined;
+  const { clearStations, lineEdge }: Partial<BasemapTheme> = OWN_BASEMAP_URL ? BASEMAP_THEMES[basemap] : {};
   const { region, modes, selection, trip } = useAppStore();
   const { data: moreShapes, isError: shapesFailed, refetch: retryShapes } = useMoreShapes(bundle, ready);
   const shapes = useMemo(() => [...(bundle?.shapes ?? []), ...(moreShapes ?? [])], [bundle, moreShapes]);
@@ -219,6 +219,21 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
           },
         });
       }
+      if (clearStations) {
+        map.addLayer({
+          // Never seen: circles do not push names away, icons do. This one is in the sprite of our own basemap.
+          id: "stops-room",
+          type: "symbol",
+          source: "stops",
+          filter: MAJOR_STOPS,
+          layout: {
+            "icon-image": "townspot",
+            "icon-size": ["interpolate", ["linear"], ["zoom"], 10, 0.8, 15, 1.6],
+            "icon-allow-overlap": true,
+          },
+          paint: { "icon-opacity": 0 },
+        });
+      }
       const isKind = (kind: string): ExpressionSpecification => ["==", ["get", "kind"], kind];
       map.addLayer({
         // White edge: some lines are yellow, and most buses are as grey as the streets.
@@ -296,7 +311,7 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
       map.remove();
       mapRef.current = null;
     };
-  }, [basemap, lineEdge]);
+  }, [basemap, clearStations, lineEdge]);
 
   // Data: replace sources when the region bundle changes. Handing over the 43 thousand stops of the AMBA
   // blocks a phone for some 300 ms, right when the search is about to answer, so the bus stops wait until
@@ -327,9 +342,11 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
     const stopFilter: ExpressionSpecification | null = modes.length
       ? ["any", ...modes.map((m) => ["in", `|${m}|`, ["get", "modes"]] as ExpressionSpecification)]
       : null;
-    map.setFilter("stops", stopFilter ? ["all", MAJOR_STOPS, stopFilter] : MAJOR_STOPS);
+    const majorFilter: ExpressionSpecification = stopFilter ? ["all", MAJOR_STOPS, stopFilter] : MAJOR_STOPS;
+    map.setFilter("stops", majorFilter);
+    if (clearStations) map.setFilter("stops-room", majorFilter);
     map.setFilter("stops-minor", stopFilter ? ["all", MINOR_STOPS, stopFilter] : MINOR_STOPS);
-  }, [modes, ready]);
+  }, [clearStations, modes, ready]);
 
   // Highlight and focus the selected stop.
   useEffect(() => {

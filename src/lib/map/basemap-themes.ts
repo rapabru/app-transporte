@@ -51,6 +51,8 @@ export interface BasemapTheme {
   layers?: Record<string, LayerChange>;
   /** Layers of its own, over all the rest. */
   extra?: LayerSpecification[];
+  /** Names of the basemap keep off the stations that the app draws on top. */
+  clearStations?: true;
   /** Edge for the lines and walks that the app draws on top, where the ground is too dark for some of them. */
   lineEdge?: string;
 }
@@ -159,6 +161,45 @@ const clasico: BasemapTheme = {
   },
 };
 
+/** Font size by population: a city like Buenos Aires, a large town like Morón, the rest. */
+const byPopulation = (city: number, town: number, rest: number) => [
+  "case",
+  [">=", ["get", "population_rank"], 12],
+  city,
+  [">=", ["get", "population_rank"], 9],
+  town,
+  rest,
+];
+
+/** Where a name goes, in ems, when its own place is taken: the first one free. */
+const ASIDE = ["center", [0, 0], "top", [0, 0.7], "bottom", [0, -0.7], "left", [0.8, 0], "right", [-0.8, 0]];
+
+/** Names that leave the front to the lines: smaller large towns, and any name moves aside for a station. */
+const QUIET_NAMES = {
+  places_locality: {
+    layout: {
+      "text-size": ["interpolate", ["linear"], ["zoom"], 6, byPopulation(14, 11, 10), 10, byPopulation(16, 12.5, 11), 15, byPopulation(17, 14, 12)],
+      "text-variable-anchor-offset": [
+        "case",
+        [">=", ["get", "population_rank"], 12],
+        // The middle of Buenos Aires is all stations: its name goes out to the river.
+        ["literal", ["center", [0, 0], "left", [5.5, 0], "right", [-5.5, 0], "top", [0, 4], "bottom", [0, -4]]],
+        ["literal", ASIDE],
+      ],
+    },
+  },
+  places_subplace: {
+    minzoom: 12.5,
+    layout: {
+      "text-padding": 8,
+      "text-size": ["interpolate", ["linear"], ["zoom"], 11, 8.5, 14, 11, 18, 15],
+      "text-variable-anchor-offset": ASIDE,
+    },
+  },
+  // Without the streams and storm drains that run underground.
+  water_waterway_label: { filter: ["all", ["in", "kind", "river", "stream"], ["!has", "tunnel"]] },
+} satisfies Record<string, LayerChange>;
+
 /** Light, from the app's own sky blue (sky-700, #0369a1): the water and the accents carry it, the land stays neutral. */
 const marca: BasemapTheme = {
   base: "white",
@@ -185,6 +226,8 @@ const marca: BasemapTheme = {
     waterName: "#075985",
     halo: "#ffffff",
   },
+  layers: QUIET_NAMES,
+  clearStations: true,
 };
 
 const RAILS: LayerChange = {
@@ -244,16 +287,15 @@ const transporte: BasemapTheme = {
   },
   flavor: { roads_label_minor: "#8b95a1", runway: "#e2e2e0" },
   layers: {
+    ...QUIET_NAMES,
     buildings: { minzoom: 15 },
     roads_rail: RAILS,
     roads_labels_minor: { minzoom: 16 },
-    places_subplace: { minzoom: 13 },
     address_label: { hide: true },
     roads_oneway: { hide: true },
-    // Most of them are storm drains that run underground.
-    water_waterway_label: { hide: true },
   },
   extra: [stationNames("#0f172a", "#ffffff")],
+  clearStations: true,
 };
 
 /** Dark ground only: the panels of the app stay light. */
@@ -282,6 +324,8 @@ const noche: BasemapTheme = {
     waterName: "#8cc4e6",
     halo: "#1a212c",
   },
+  layers: QUIET_NAMES,
+  clearStations: true,
   lineEdge: "#e2e8f0",
 };
 

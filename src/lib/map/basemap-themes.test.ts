@@ -1,4 +1,4 @@
-import { validateStyleMin } from "@maplibre/maplibre-gl-style-spec";
+import { createPropertyExpression, latest, validateStyleMin } from "@maplibre/maplibre-gl-style-spec";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -76,6 +76,18 @@ describe.each(NEW)("colours of %s", (name) => {
       expect(contrast(p.cityName, under), `towns over ${under}`).toBeGreaterThanOrEqual(4.5);
       expect(contrast(p.streetName, under), `avenues over ${under}`).toBeGreaterThanOrEqual(4.5);
     }
+  });
+
+  it("writes large towns smaller than the usual style does, and lets names move aside for a station", () => {
+    const size = (style: BasemapName) => {
+      const layer = basemapStyle("https://files.test/x.pmtiles", "https://app.test", style).layers.find((l) => l.id === "places_locality")!;
+      const parsed = createPropertyExpression(layer.layout!["text-size" as never], "text-size", latest.layout_symbol["text-size"] as never);
+      if (parsed.result !== "success") throw new Error("text-size");
+      return parsed.value.evaluate({ zoom: 12 }, { type: 1, properties: { population_rank: 9 } } as never) as number;
+    };
+    expect(size("clasico")).toBeGreaterThan(20);
+    expect(size(name)).toBeLessThan(14);
+    expect(BASEMAP_THEMES[name].clearStations).toBe(true);
   });
 
   it("keeps the subway and train lines apart from the ground, the water and the avenues", () => {
