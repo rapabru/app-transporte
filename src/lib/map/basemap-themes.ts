@@ -200,6 +200,26 @@ const QUIET_NAMES = {
   water_waterway_label: { filter: ["all", ["in", "kind", "river", "stream"], ["!has", "tunnel"]] },
 } satisfies Record<string, LayerChange>;
 
+/**
+ * Road shields that say whose the road is, "RN 3" or "RP 4", and can be read. The library writes the bare
+ * number at 8 px; the background is the same icon, stretched to fit.
+ */
+const SHIELDS = {
+  roads_shields: {
+    layout: {
+      "icon-image": "generic_shield-5char",
+      "icon-text-fit": "both",
+      "icon-text-fit-padding": [2, 5, 2, 5],
+      "icon-size": 1,
+      "text-field": ["concat", ["match", ["get", "network"], "AR:national", "RN ", "AR:provincial", "RP ", ""], ["get", "shield_text"]],
+      "text-size": ["interpolate", ["linear"], ["zoom"], 9, 9.5, 14, 11],
+      "symbol-spacing": 400,
+    },
+    // The icon is light grey in every style.
+    paint: { "text-color": "#1e293b" },
+  },
+} satisfies Record<string, LayerChange>;
+
 /** Light, from the app's own sky blue (sky-700, #0369a1): the water and the accents carry it, the land stays neutral. */
 const marca: BasemapTheme = {
   base: "white",
@@ -226,7 +246,7 @@ const marca: BasemapTheme = {
     waterName: "#075985",
     halo: "#ffffff",
   },
-  layers: QUIET_NAMES,
+  layers: { ...QUIET_NAMES, ...SHIELDS },
   clearStations: true,
 };
 
@@ -288,6 +308,7 @@ const transporte: BasemapTheme = {
   flavor: { roads_label_minor: "#8b95a1", runway: "#e2e2e0" },
   layers: {
     ...QUIET_NAMES,
+    ...SHIELDS,
     buildings: { minzoom: 15 },
     roads_rail: RAILS,
     roads_labels_minor: { minzoom: 16 },
@@ -324,7 +345,7 @@ const noche: BasemapTheme = {
     waterName: "#8cc4e6",
     halo: "#1a212c",
   },
-  layers: QUIET_NAMES,
+  layers: { ...QUIET_NAMES, ...SHIELDS },
   clearStations: true,
   lineEdge: "#e2e8f0",
 };

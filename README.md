@@ -32,7 +32,7 @@ Variables de entorno: copiá `.env.example` a `.env.local` (todas son opcionales
 | `npm run data:upload [-- región\|--dry-run\|--to=r2]` | sube las salidas por parada a un bucket: el público de Supabase o, con `--to=r2`, el de Cloudflare R2 (ver "Despliegue") |
 | `npm run map:build [-- --build=AAAAMMDD\|--dry-run]` | recorta el mapa base propio (AMBA, La Plata y Córdoba) en `data/maps`, sin versionar |
 | `npm run map:upload` | lo publica en Cloudflare R2 y deja a la app apuntando a él (`src/lib/map/basemap.json`) |
-| `npm run smoke` | prueba el build de producción en Chrome sin ventana: service worker (segunda visita y sin servidor), búsqueda, planificador, viaje en el mapa, panel de línea, pestañas y sin WebGL2. Antes, `npm run build`. Los viajes nocturnos necesitan los feeds reales; `CHROME_PATH` y `SMOKE_SHOTS=<carpeta>` son opcionales |
+| `npm run smoke` | prueba el build de producción en Chrome sin ventana: service worker (segunda visita y sin servidor), búsqueda, planificador, viaje en el mapa, panel de línea, pestañas y sin WebGL2; con el mapa propio, también sus estilos. Antes, `npm run build`. Los viajes nocturnos necesitan los feeds reales; `CHROME_PATH` y `SMOKE_SHOTS=<carpeta>` son opcionales |
 | `npm run lint` / `typecheck` / `build` | como indican sus nombres |
 | `npm run audit:prod` | `npm audit` solo de dependencias de producción |
 | `npm run bench:ingest [filas]` | mide tiempo y memoria de la ingesta con un GTFS sintético grande |
@@ -93,6 +93,12 @@ Decisiones:
   grises, nombres en castellano, y fuentes e íconos de la app. Si no se puede abrir, o fallan tres
   pedazos con conexión, sigue OpenFreeMap sin perder las líneas, las paradas ni el viaje dibujado; si ese
   tampoco responde, queda el fondo liso. Solo los orígenes de esas URL entran en la política de seguridad.
+- **Estilos del mapa propio:** `src/lib/map/basemap-themes.ts` tiene cuatro, y cada uno es solo sus colores y qué
+  capas se ven y desde qué zoom: `clasico` (los grises de siempre), `marca` (celeste de la app), `transporte` (vías,
+  estaciones y avenidas adelante) y `noche` (oscuro; los paneles siguen claros). El que ven todos es
+  `DEFAULT_BASEMAP`; para comparar, `?estilo=<nombre>` en la dirección (sin `NEXT_PUBLIC_FILES_URL` no cambia
+  nada). En los tres nuevos los nombres se corren de las estaciones y los escudos dicen "RN 3" o "RP 4". Los
+  tests piden 4,5 de contraste en localidades y avenidas, y que las líneas de subte y tren se distingan del fondo.
 - **Líneas en el mapa:** en una red grande (más de 2.000 paradas) los colectivos no se dibujan hasta tocar su
   pestaña, y una línea elegida se dibuja sola. Los tramos que comparten varias líneas del mismo color se
   dibujan una sola vez (en AMBA, 220 mil tramos de colectivo -> 61 mil).

@@ -90,6 +90,12 @@ describe.each(NEW)("colours of %s", (name) => {
     expect(BASEMAP_THEMES[name].clearStations).toBe(true);
   });
 
+  it("has road shields that read over their icon", () => {
+    const shields = basemapStyle("https://files.test/x.pmtiles", "https://app.test", name).layers.find((l) => l.id === "roads_shields")!;
+    expect(contrast((shields.paint as { "text-color": string })["text-color"], "#dddddd")).toBeGreaterThanOrEqual(4.5);
+    expect(JSON.stringify(shields.layout)).toMatch(/AR:national","RN ","AR:provincial","RP "/);
+  });
+
   it("keeps the subway and train lines apart from the ground, the water and the avenues", () => {
     for (const [line, color] of Object.entries(LINES)) {
       for (const under of [...ground, p.road, p.water]) {
