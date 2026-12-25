@@ -154,7 +154,7 @@ const clasico: BasemapTheme = {
     cityName: "#000000",
     areaName: "#4d4d4d",
     countryName: "#333333",
-    streetName: "#666666",
+    streetName: "#4a4a4a",
     houseNumber: "#808080",
     waterName: "#495e91",
     halo: "#ffffff",
@@ -357,11 +357,20 @@ const noche: BasemapTheme = {
 export const BASEMAP_THEMES = { clasico, marca, transporte, noche } satisfies Record<string, BasemapTheme>;
 export type BasemapName = keyof typeof BASEMAP_THEMES;
 
-/** The look everyone gets. */
-export const DEFAULT_BASEMAP: BasemapName = "clasico";
+/** The look everyone gets unless they switch on the map. */
+export const DEFAULT_BASEMAP: BasemapName = "noche";
+/** What the switch on the map calls "normal". */
+export const NORMAL_BASEMAP: BasemapName = "marca";
+/** Where the switch keeps the choice on this device. */
+export const BASEMAP_STORAGE_KEY = "mapa-estilo";
 
-/** The one asked for with `?estilo=<name>`, to compare them; the default for any other name. */
-export function basemapNamed(search: string): BasemapName {
-  const name = new URLSearchParams(search).get("estilo") ?? "";
-  return Object.hasOwn(BASEMAP_THEMES, name) ? (name as BasemapName) : DEFAULT_BASEMAP;
+export function isBasemap(name: string | null): name is BasemapName {
+  return name !== null && Object.hasOwn(BASEMAP_THEMES, name);
+}
+
+/** `?estilo=<name>` compares the looks; otherwise the choice kept on this device, then the default. */
+export function basemapNamed(search: string, stored: string | null = null): BasemapName {
+  const asked = new URLSearchParams(search).get("estilo");
+  if (isBasemap(asked)) return asked;
+  return isBasemap(stored) ? stored : DEFAULT_BASEMAP;
 }

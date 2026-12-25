@@ -321,7 +321,8 @@ export class FeedBuilder {
       longName: r.route_long_name ?? "",
       mode,
       gtfsType,
-      color: `#${r.route_color || "64748b"}`,
+      // A train with no colour in the feed would be drawn the same grey as the buses.
+      color: `#${r.route_color || (mode === "tren" ? "0e7490" : "64748b")}`,
       textColor: `#${r.route_text_color || "ffffff"}`,
       hasLiveFeed: this.connector.hasLiveFeed?.(raw) ?? false,
       shapeIds: [],

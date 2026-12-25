@@ -3,10 +3,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { basemapStyle } from "./basemap";
-import { BASEMAP_THEMES, type BasemapName, basemapNamed, DEFAULT_BASEMAP } from "./basemap-themes";
+import { BASEMAP_THEMES, type BasemapName, basemapNamed, DEFAULT_BASEMAP, NORMAL_BASEMAP } from "./basemap-themes";
 
 const NAMES = Object.keys(BASEMAP_THEMES) as BasemapName[];
-const NEW = NAMES.filter((name) => name !== "clasico");
 const publicFile = (url: string) => join(process.cwd(), "public", decodeURI(url.replace("https://app.test/", "")));
 
 type Rgb = [number, number, number];
@@ -37,7 +36,7 @@ function difference(a: string, b: string): number {
 }
 
 // As they come in the AMBA feeds: subway lines A to H, the Premetro, and every train line.
-const LINES = { A: "#A5C8FF", B: "#FF0000", C: "#0000FF", D: "#00AC67", E: "#8300BB", H: "#FFF300", premetro: "#FFBD33", tren: "#64748b" };
+const LINES = { A: "#A5C8FF", B: "#FF0000", C: "#0000FF", D: "#00AC67", E: "#8300BB", H: "#FFF300", premetro: "#FFBD33", tren: "#0e7490", colectivo: "#64748b" };
 
 describe.each(NAMES)("basemap style %s", (name) => {
   const style = basemapStyle("https://files.test/maps/x.pmtiles", "https://app.test", name);
@@ -67,7 +66,7 @@ describe.each(NAMES)("basemap style %s", (name) => {
   });
 });
 
-describe.each(NEW)("colours of %s", (name) => {
+describe.each(NAMES)("colours of %s", (name) => {
   const { palette: p, lineEdge } = BASEMAP_THEMES[name];
   const ground = [p.land, p.green, p.wood, p.grounds, p.square, p.airport, p.building, p.street, p.faint, p.halo];
 
@@ -79,6 +78,8 @@ describe.each(NEW)("colours of %s", (name) => {
   });
 
   it("writes large towns smaller than the usual style does, and lets names move aside for a station", () => {
+    // The "clasico" look keeps the library's own sizes and shields: only the new ones change them.
+    if (name === "clasico") return;
     const size = (style: BasemapName) => {
       const layer = basemapStyle("https://files.test/x.pmtiles", "https://app.test", style).layers.find((l) => l.id === "places_locality")!;
       const parsed = createPropertyExpression(layer.layout!["text-size" as never], "text-size", latest.layout_symbol["text-size"] as never);
@@ -91,6 +92,8 @@ describe.each(NEW)("colours of %s", (name) => {
   });
 
   it("has road shields that read over their icon", () => {
+    // The "clasico" look keeps the library's own sizes and shields: only the new ones change them.
+    if (name === "clasico") return;
     const shields = basemapStyle("https://files.test/x.pmtiles", "https://app.test", name).layers.find((l) => l.id === "roads_shields")!;
     expect(contrast((shields.paint as { "text-color": string })["text-color"], "#dddddd")).toBeGreaterThanOrEqual(4.5);
     expect(JSON.stringify(shields.layout)).toMatch(/AR:national","RN ","AR:provincial","RP "/);
@@ -108,6 +111,15 @@ describe.each(NEW)("colours of %s", (name) => {
 });
 
 describe("basemapNamed", () => {
+  it("starts on the dark look unless the device kept another one", () => {
+    expect(DEFAULT_BASEMAP).toBe("noche");
+    expect(NORMAL_BASEMAP).toBe("marca");
+    expect(basemapNamed("", "marca")).toBe("marca");
+    expect(basemapNamed("", "otro")).toBe(DEFAULT_BASEMAP);
+    expect(basemapNamed("?estilo=clasico", "marca")).toBe("clasico");
+  });
+
+
   it("takes the style from the address, and the default for a name that is not one", () => {
     for (const name of NAMES) expect(basemapNamed(`?estilo=${name}`)).toBe(name);
     for (const search of ["", "?estilo=", "?estilo=Noche", "?estilo=constructor", "?otra=noche"]) expect(basemapNamed(search), search).toBe(DEFAULT_BASEMAP);

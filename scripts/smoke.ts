@@ -504,6 +504,20 @@ async function basemapChecks(url: string) {
       check(asked(PUBLIC_MAP) === 0, "le pidió algo al mapa público");
       return `pedidos al Worker: ${opening} al abrir, ${asked(FILES_URL!)} después de elegir un viaje`;
     });
+    await step(browser, "botón Normal/Noche: arranca en Noche, cambia y lo recuerda", async () => {
+      await browser.open(url);
+      const label = () => browser.eval<string>(`document.querySelector('[aria-label^="Cambiar al mapa"]')?.textContent ?? ""`);
+      const press = () => browser.eval(`document.querySelector('[aria-label^="Cambiar al mapa"]').click()`);
+      await until("aparece el botón", async () => (await label()) !== "");
+      check((await label()) === "Normal", `al abrir ofrece "${await label()}", y tenía que ofrecer "Normal"`);
+      await press();
+      await until("pasa a Normal y ofrece Noche", async () => (await label()) === "Noche");
+      await browser.open(url);
+      await until("recuerda el Normal al volver", async () => (await label()) === "Noche");
+      await press();
+      await until("vuelve a Noche", async () => (await label()) === "Normal");
+      return "arranca en Noche; la elección queda guardada en el dispositivo";
+    });
     await step(browser, "?estilo=: cambia el mapa propio, y un nombre desconocido deja el de siempre", async () => {
       // The colour of the open river, in the corner of the map that no panel covers.
       const water = async (query: string) => {

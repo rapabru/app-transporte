@@ -1,14 +1,14 @@
 "use client";
 
 import * as maplibregl from "maplibre-gl";
-import type { ExpressionSpecification, GeoJSONSource, StyleSpecification } from "maplibre-gl";
+import type { ExpressionSpecification, GeoJSONSource, LayerSpecification, StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { Protocol } from "pmtiles";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CONNECTORS } from "@/lib/connectors";
 import { useMoreShapes } from "@/lib/data/queries";
 import { BASEMAP_SOURCE, basemapStyle, OWN_BASEMAP_URL, withOverlays } from "@/lib/map/basemap";
-import { BASEMAP_THEMES, type BasemapTheme, basemapNamed } from "@/lib/map/basemap-themes";
+import { BASEMAP_STORAGE_KEY, BASEMAP_THEMES, type BasemapName, type BasemapTheme, basemapNamed, NORMAL_BASEMAP } from "@/lib/map/basemap-themes";
 import { DENSE_NETWORK_STOPS, drawnModes, MAJOR_MODES, routeLines } from "@/lib/map/route-lines";
 import { tripGeoJson } from "@/lib/map/trip-lines";
 import type { NetworkBundle, Shape } from "@/lib/model/types";
@@ -41,6 +41,59 @@ const SPANISH = {
 };
 
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
+
+const EDGE_LAYERS = ["routes-edge", "route-selected-edge", "trip-walk-edge"];
+const LINE_LAYERS = ["routes", "route-selected"];
+
+/** The look of the lines over a basemap: the edge around them shows on the dark one only. */
+function withLook(style: StyleSpecification, name: BasemapName): StyleSpecification {
+  const { lineEdge } = BASEMAP_THEMES[name];
+  const shown = lineEdge !== undefined;
+  const layers = style.layers.map((layer) => {
+    if (EDGE_LAYERS.includes(layer.id))
+      return { ...layer, layout: { ...layer.layout, visibility: shown ? "visible" : "none" }, paint: { ...layer.paint, "line-color": lineEdge ?? "#ffffff" } } as LayerSpecification;
+    if (LINE_LAYERS.includes(layer.id)) return { ...layer, paint: { ...layer.paint, "line-opacity": shown ? 1 : 0.85 } } as LayerSpecification;
+    return layer;
+  });
+  return { ...style, layers };
+}
+
+/** The switch that flips between the normal look and the dark one. */
+function basemapSwitch(onPick: () => void) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "h-[29px] px-2 text-xs font-medium text-slate-700 hover:bg-slate-100";
+  button.addEventListener("click", onPick);
+  const group = document.createElement("div");
+  group.className = "maplibregl-ctrl maplibregl-ctrl-group";
+  group.append(button);
+  const control: maplibregl.IControl = { onAdd: () => group, onRemove: () => group.remove() };
+  return {
+    control,
+    show(name: BasemapName) {
+      const toNight = name !== "noche";
+      button.textContent = toNight ? "Noche" : "Normal";
+      button.setAttribute("aria-label", toNight ? "Cambiar al mapa nocturno" : "Cambiar al mapa normal");
+    },
+  };
+}
+
+/** The choice kept on this device; in private browsing it lasts only the visit. */
+function readStoredBasemap(): string | null {
+  try {
+    return localStorage.getItem(BASEMAP_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredBasemap(name: BasemapName) {
+  try {
+    localStorage.setItem(BASEMAP_STORAGE_KEY, name);
+  } catch {
+    // Nothing to keep the choice in: the next visit starts from the default.
+  }
+}
 
 const ROUTE_WIDTH = 4;
 /** How much wider than its line an edge is, on a basemap that needs one. */
@@ -115,8 +168,8 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
   const [ready, setReady] = useState(false);
   const [near, setNear] = useState(false);
   const [baseOffline, setBaseOffline] = useState(false);
-  const [basemap] = useState(() => basemapNamed(window.location.search));
-  const { clearStations, lineEdge }: Partial<BasemapTheme> = OWN_BASEMAP_URL ? BASEMAP_THEMES[basemap] : {};
+  const [initialBasemap] = useState(() => basemapNamed(window.location.search, readStoredBasemap()));
+  const { clearStations, lineEdge }: Partial<BasemapTheme> = OWN_BASEMAP_URL ? BASEMAP_THEMES[initialBasemap] : {};
   const { region, modes, selection, trip } = useAppStore();
   const { data: moreShapes, isError: shapesFailed, refetch: retryShapes } = useMoreShapes(bundle, ready);
   const shapes = useMemo(() => [...(bundle?.shapes ?? []), ...(moreShapes ?? [])], [bundle, moreShapes]);
@@ -124,9 +177,21 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
 
   useEffect(() => {
     const c = CONNECTORS[useAppStore.getState().region];
-    const firstStyle = OWN_BASEMAP_URL ? basemapStyle(OWN_BASEMAP_URL, window.location.origin, basemap) : MAP_STYLE;
+    const firstStyle = OWN_BASEMAP_URL ? basemapStyle(OWN_BASEMAP_URL, window.location.origin, initialBasemap) : MAP_STYLE;
     const map = new maplibregl.Map({ container: container.current!, style: firstStyle, center: c.center, zoom: c.zoom, locale: SPANISH });
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+    let current: BasemapName = initialBasemap;
+    const switcher = basemapSwitch(() => {
+      if (!OWN_BASEMAP_URL) return;
+      current = current === "noche" ? NORMAL_BASEMAP : "noche";
+      writeStoredBasemap(current);
+      map.setStyle(withLook(withOverlays(basemapStyle(OWN_BASEMAP_URL, window.location.origin, current), map.getStyle()), current));
+      switcher.show(current);
+    });
+    if (OWN_BASEMAP_URL) {
+      map.addControl(switcher.control, "bottom-right");
+      switcher.show(current);
+    }
     let styleLoaded = false;
     let usingFallback = false;
     map.on("style.load", () => {
@@ -179,14 +244,14 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
       map.addSource("route-selected", { type: "geojson", data: EMPTY });
       map.addSource("trip", { type: "geojson", data: EMPTY });
       map.addSource("stops", { type: "geojson", data: EMPTY });
+      const shown = lineEdge !== undefined;
       const edge = (id: string, source: string, width: number) => {
-        if (!lineEdge) return;
         map.addLayer({
           id,
           type: "line",
           source,
-          layout: { "line-cap": "round", "line-join": "round" },
-          paint: { "line-color": lineEdge, "line-width": width },
+          layout: { "line-cap": "round", "line-join": "round", visibility: shown ? "visible" : "none" },
+          paint: { "line-color": lineEdge ?? "#ffffff", "line-width": width },
         });
       };
       edge("routes-edge", "routes", ROUTE_WIDTH + LINE_EDGE);
@@ -195,7 +260,7 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
         type: "line",
         source: "routes",
         layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": ["get", "color"], "line-width": ROUTE_WIDTH, "line-opacity": lineEdge ? 1 : 0.85 },
+        paint: { "line-color": ["get", "color"], "line-width": ROUTE_WIDTH, "line-opacity": shown ? 1 : 0.85 },
       });
       edge("route-selected-edge", "route-selected", 7 + LINE_EDGE);
       map.addLayer({
@@ -203,7 +268,7 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
         type: "line",
         source: "route-selected",
         layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": ["get", "color"], "line-width": 7, "line-opacity": lineEdge ? 1 : 0.85 },
+        paint: { "line-color": ["get", "color"], "line-width": 7, "line-opacity": shown ? 1 : 0.85 },
       });
       for (const id of STOP_LAYERS) {
         map.addLayer({
@@ -252,17 +317,15 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
         layout: { "line-cap": "round", "line-join": "round" },
         paint: { "line-color": ["get", "color"], "line-width": 7 },
       });
-      if (lineEdge) {
-        map.addLayer({
-          id: "trip-walk-edge",
-          type: "line",
-          source: "trip",
-          filter: isKind("walk"),
-          layout: { "line-cap": "round", "line-join": "round" },
-          // Dashes are measured in line widths: 1.25 of these 8 px are the 2 of 5 px of the dots on top.
-          paint: { "line-color": lineEdge, "line-width": 8, "line-dasharray": [0, 1.25] },
-        });
-      }
+      map.addLayer({
+        id: "trip-walk-edge",
+        type: "line",
+        source: "trip",
+        filter: isKind("walk"),
+        layout: { "line-cap": "round", "line-join": "round", visibility: shown ? "visible" : "none" },
+        // Dashes are measured in line widths: 1.25 of these 8 px are the 2 of 5 px of the dots on top.
+        paint: { "line-color": lineEdge ?? "#ffffff", "line-width": 8, "line-dasharray": [0, 1.25] },
+      });
       map.addLayer({
         id: "trip-walk",
         type: "line",
@@ -311,7 +374,7 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
       map.remove();
       mapRef.current = null;
     };
-  }, [basemap, clearStations, lineEdge]);
+  }, [initialBasemap, clearStations, lineEdge]);
 
   // Data: replace sources when the region bundle changes. Handing over the 43 thousand stops of the AMBA
   // blocks a phone for some 300 ms, right when the search is about to answer, so the bus stops wait until
@@ -390,8 +453,8 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
     if (!ready) return;
     const width = highlighting ? 2 : ROUTE_WIDTH;
     mapRef.current?.setPaintProperty("routes", "line-width", width);
-    if (lineEdge) mapRef.current?.setPaintProperty("routes-edge", "line-width", width + LINE_EDGE);
-  }, [highlighting, lineEdge, ready]);
+    mapRef.current?.setPaintProperty("routes-edge", "line-width", width + LINE_EDGE);
+  }, [highlighting, ready]);
 
   // MapLibre sets `position: relative` on its container, so position a wrapper instead.
   return (

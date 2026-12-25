@@ -95,8 +95,9 @@ Decisiones:
   tampoco responde, queda el fondo liso. Solo los orígenes de esas URL entran en la política de seguridad.
 - **Estilos del mapa propio:** `src/lib/map/basemap-themes.ts` tiene cuatro, y cada uno es solo sus colores y qué
   capas se ven y desde qué zoom: `clasico` (los grises de siempre), `marca` (celeste de la app), `transporte` (vías,
-  estaciones y avenidas adelante) y `noche` (oscuro; los paneles siguen claros). El que ven todos es
-  `DEFAULT_BASEMAP`; para comparar, `?estilo=<nombre>` en la dirección (sin `NEXT_PUBLIC_FILES_URL` no cambia
+  estaciones y avenidas adelante) y `noche` (oscuro; los paneles siguen claros). Se abre en
+  `DEFAULT_BASEMAP` (`noche`); el botón Normal/Noche, abajo a la derecha, cambia a `NORMAL_BASEMAP` (`marca`) y
+  recuerda la elección en el dispositivo. Los trenes sin color en el feed van en `#0e7490` y los colectivos en gris; para comparar, `?estilo=<nombre>` en la dirección (sin `NEXT_PUBLIC_FILES_URL` no cambia
   nada). En los tres nuevos los nombres se corren de las estaciones y los escudos dicen "RN 3" o "RP 4". Los
   tests piden 4,5 de contraste en localidades y avenidas, y que las líneas de subte y tren se distingan del fondo.
 - **Líneas en el mapa:** en una red grande (más de 2.000 paradas) los colectivos no se dibujan hasta tocar su
