@@ -473,12 +473,6 @@ async function entranceChecks(url: string) {
       for (const kind of ["Ascensor", "Escalera mecánica", "Rampa"]) check(new RegExp(`${kind}: (sí|no)`).test(text), `falta "${kind}": ${text}`);
       await sleep(SHOTS ? 3000 : 0);
       await browser.screenshot("boca-escritorio");
-      if (SHOTS) {
-        await browser.phone();
-        await sleep(3000);
-        await browser.screenshot("boca-390");
-        await browser.phone(false);
-      }
       await browser.eval(`document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
       await until("Escape lo cierra", async () => !(await panel()));
       return text;
