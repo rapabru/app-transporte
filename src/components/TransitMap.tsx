@@ -6,9 +6,10 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { Protocol } from "pmtiles";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CONNECTORS } from "@/lib/connectors";
-import { useMoreShapes } from "@/lib/data/queries";
+import { useEntrances, useMoreShapes } from "@/lib/data/queries";
 import { BASEMAP_SOURCE, basemapStyle, OWN_BASEMAP_URL, withOverlays } from "@/lib/map/basemap";
 import { BASEMAP_STORAGE_KEY, BASEMAP_THEMES, type BasemapName, type BasemapTheme, basemapNamed, NORMAL_BASEMAP } from "@/lib/map/basemap-themes";
+import { ENTRANCES_CREDIT, ENTRANCES_LOAD_ZOOM, ENTRANCES_SOURCE, entranceLayers, entrancesGeoJson } from "@/lib/map/entrance-layer";
 import { DENSE_NETWORK_STOPS, drawnModes, MAJOR_MODES, routeLines } from "@/lib/map/route-lines";
 import { tripGeoJson } from "@/lib/map/trip-lines";
 import type { NetworkBundle, Shape } from "@/lib/model/types";
@@ -162,16 +163,30 @@ function frame(map: maplibregl.Map, points: [number, number][], panelShare = 0) 
   map.fitBounds(bounds, { padding, maxZoom: 16, duration: 600 });
 }
 
+function LoadFailed({ what, onRetry }: { what: string; onRetry: () => void }) {
+  return (
+    <p role="alert" className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900 ring-1 ring-amber-300">
+      No se pudieron cargar {what}.{" "}
+      <button onClick={onRetry} className="font-medium underline">
+        Reintentar
+      </button>
+    </p>
+  );
+}
+
 export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const [ready, setReady] = useState(false);
   const [near, setNear] = useState(false);
+  const [close, setClose] = useState(false);
   const [baseOffline, setBaseOffline] = useState(false);
   const [initialBasemap] = useState(() => basemapNamed(window.location.search, readStoredBasemap()));
   const { clearStations, lineEdge }: Partial<BasemapTheme> = OWN_BASEMAP_URL ? BASEMAP_THEMES[initialBasemap] : {};
   const { region, modes, selection, trip } = useAppStore();
   const { data: moreShapes, isError: shapesFailed, refetch: retryShapes } = useMoreShapes(bundle, ready);
+  const showsEntrances = region === "amba" && (modes.length === 0 || modes.includes("subte"));
+  const { data: entrances, isError: entrancesFailed, refetch: retryEntrances } = useEntrances(ready && close && showsEntrances);
   const shapes = useMemo(() => [...(bundle?.shapes ?? []), ...(moreShapes ?? [])], [bundle, moreShapes]);
   const linesOf = useMemo(() => (bundle ? routeLines(bundle.routes, shapes) : null), [bundle, shapes]);
 
@@ -244,6 +259,7 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
       map.addSource("route-selected", { type: "geojson", data: EMPTY });
       map.addSource("trip", { type: "geojson", data: EMPTY });
       map.addSource("stops", { type: "geojson", data: EMPTY });
+      map.addSource(ENTRANCES_SOURCE, { type: "geojson", data: EMPTY, attribution: ENTRANCES_CREDIT });
       const shown = lineEdge !== undefined;
       const edge = (id: string, source: string, width: number) => {
         map.addLayer({
@@ -299,6 +315,7 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
           paint: { "icon-opacity": 0 },
         });
       }
+      for (const layer of entranceLayers()) map.addLayer(layer);
       const isKind = (kind: string): ExpressionSpecification => ["==", ["get", "kind"], kind];
       map.addLayer({
         // White edge: some lines are yellow, and most buses are as grey as the streets.
@@ -360,8 +377,9 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
       setReady(true);
     });
     const checkZoom = () => {
-      if (map.getZoom() < MINOR_STOPS_LOAD_ZOOM) return;
-      setNear(true);
+      if (map.getZoom() >= MINOR_STOPS_LOAD_ZOOM) setNear(true);
+      if (map.getZoom() < ENTRANCES_LOAD_ZOOM) return;
+      setClose(true);
       map.off("zoom", checkZoom);
     };
     map.on("zoom", checkZoom);
@@ -410,6 +428,17 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
     if (clearStations) map.setFilter("stops-room", majorFilter);
     map.setFilter("stops-minor", stopFilter ? ["all", MINOR_STOPS, stopFilter] : MINOR_STOPS);
   }, [clearStations, modes, ready]);
+
+  useEffect(() => {
+    if (!ready || !bundle || !entrances) return;
+    (mapRef.current?.getSource(ENTRANCES_SOURCE) as GeoJSONSource | undefined)?.setData(entrancesGeoJson(entrances.entrances, bundle.routes));
+  }, [bundle, entrances, ready]);
+
+  const entrancesVisible = showsEntrances && !!entrances;
+  useEffect(() => {
+    if (!ready) return;
+    for (const { id } of entranceLayers()) mapRef.current?.setLayoutProperty(id, "visibility", entrancesVisible ? "visible" : "none");
+  }, [entrancesVisible, ready]);
 
   // Highlight and focus the selected stop.
   useEffect(() => {
@@ -463,17 +492,10 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
       <p role="status" className="sr-only">
         {ready && tripData.features.length > 0 && "El viaje elegido está dibujado en el mapa"}
       </p>
-      {shapesFailed && (
-        <p
-          role="alert"
-          className="absolute bottom-14 left-2 rounded bg-amber-100 max-sm:bottom-32 px-2 py-0.5 text-xs text-amber-900 ring-1 ring-amber-300"
-        >
-          No se pudieron cargar los recorridos de los colectivos.{" "}
-          <button onClick={() => void retryShapes()} className="font-medium underline">
-            Reintentar
-          </button>
-        </p>
-      )}
+      <div className="absolute bottom-14 left-2 flex flex-col items-start gap-1 max-sm:bottom-32">
+        {shapesFailed && <LoadFailed what="los recorridos de los colectivos" onRetry={() => void retryShapes()} />}
+        {entrancesFailed && showsEntrances && <LoadFailed what="las bocas de subte" onRetry={() => void retryEntrances()} />}
+      </div>
       {baseOffline && (
         <p
           role="status"

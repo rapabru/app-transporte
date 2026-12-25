@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { decodeNetwork, decodeShapes, type EncodedShapes, type NetworkFile } from "@/lib/model/network-file";
+import type { EntrancesFile } from "@/lib/entrances/entrances";
 import type { LineStopsFile } from "@/lib/lines/line-stops";
 import type { Departure, NetworkBundle, RegionId } from "@/lib/model/types";
 import { withDataVersion } from "@/lib/pwa/dataVersion";
@@ -70,6 +71,16 @@ export function useMoreShapes(bundle: NetworkBundle | undefined, enabled: boolea
     queryKey: ["shapes", bundle?.region, bundle?.generatedAt],
     queryFn: async () => decodeShapes(await getJson<EncodedShapes>(withDataVersion(`/data/${bundle!.region}/shapes.json`, bundle!.generatedAt))),
     enabled: enabled && !!bundle?.moreShapes,
+    staleTime: Infinity,
+  });
+}
+
+/** The street entrances of the subway, which only the AMBA has. */
+export function useEntrances(enabled: boolean) {
+  return useQuery({
+    queryKey: ["entrances"],
+    queryFn: () => getJson<EntrancesFile>("/bocas/subte.json"),
+    enabled,
     staleTime: Infinity,
   });
 }

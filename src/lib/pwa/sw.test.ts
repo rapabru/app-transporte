@@ -517,6 +517,18 @@ describe("service worker: departures served from a bucket", () => {
   });
 });
 
+describe("service worker: subway entrances", () => {
+  it("takes them from the network, and offline from the last copy", async () => {
+    const sw = boot();
+    sw.server.serve("/bocas/subte.json", "old");
+    await sw.request("/bocas/subte.json");
+    sw.server.serve("/bocas/subte.json", "new");
+    expect(await text(await sw.request("/bocas/subte.json"))).toBe("new");
+    sw.server.setOnline(false);
+    expect(await text(await sw.request("/bocas/subte.json"))).toBe("new");
+  });
+});
+
 describe("service worker: our own basemap", () => {
   const MAPS = "https://files.test/maps";
   const MAP = `${MAPS}/transito-1.pmtiles`;

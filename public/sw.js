@@ -6,6 +6,7 @@
 //   /_next/static/**, /vendor/**  stale-while-revalidate (content-hashed or versioned file names).
 //                                 Worker scripts are answered without a response URL (see withoutUrl).
 //   /basemap/**                   cache-first: the folder is named after the version of the fonts and icons.
+//   /bocas/**                     network-first: the file keeps its name when the City updates the data.
 //   navigations                   network-first, falling back to the cached app shell.
 //   <maps base>/*.pmtiles         cache-first, each byte range on its own (see mapRange): the parts of the
 //                                 map already seen stay available offline. The file name changes with the map.
@@ -118,6 +119,8 @@ self.addEventListener("fetch", (event) => {
     respond(event, isWorkerScript(request) ? pending.then(withoutUrl) : pending);
   } else if (url.pathname.startsWith("/basemap/")) {
     respond(event, cacheFirst(event, STATIC, request));
+  } else if (url.pathname.startsWith("/bocas/")) {
+    respond(event, networkFirst(event, STATIC, request));
   } else if (request.mode === "navigate") {
     // One shell entry per path: ignoring the query keeps campaign links from piling up copies.
     const origin = url.origin;
