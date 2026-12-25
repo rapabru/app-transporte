@@ -594,6 +594,7 @@ async function basemapChecks(url: string) {
       const press = () => browser.eval(`document.querySelector('[aria-label^="Cambiar al mapa"]').click()`);
       await until("aparece el botón", async () => (await label()) !== "");
       check((await label()) === "Normal", `al abrir ofrece "${await label()}", y tenía que ofrecer "Normal"`);
+      check(await browser.eval<boolean>(`(() => { const b = document.querySelector('[aria-label^="Cambiar al mapa"]'); return b.scrollWidth <= b.clientWidth; })()`), "el texto del botón sale cortado");
       await press();
       await until("pasa a Normal y ofrece Noche", async () => (await label()) === "Noche");
       await browser.open(url);

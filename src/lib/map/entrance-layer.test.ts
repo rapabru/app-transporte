@@ -14,12 +14,17 @@ const properties = (more: Partial<Entrance>) => entrancesGeoJson([entrance(more)
 
 describe("entrancesGeoJson", () => {
   it("takes the colours of the subway line, not of a bus with the same name", () => {
-    expect(properties({})).toEqual({ id: "1", line: "C", color: "#0000FF", text: "#FFFFFF", ring: "#0f172a" });
+    expect(properties({})).toEqual({ id: "1", line: "C", order: 0, color: "#0000FF", text: "#FFFFFF", ring: "#0f172a" });
   });
 
   it("fades what nobody can go in by", () => {
     expect(properties({ exitOnly: true, to: null }).color).toBe("#a6a6ff");
     expect(properties({ closed: true }).color).toBe("#a6a6ff");
+  });
+
+  it("puts what you can go in by over what you cannot", () => {
+    const { features } = entrancesGeoJson([entrance({ id: "in" }), entrance({ id: "out", exitOnly: true })], ROUTES);
+    expect(features.map((f) => [f.properties!.id, f.properties!.order])).toEqual([["out", 0], ["in", 1]]);
   });
 
   it("still draws a line that the network does not have", () => {

@@ -30,16 +30,17 @@ export function entranceLook(line: Pick<Route, "color" | "textColor"> | undefine
   const { color, textColor } = line ?? { color: "#475569", textColor: LIGHT };
   if (!faded) return { color, text: textColor, ring: DARK };
   const mixed = [1, 3, 5].map((i) => Math.round(parseInt(color.slice(i, i + 2), 16) * (1 - FADED) + 255 * FADED));
-  return { color: `#${mixed.map((c) => c.toString(16).padStart(2, "0")).join("")}`, text: DARK, ring: "#64748b" };
+  return { color: `#${mixed.map((c) => c.toString(16).padStart(2, "0")).join("")}`, text: DARK, ring: "#475569" };
 }
 
 export function entrancesGeoJson(entrances: Entrance[], routes: Route[]): GeoJSON.FeatureCollection {
   const lines = new Map(routes.filter((r) => r.mode === "subte").map((r) => [r.shortName, r]));
+  const isFaded = (e: Entrance) => !!(e.exitOnly || e.closed);
   return {
     type: "FeatureCollection",
-    features: entrances.map((e) => ({
+    features: [...entrances].sort((a, b) => Number(isFaded(b)) - Number(isFaded(a))).map((e, order) => ({
       type: "Feature",
-      properties: { id: e.id, line: e.line, ...entranceLook(lines.get(e.line), !!(e.exitOnly || e.closed)) },
+      properties: { id: e.id, line: e.line, order, ...entranceLook(lines.get(e.line), isFaded(e)) },
       geometry: { type: "Point", coordinates: [e.lon, e.lat] },
     })),
   };
@@ -73,7 +74,7 @@ export function entranceLayers(): LayerSpecification[] {
       ...common,
       id: "entrances",
       type: "circle",
-      layout,
+      layout: { ...layout, "circle-sort-key": ["get", "order"] },
       paint: {
         "circle-radius": grown(0),
         "circle-color": ["get", "color"],
@@ -91,8 +92,9 @@ export function entranceLayers(): LayerSpecification[] {
         // The one font that both our own basemap and the public one serve.
         "text-font": ["Noto Sans Regular"],
         "text-size": ["interpolate", ["linear"], ["zoom"], 15, 12, 17, 16],
-        // Where two circles overlap only one letter is written, not one over the other.
-        "text-padding": 3,
+        // Where two circles overlap only the one on top keeps its letter: the first placed is the last drawn.
+        "symbol-sort-key": ["-", ["get", "order"]],
+        "text-padding": 0,
       },
       paint: { "text-color": ["get", "text"] },
     },

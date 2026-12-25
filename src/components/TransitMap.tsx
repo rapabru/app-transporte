@@ -63,7 +63,8 @@ function withLook(style: StyleSpecification, name: BasemapName): StyleSpecificat
 function basemapSwitch(onPick: () => void) {
   const button = document.createElement("button");
   button.type = "button";
-  button.className = "h-[29px] px-2 text-xs font-medium text-slate-700 hover:bg-slate-100";
+  // The library gives its buttons a fixed width and no padding, too little for a word.
+  button.className = "w-auto! px-2! text-xs font-medium text-slate-700 hover:bg-slate-100";
   button.addEventListener("click", onPick);
   const group = document.createElement("div");
   group.className = "maplibregl-ctrl maplibregl-ctrl-group";
@@ -148,7 +149,7 @@ const pointsOf = ({ features }: GeoJSON.FeatureCollection) =>
  * Frames `points` in the part of the map that the floating panels leave free. `panelShare` is how far
  * down a phone's screen they will reach, for a panel that is still loading its content.
  */
-function frame(map: maplibregl.Map, points: [number, number][], panelShare = 0) {
+function frame(map: maplibregl.Map, points: [number, number][], { panelShare = 0, maxZoom = 16 } = {}) {
   if (points.length === 0) return;
   const { clientWidth: width, clientHeight: height } = map.getContainer();
   const cover = document.querySelector("[data-map-cover]")?.getBoundingClientRect();
@@ -160,7 +161,7 @@ function frame(map: maplibregl.Map, points: [number, number][], panelShare = 0) 
   // Whatever the panels cover, some map is left to draw on: with more padding than map, MapLibre does not move at all.
   else if (cover) padding.top = Math.min(Math.max(margin + cover.bottom, height * panelShare), height * 0.75);
   const bounds = points.reduce((b, p) => b.extend(p), new maplibregl.LngLatBounds(points[0], points[0]));
-  map.fitBounds(bounds, { padding, maxZoom: 16, duration: 600 });
+  map.fitBounds(bounds, { padding, maxZoom, duration: 600 });
 }
 
 function LoadFailed({ what, onRetry }: { what: string; onRetry: () => void }) {
@@ -462,7 +463,8 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
     const id = selection?.kind === "entrance" ? selection.id : "";
     map.setFilter("entrances-selected", ["==", ["get", "id"], id]);
     const entrance = id && entrances?.entrances.find((e) => e.id === id);
-    if (entrance) map.flyTo({ center: [entrance.lon, entrance.lat], zoom: Math.max(map.getZoom(), ENTRANCES_MIN_ZOOM), duration: 600 });
+    // At the zoom it is seen: in the middle of a phone's screen its own panel would cover it.
+    if (entrance) frame(map, [[entrance.lon, entrance.lat]], { maxZoom: Math.max(map.getZoom(), ENTRANCES_MIN_ZOOM) });
   }, [selection, entrances, ready]);
 
   // The selected route is drawn on its own, so a bus line shows even while the rest of the buses are off.
@@ -475,7 +477,7 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
     // Once per selection, as soon as its shape is here: the bus shapes arrive after the rest.
     if (line.features.length === 0 || framedRoute.current === selection) return;
     framedRoute.current = selection;
-    frame(map, pointsOf(line), 0.74);
+    frame(map, pointsOf(line), { panelShare: 0.74 });
   }, [selection, bundle, shapes, ready]);
 
   const tripData = useMemo(() => (bundle && trip ? tripGeoJson(bundle, shapes, trip.journey) : EMPTY), [bundle, shapes, trip]);

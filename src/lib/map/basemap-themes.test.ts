@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { basemapStyle } from "./basemap";
+import { entranceLook, LIGHT } from "./entrance-layer";
 import { BASEMAP_THEMES, type BasemapName, basemapNamed, DEFAULT_BASEMAP, NORMAL_BASEMAP } from "./basemap-themes";
 
 const NAMES = Object.keys(BASEMAP_THEMES) as BasemapName[];
@@ -36,6 +37,7 @@ function difference(a: string, b: string): number {
 }
 
 // As they come in the AMBA feeds: subway lines A to H, the Premetro, and every train line.
+const TEXT_ON = { A: "#000000", B: "#000000", C: "#FFFFFF", D: "#000000", E: "#FFFFFF", H: "#000000" };
 const LINES = { A: "#A5C8FF", B: "#FF0000", C: "#0000FF", D: "#00AC67", E: "#8300BB", H: "#FFF300", premetro: "#FFBD33", tren: "#0e7490", colectivo: "#64748b" };
 
 describe.each(NAMES)("basemap style %s", (name) => {
@@ -105,6 +107,27 @@ describe.each(NAMES)("colours of %s", (name) => {
         const seen = Math.max(difference(color, under), lineEdge ? difference(lineEdge, under) : 0);
         // Line A over the water of "clasico" is at 8.1.
         expect(seen, `${line} over ${under}`).toBeGreaterThan(8);
+      }
+    }
+  });
+});
+
+describe("subway entrances", () => {
+  const looks = Object.entries(TEXT_ON).flatMap(([line, textColor]) =>
+    [false, true].map((faded) => [`${line}${faded ? ", faded" : ""}`, entranceLook({ color: LINES[line as keyof typeof TEXT_ON], textColor }, faded)] as const),
+  );
+
+  it.each(looks)("line %s has a letter that reads over its circle", (_, { color, text }) => {
+    expect(contrast(text, color)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(NAMES)("stand out on everything that %s has underneath, by their ring or by its edge", (name) => {
+    const p = BASEMAP_THEMES[name].palette;
+    for (const under of [p.land, p.green, p.wood, p.grounds, p.square, p.airport, p.building, p.street, p.faint, p.halo, p.road, p.water]) {
+      for (const [line, { ring }] of looks) {
+        // 3 is what WCAG asks of what is not text.
+        expect(Math.max(contrast(ring, under), contrast(LIGHT, under)), `${line} over ${under}`).toBeGreaterThanOrEqual(3);
+        expect(contrast(ring, LIGHT), line).toBeGreaterThanOrEqual(3);
       }
     }
   });
