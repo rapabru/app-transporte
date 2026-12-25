@@ -51,11 +51,16 @@ export interface BasemapTheme {
   layers?: Record<string, LayerChange>;
   /** Layers of its own, over all the rest. */
   extra?: LayerSpecification[];
+  /** Edge for the lines and walks that the app draws on top, where the ground is too dark for some of them. */
+  lineEdge?: string;
 }
 
 export function themeFlavor({ base, palette: p, flavor }: BasemapTheme): Flavor {
   return {
     ...namedFlavor(base),
+    // The dark one brings shops and land cover, which need icons that the app does not serve.
+    pois: undefined,
+    landcover: undefined,
     background: p.land,
     earth: p.land,
     park_a: p.green,
@@ -154,7 +159,133 @@ const clasico: BasemapTheme = {
   },
 };
 
-export const BASEMAP_THEMES = { clasico } satisfies Record<string, BasemapTheme>;
+/** Light, from the app's own sky blue (sky-700, #0369a1): the water and the accents carry it, the land stays neutral. */
+const marca: BasemapTheme = {
+  base: "white",
+  palette: {
+    land: "#f5f5f3",
+    green: "#e4ebe2",
+    wood: "#dae4d9",
+    grounds: "#eeefee",
+    square: "#fafaf9",
+    airport: "#e9edf0",
+    water: "#b4e3f1",
+    building: "#eaebeb",
+    road: "#ffffff",
+    roadEdge: "#c3d5e0",
+    street: "#e6e8e9",
+    faint: "#ebecec",
+    rail: "#9db4c2",
+    boundary: "#8fb0c4",
+    cityName: "#0c4a6e",
+    areaName: "#3f5b70",
+    countryName: "#0c4a6e",
+    streetName: "#4a5a68",
+    houseNumber: "#64748b",
+    waterName: "#075985",
+    halo: "#ffffff",
+  },
+};
+
+const RAILS: LayerChange = {
+  // Without yards, sidings and lifted track. The subway is left to the app, which draws it line by line.
+  filter: ["all", ["==", "kind", "rail"], ["in", "kind_detail", "rail", "light_rail", "narrow_gauge"], ["!has", "service"]],
+  paint: {
+    "line-dasharray": [1, 0],
+    "line-opacity": 1,
+    "line-width": ["interpolate", ["linear"], ["zoom"], 8, 0.6, 12, 1.4, 16, 2.2, 18, 3.5],
+  },
+};
+
+const stationNames = (color: string, halo: string): LayerSpecification => ({
+  id: "station_names",
+  type: "symbol",
+  source: "basemap",
+  "source-layer": "pois",
+  minzoom: 13,
+  filter: ["==", ["get", "kind"], "station"],
+  layout: {
+    "text-field": ["coalesce", ["get", "name:es"], ["get", "name"]],
+    "text-font": ["Noto Sans Medium"],
+    "text-size": ["interpolate", ["linear"], ["zoom"], 13, 11, 17, 14],
+    "text-max-width": 8,
+    "text-variable-anchor": ["top", "bottom", "left", "right"],
+    "text-radial-offset": 0.8,
+    "symbol-sort-key": ["get", "min_zoom"],
+  },
+  paint: { "text-color": color, "text-halo-color": halo, "text-halo-width": 1.5 },
+});
+
+/** Stations, tracks and avenues in front; small streets, buildings and lesser names nearly gone. */
+const transporte: BasemapTheme = {
+  base: "white",
+  palette: {
+    land: "#f7f7f5",
+    green: "#edf1ea",
+    wood: "#e7ece4",
+    grounds: "#f3f3f1",
+    square: "#f9f9f8",
+    airport: "#ececeb",
+    water: "#cfdde4",
+    building: "#f2f2f0",
+    road: "#d8dde2",
+    roadEdge: "#c3cad2",
+    street: "#eeeeec",
+    faint: "#f1f1ef",
+    rail: "#475569",
+    boundary: "#b9c0c7",
+    cityName: "#1e293b",
+    areaName: "#7d8792",
+    countryName: "#1e293b",
+    streetName: "#3f4a57",
+    houseNumber: "#8b95a1",
+    waterName: "#4f6b7c",
+    halo: "#ffffff",
+  },
+  flavor: { roads_label_minor: "#8b95a1", runway: "#e2e2e0" },
+  layers: {
+    buildings: { minzoom: 15 },
+    roads_rail: RAILS,
+    roads_labels_minor: { minzoom: 16 },
+    places_subplace: { minzoom: 13 },
+    address_label: { hide: true },
+    roads_oneway: { hide: true },
+    // Most of them are storm drains that run underground.
+    water_waterway_label: { hide: true },
+  },
+  extra: [stationNames("#0f172a", "#ffffff")],
+};
+
+/** Dark ground only: the panels of the app stay light. */
+const noche: BasemapTheme = {
+  base: "dark",
+  palette: {
+    land: "#1a212c",
+    green: "#1b2a27",
+    wood: "#1a2c27",
+    grounds: "#1f2733",
+    square: "#1f2733",
+    airport: "#232c38",
+    water: "#0c2d45",
+    building: "#222a36",
+    road: "#3a4658",
+    roadEdge: "#1a212c",
+    street: "#2a3442",
+    faint: "#252e3b",
+    rail: "#5b6b80",
+    boundary: "#66788f",
+    cityName: "#f1f5f9",
+    areaName: "#b4c0cf",
+    countryName: "#e2e8f0",
+    streetName: "#c3cedb",
+    houseNumber: "#94a3b8",
+    waterName: "#8cc4e6",
+    halo: "#1a212c",
+  },
+  lineEdge: "#e2e8f0",
+};
+
+export const BASEMAP_THEMES = { clasico, marca, transporte, noche } satisfies Record<string, BasemapTheme>;
 export type BasemapName = keyof typeof BASEMAP_THEMES;
 
 /** The look everyone gets. */
