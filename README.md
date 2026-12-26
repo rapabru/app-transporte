@@ -33,7 +33,7 @@ Variables de entorno: copiá `.env.example` a `.env.local` (todas son opcionales
 | `npm run map:build [-- --build=AAAAMMDD\|--dry-run]` | recorta el mapa base propio (AMBA, La Plata y Córdoba) en `data/maps`, sin versionar |
 | `npm run map:upload` | lo publica en Cloudflare R2 y deja a la app apuntando a él (`src/lib/map/basemap.json`) |
 | `npm run bocas:build` | baja las bocas de subte de la Ciudad y arma `public/bocas/subte.json`, que se versiona, con la fecha del archivo (`Last-Modified`) |
-| `npm run smoke` | prueba el build de producción en Chrome sin ventana: service worker (segunda visita y sin servidor), búsqueda, planificador, viaje en el mapa, panel de línea, bocas de subte, pestañas y sin WebGL2; con el mapa propio, también sus estilos. Antes, `npm run build`. Los viajes nocturnos necesitan los feeds reales; `CHROME_PATH` y `SMOKE_SHOTS=<carpeta>` son opcionales |
+| `npm run smoke` | prueba el build de producción en Chrome sin ventana: service worker (segunda visita y sin servidor), búsqueda, planificador, viaje en el mapa, panel de línea, bocas de subte, pestañas, sin WebGL2, accesibilidad (axe en cada pantalla) y recorridos solo con teclado; con el mapa propio, también sus estilos. Antes, `npm run build`. Los viajes nocturnos necesitan los feeds reales; `CHROME_PATH` y `SMOKE_SHOTS=<carpeta>` son opcionales |
 | `npm run lint` / `typecheck` / `build` | como indican sus nombres |
 | `npm run audit:prod` | `npm audit` solo de dependencias de producción |
 | `npm run bench:ingest [filas]` | mide tiempo y memoria de la ingesta con un GTFS sintético grande |
