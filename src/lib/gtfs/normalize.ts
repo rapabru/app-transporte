@@ -1,3 +1,4 @@
+import { readableText } from "@/lib/color";
 import { defaultMode, type RawRoute, type RegionConnector, type StaticFeed } from "@/lib/connectors/types";
 import { roundShapeLine } from "@/lib/model/network-file";
 import type {
@@ -311,6 +312,8 @@ export class FeedBuilder {
     const raw = r as unknown as RawRoute;
     const gtfsType = Number(r.route_type);
     const mode = this.connector.classifyRoute?.(raw) ?? defaultMode(gtfsType);
+    // A train with no colour in the feed would be drawn the same grey as the buses.
+    const color = `#${r.route_color || (mode === "tren" ? "0e7490" : "64748b")}`;
     this.routeIndex.set(r.route_id, this.routes.length);
     this.routeModes.push(mode);
     this.routes.push({
@@ -321,9 +324,8 @@ export class FeedBuilder {
       longName: this.fixName(r.route_long_name ?? ""),
       mode,
       gtfsType,
-      // A train with no colour in the feed would be drawn the same grey as the buses.
-      color: `#${r.route_color || (mode === "tren" ? "0e7490" : "64748b")}`,
-      textColor: `#${r.route_text_color || "ffffff"}`,
+      color,
+      textColor: readableText(color, `#${r.route_text_color || "ffffff"}`),
       hasLiveFeed: this.connector.hasLiveFeed?.(raw) ?? false,
       shapeIds: [],
     });
