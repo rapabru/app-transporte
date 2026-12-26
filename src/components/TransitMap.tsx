@@ -547,7 +547,7 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
       <p role="status" className="sr-only">
         {ready && tripData.features.length > 0 && "El viaje elegido está dibujado en el mapa"}
       </p>
-      <div className="absolute bottom-14 left-2 flex flex-col items-start gap-1 max-sm:bottom-40">
+      <div className="absolute bottom-14 left-2 flex flex-col items-start gap-1 max-sm:bottom-48">
         {shapesFailed && <LoadFailed what="los recorridos de los colectivos" onRetry={() => void retryShapes()} />}
         <div role="status">
           {ready && offersEntrances && entrancesOn && !entrancesInRange && (

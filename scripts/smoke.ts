@@ -376,6 +376,12 @@ async function serviceWorkerChecks(url: string, stopApp: () => Promise<void>) {
       await search(browser, "La Plata", LA_PLATA);
       await browser.eval(`[...document.querySelectorAll("[role=option]")].find((o) => ${LA_PLATA}.test(o.innerText.replace(/\\s+/g, " ").trim())).click()`);
       await until("se abre la parada", async () => (await browser.text()).includes("PRÓXIMAS SALIDAS"));
+      // The credits are longest with the entrances on, and push the buttons up.
+      const entrancesSwitch = `[...document.querySelectorAll(".maplibregl-ctrl button")].find((b) => b.textContent === "Bocas de subte").click()`;
+      await browser.eval(entrancesSwitch);
+      await sleep(1500);
+      await browser.eval(`document.querySelector('[aria-label="Acercar"]').click()`);
+      await until("aparece el crédito de las bocas", () => browser.eval<boolean>(`document.querySelector(".maplibregl-ctrl-attrib").textContent.includes("Bocas de subte")`));
       for (const height of [844, 667]) {
         await browser.phone(true, height);
         await sleep(500);
@@ -390,6 +396,7 @@ async function serviceWorkerChecks(url: string, stopApp: () => Promise<void>) {
         check(covered.length === 0, `a ${height} px quedan tapados: ${covered.join(", ")}`);
       }
       await browser.screenshot("panel-largo-390");
+      await browser.eval(entrancesSwitch);
       await browser.phone(false);
     });
     // Both workers must be in the cache before the visits that read from it.

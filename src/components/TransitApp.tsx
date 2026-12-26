@@ -74,9 +74,9 @@ export default function TransitApp() {
       <h1 className="sr-only">Tránsito: transporte público en {CONNECTORS[region].label}</h1>
       {/* The controls come first in the DOM so keyboard users reach them before the map's many tab stops. */}
       <div
-        // On a phone it takes the whole width: it stops above the map's buttons and credits, which a long
+        // On a phone it takes the whole width: it stops above the map's buttons and credits (up to three lines), which a long
         // panel would hide while they still took the keyboard focus.
-        className="pointer-events-none absolute inset-x-0 top-0 z-10 flex max-h-dvh flex-col gap-2 p-3 max-sm:max-h-[calc(100dvh-9rem)] sm:max-w-md"
+        className="pointer-events-none absolute inset-x-0 top-0 z-10 flex max-h-dvh flex-col gap-2 p-3 max-sm:max-h-[calc(100dvh-12rem)] sm:max-w-md"
         data-map-cover
       >
         {/* Outside the scrolling area on purpose: the search results hang below this card, and a
