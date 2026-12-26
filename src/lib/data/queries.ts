@@ -4,31 +4,10 @@ import type { EntrancesFile } from "@/lib/entrances/entrances";
 import type { LineStopsFile } from "@/lib/lines/line-stops";
 import type { Departure, NetworkBundle, RegionId } from "@/lib/model/types";
 import { withDataVersion } from "@/lib/pwa/dataVersion";
-import { departuresPath } from "./filesUrl";
+import { departuresPaths } from "./filesUrl";
+import { getJson, getJsonFromAny, getJsonIfAny } from "./json";
 import type { ArrivalsResponse } from "@/lib/realtime/types";
 import { decodeStopDepartures, dataFileName, type StopDeparturesFile } from "@/lib/schedule/departures";
-
-async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`${url}: ${res.status}`);
-  return res.json() as Promise<T>;
-}
-
-/** Supabase Storage answers 400 for a missing object, and says 404 only in the body. */
-async function isMissing(res: Response): Promise<boolean> {
-  if (res.status === 404) return true;
-  if (res.status !== 400) return false;
-  const body = (await res.json().catch(() => null)) as { statusCode?: unknown } | null;
-  return String(body?.statusCode) === "404";
-}
-
-/** Null when there is no such file, which is not a failure: nothing departs from the last stop of a line. */
-async function getJsonIfAny<T>(url: string): Promise<T | null> {
-  const res = await fetch(url);
-  if (res.ok) return res.json() as Promise<T>;
-  if (await isMissing(res)) return null;
-  throw new Error(`${url}: ${res.status}`);
-}
 
 const networkKey = (region: RegionId) => ["network", region] as const;
 
@@ -55,8 +34,9 @@ export function useStopDepartures(region: RegionId, stopId: string | null) {
   return useQuery({
     queryKey: ["departures", region, stopId],
     queryFn: async (): Promise<Departure[]> => {
-      const file = await getJsonIfAny<StopDeparturesFile>(
-        withDataVersion(departuresPath(region, dataFileName(stopId!)), networkVersion(client, region)),
+      const version = networkVersion(client, region);
+      const file = await getJsonFromAny<StopDeparturesFile>(
+        departuresPaths(region, dataFileName(stopId!)).map((path) => withDataVersion(path, version)),
       );
       return file ? decodeStopDepartures(file) : [];
     },

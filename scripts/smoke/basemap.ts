@@ -1,6 +1,6 @@
 import { BASEMAP_THEMES, DEFAULT_BASEMAP } from "../../src/lib/map/basemap-themes";
 import { Browser, check, sleep, SOFTWARE_WEBGL2, until } from "./browser";
-import { click, CONSTITUCION, FILES_URL, LA_PLATA, planTrip, REAL_FEED, search, step, TRIP_DRAWN } from "./steps";
+import { click, CONSTITUCION, DEPARTURES_URL, FILES_URL, LA_PLATA, planTrip, REAL_FEED, RETIRO_C, search, step, TRIP_DRAWN } from "./steps";
 
 /** Our own basemap, read from the files Worker, and what happens without it. */
 export async function basemapChecks(url: string) {
@@ -68,18 +68,30 @@ export async function basemapChecks(url: string) {
       check(asked(PUBLIC_MAP) === 0, "le pidió algo al mapa público");
       await browser.open(url);
     });
-    if (!process.env.NEXT_PUBLIC_DEPARTURES_BASE_URL) {
+    const openStop = async (query: string, match: RegExp) => {
+      const index = (await search(browser, query, match)).findIndex((o) => match.test(o));
+      await browser.eval(`document.querySelectorAll("[role=option]")[${index}].click()`);
+      await until("se abre la parada", async () => { const t = await browser.text(); return t.includes("PRÓXIMAS SALIDAS") && !t.includes("Cargando…"); });
+      return browser.text();
+    };
+    if (!DEPARTURES_URL) {
       await step(browser, "horarios desde el Worker: una parada con salidas y una sin archivo", async () => {
-        const openStop = async (query: string, match: RegExp) => {
-          const index = (await search(browser, query, match)).findIndex((o) => match.test(o));
-          await browser.eval(`document.querySelectorAll("[role=option]")[${index}].click()`);
-          await until("se abre la parada", async () => { const t = await browser.text(); return t.includes("PRÓXIMAS SALIDAS") && !t.includes("Cargando…"); });
-          return browser.text();
-        };
         check(!(await openStop("La Plata", LA_PLATA)).includes("No se pudieron cargar"), "no cargó los horarios");
         check(asked(`${FILES_URL}/data/amba/departures/`) > 0, "no le pidió los horarios al Worker");
         check(!browser.requests.some((r) => r.startsWith(url) && r.includes("/departures/")), "le pidió los horarios a la app");
         if (REAL_FEED) check((await openStop("somellera 533", /^SOMELLERA 533/i)).includes("es el final del recorrido"), "una parada sin archivo no lo dice");
+      });
+    } else {
+      await step(browser, "horarios con dos direcciones: usa la primera y, si no responde, la otra", async () => {
+        browser.requests.length = 0;
+        check(!(await openStop("La Plata", LA_PLATA)).includes("No se pudieron cargar"), "no cargó los horarios");
+        check(asked(DEPARTURES_URL!) === 1 && asked(`${FILES_URL}/data/`) === 0, "no usó la primera, o usó las dos");
+        await browser.send("Network.setBlockedURLs", { urls: [`${DEPARTURES_URL}/*`] });
+        check(!(await openStop("Constitución", CONSTITUCION)).includes("No se pudieron cargar"), "no cargó los horarios con la primera cortada");
+        check(asked(`${FILES_URL}/data/`) === 1, "no le pidió los horarios a la otra");
+        await browser.send("Network.setBlockedURLs", { urls: [`${DEPARTURES_URL}/*`, `${FILES_URL}/data/*`] });
+        check((await openStop("Retiro", RETIRO_C)).includes("No se pudieron cargar los horarios"), "sin ninguna de las dos no avisa");
+        ignoreBlocked();
       });
     }
     await step(browser, "mapa propio cortado a mitad de uso: sigue el público, con el viaje dibujado", async () => {

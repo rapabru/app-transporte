@@ -487,6 +487,19 @@ describe("service worker: departures served from a bucket", () => {
     expect((await sw.request("https://files.test/maps/x.pmtiles", { headers: { range: "bytes=0-9" } })).handled).toBe(false);
   });
 
+  it("keeps the files of both buckets when there are two", async () => {
+    const OTHER = "https://files.test/data";
+    const sw = boot(`${ORIGIN}/sw.js?${new URLSearchParams([["departures", BUCKET], ["departures", OTHER]])}`);
+    const stops = [versioned(remote("a"), V1), versioned(`${OTHER}/amba/departures/b.json`, V1)];
+    sw.server.serve(new URL(stops[0]).pathname, "A");
+    sw.server.serve(new URL(stops[1]).pathname, "B");
+    for (const stop of stops) await sw.request(stop);
+    sw.server.setOnline(false);
+    const texts = [];
+    for (const stop of stops) texts.push(await (await sw.request(stop)).response!.text());
+    expect(texts).toEqual(["A", "B"]);
+  });
+
   it("leaves unversioned bucket URLs, other paths and other buckets alone", async () => {
     const sw = bootWithBucket();
     for (const url of [

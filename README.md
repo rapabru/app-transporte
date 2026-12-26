@@ -334,7 +334,7 @@ Se sirven desde un bucket público de Supabase Storage (o desde R2, ver "Archivo
    (`npm run gtfs:fetch && npm run build`). Con esa variable, `npm run build` no escribe `departures/`,
    la app los pide al bucket con `?v=<versión de los datos>` (el CDN lo trata como un objeto nuevo), el
    origen del bucket entra en `connect-src` y el service worker (registrado como
-   `sw.js?departures=<base>`) los guarda para usarlos sin conexión.
+   `sw.js?departures=<base>`, una vez por cada dirección) los guarda para usarlos sin conexión.
 
 `gtfs:fetch` guarda cada zip con el `ETag` y el `Last-Modified` del portal (en Vercel, en
 `.next/cache/gtfs`, que su caché de build conserva) y la vez siguiente pregunta si cambió: si el
@@ -369,7 +369,9 @@ npm run deploy         # imprime la URL https://transito-archivos.<cuenta>.worke
 
 **Para activarlo,** en el deploy de la app: `NEXT_PUBLIC_FILES_URL=<esa URL>` y un build nuevo. Desde ahí el
 mapa es el propio. Las salidas siguen en Supabase mientras exista `NEXT_PUBLIC_DEPARTURES_BASE_URL`, que
-tiene prioridad: al borrarla (y con otro build) pasan a R2. Para usar un dominio propio alcanza con
+tiene prioridad: al borrarla (y con otro build) pasan a R2. **Con las dos, la segunda es el respaldo:** si Supabase
+no responde o pasó su cupo, la app le pide los horarios al Worker (un 404 no cuenta: es una parada sin salidas).
+Para que sirva, las salidas tienen que estar subidas a los dos lados. Para usar un dominio propio alcanza con
 cambiar `NEXT_PUBLIC_FILES_URL`. Si cambia el dominio de la app, hay que sumarlo a `ALLOWED_ORIGINS`.
 
 **Para actualizar los archivos** hacen falta `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID` y
@@ -390,7 +392,8 @@ cambiar `NEXT_PUBLIC_FILES_URL`. Si cambia el dominio de la app, hay que sumarlo
 
 El primero es el que manda: alcanza para unas 1.300 visitas diarias con viaje (o 7.000 que solo abran el
 mapa), sin contar lo que el navegador ya tiene guardado. Pasado el límite, el Worker responde con error
-hasta las 21:00 (medianoche UTC): el mapa vuelve solo a OpenFreeMap, pero las paradas no muestran horarios. El
+hasta las 21:00 (medianoche UTC): el mapa vuelve solo a OpenFreeMap, pero las paradas no muestran horarios si salen solo de ahí (sin
+`NEXT_PUBLIC_DEPARTURES_BASE_URL`). El
 plan pago de Workers (US$ 5 por mes) incluye 10 millones de pedidos por mes. La caché en el borde ahorra lecturas de R2, no pedidos, y
 Cloudflare solo la garantiza con un dominio propio.
 

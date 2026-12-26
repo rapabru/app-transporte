@@ -12,8 +12,8 @@
 //                                 map already seen stay available offline. The file name changes with the map.
 //
 // Departure files may live in a public bucket instead (NEXT_PUBLIC_DEPARTURES_BASE_URL). The page then
-// registers sw.js?departures=<base>, and URLs under that base are treated like /data/<the rest>. The same
-// goes for our own basemap, with sw.js?maps=<base>.
+// registers sw.js?departures=<base>, once for each bucket that has them, and URLs under those bases are treated
+// like /data/<the rest>. The same goes for our own basemap, with sw.js?maps=<base>.
 //
 // Never intercepted: /api (live data must be fresh or absent, and the UI already falls back to the
 // timetable), /admin (moderation pages must not be stored on a shared device), any other Range request
@@ -45,10 +45,8 @@ const POLICY = {
 const MATCH = { ignoreVary: true };
 
 // Base URLs of the buckets, from this worker's own URL; only https (http on localhost).
-function baseFrom(param) {
+function parseBase(value) {
   try {
-    const value = new URL(self.location.href).searchParams.get(param);
-    if (!value) return null;
     const url = new URL(value);
     const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
     if (url.protocol !== "https:" && !(url.protocol === "http:" && local)) return null;
@@ -58,17 +56,17 @@ function baseFrom(param) {
     return null;
   }
 }
-const DEPARTURES_BASE = baseFrom("departures");
-const MAPS_BASE = baseFrom("maps");
+const basesFrom = (param) => new URL(self.location.href).searchParams.getAll(param).map(parseBase).filter(Boolean);
+const DEPARTURES_BASES = basesFrom("departures");
+const [MAPS_BASE] = basesFrom("maps");
 
 // The /data/... path a URL stands for: its own path on this origin, or the part after the
 // departures base for a bucket URL (<base>/amba/departures/x.json -> /data/amba/departures/x.json).
 // Null for anything else.
 function dataPath(url) {
   if (url.origin === self.location.origin) return url.pathname.startsWith("/data/") ? url.pathname : null;
-  if (!DEPARTURES_BASE) return null;
-  const base = new URL(DEPARTURES_BASE);
-  if (url.origin !== base.origin || !url.pathname.startsWith(`${base.pathname}/`)) return null;
+  const base = DEPARTURES_BASES.map((b) => new URL(b)).find((b) => url.origin === b.origin && url.pathname.startsWith(`${b.pathname}/`));
+  if (!base) return null;
   const rest = url.pathname.slice(base.pathname.length);
   return /^\/[\w-]+\/departures\/[^/]+$/.test(rest) ? `/data${rest}` : null;
 }

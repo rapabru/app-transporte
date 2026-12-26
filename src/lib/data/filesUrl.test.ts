@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { departuresBase, departuresPath, parseBaseUrl } from "./filesUrl";
+import { departuresBases, departuresPaths, parseBaseUrl } from "./filesUrl";
 
 const BUCKET = "https://abc.supabase.co/storage/v1/object/public/transito-datos";
 
@@ -18,18 +18,26 @@ describe("parseBaseUrl", () => {
   });
 });
 
-describe("departuresBase", () => {
-  it("is the departures bucket if there is one, else the files Worker, else the app", () => {
-    expect(departuresBase(BUCKET, "https://files.test")).toBe(BUCKET);
-    expect(departuresBase(undefined, "https://files.test/")).toBe("https://files.test/data");
-    expect(departuresBase("", "https://files.test")).toBe("https://files.test/data");
-    expect(departuresBase(undefined, undefined)).toBeNull();
+describe("departuresBases", () => {
+  it("are the departures bucket and the files Worker, in that order, or none", () => {
+    expect(departuresBases(BUCKET, "https://files.test")).toEqual([BUCKET, "https://files.test/data"]);
+    expect(departuresBases(BUCKET, undefined)).toEqual([BUCKET]);
+    expect(departuresBases(undefined, "https://files.test/")).toEqual(["https://files.test/data"]);
+    expect(departuresBases("", "https://files.test")).toEqual(["https://files.test/data"]);
+    expect(departuresBases(undefined, undefined)).toEqual([]);
+  });
+
+  it("does not ask the same place twice", () => {
+    expect(departuresBases("https://files.test/data", "https://files.test")).toEqual(["https://files.test/data"]);
   });
 });
 
-describe("departuresPath", () => {
-  it("serves from the app without a base, and from the bucket with one", () => {
-    expect(departuresPath("amba", "amba__subte__1000.json", null)).toBe("/data/amba/departures/amba__subte__1000.json");
-    expect(departuresPath("amba", "amba__subte__1000.json", BUCKET)).toBe(`${BUCKET}/amba/departures/amba__subte__1000.json`);
+describe("departuresPaths", () => {
+  it("serves from the app without a base, and from the buckets with them", () => {
+    expect(departuresPaths("amba", "amba__subte__1000.json", [])).toEqual(["/data/amba/departures/amba__subte__1000.json"]);
+    expect(departuresPaths("amba", "x.json", [BUCKET, "https://files.test/data"])).toEqual([
+      `${BUCKET}/amba/departures/x.json`,
+      "https://files.test/data/amba/departures/x.json",
+    ]);
   });
 });

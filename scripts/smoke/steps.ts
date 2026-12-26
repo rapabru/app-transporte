@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { type Browser, check, sleep, until } from "./browser";
 
 export const FILES_URL = process.env.NEXT_PUBLIC_FILES_URL?.replace(/\/+$/, "");
+export const DEPARTURES_URL = process.env.NEXT_PUBLIC_DEPARTURES_BASE_URL?.replace(/\/+$/, "");
 
 export const js = JSON.stringify;
 
