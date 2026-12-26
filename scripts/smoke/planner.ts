@@ -24,7 +24,7 @@ export async function plannerChecks(url: string) {
       await planTrip(browser, "Retiro", RETIRO_C);
       await leaveAt(browser, "tomorrow", "00:30");
       const cards = await journeys(browser);
-      const legs = await browser.eval<boolean[][]>(`[...document.querySelectorAll("li.rounded-xl ol")].map((ol) => [...ol.children].map((li) => li.innerText.trim().startsWith("Caminar a")))`);
+      const legs = await browser.eval<boolean[][]>(`[...document.querySelectorAll("li.rounded-xl ol")].map((ol) => [...ol.children].map((li) => li.innerText.trim().startsWith("Caminar ")))`);
       check(!legs.some((walks) => walks.some((walk, i) => walk && walks[i + 1])), "hay dos caminatas seguidas");
       check(!/combinaciónes|\b1 combinaciones/.test(cards.join()), "plural mal escrito");
       return cards.map((c) => c.slice(0, 60)).join(" | ");

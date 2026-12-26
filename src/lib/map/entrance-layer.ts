@@ -1,8 +1,9 @@
-// The subway entrances on the map: a circle of the line's colour with its letter.
+// The subway entrances on the map: a sign of the line's colour (see entrance-icon.ts).
 
 import type { ExpressionSpecification, LayerSpecification } from "maplibre-gl";
 import type { Entrance } from "@/lib/entrances/entrances";
 import type { Route } from "@/lib/model/types";
+import { signName } from "./entrance-icon";
 
 export const ENTRANCES_SOURCE = "entrances";
 export const ENTRANCES_MIN_ZOOM = 15;
@@ -35,6 +36,8 @@ export function entranceLook(line: Pick<Route, "color" | "textColor"> | undefine
   return { color: `#${mixed.map((c) => c.toString(16).padStart(2, "0")).join("")}`, text: DARK, ring: "#475569" };
 }
 
+const signOf = (line: string, { color, text, ring }: EntranceLook) => signName(line, color, text, ring);
+
 export function entrancesGeoJson(entrances: Entrance[], routes: Route[]): GeoJSON.FeatureCollection {
   const lines = new Map(routes.filter((r) => r.mode === "subte").map((r) => [r.shortName, r]));
   const isFaded = (e: Entrance) => !!(e.exitOnly || e.closed);
@@ -42,63 +45,40 @@ export function entrancesGeoJson(entrances: Entrance[], routes: Route[]): GeoJSO
     type: "FeatureCollection",
     features: [...entrances].sort((a, b) => Number(isFaded(b)) - Number(isFaded(a))).map((e, order) => ({
       type: "Feature",
-      properties: { id: e.id, line: e.line, order, ...entranceLook(lines.get(e.line), isFaded(e)) },
+      properties: { id: e.id, order, sign: signOf(e.line, entranceLook(lines.get(e.line), isFaded(e))) },
       geometry: { type: "Point", coordinates: [e.lon, e.lat] },
     })),
   };
 }
 
-const RING = 1.5;
-const grown = (by: number): ExpressionSpecification => ["interpolate", ["linear"], ["zoom"], 15, 9 + by, 17, 12 + by];
+const byZoom = (near: number, close: number): ExpressionSpecification => ["interpolate", ["linear"], ["zoom"], 15, near, 17, close];
 
 /** From the bottom up. Hidden until there is something to show: a source in use puts its credit on the map. */
 export function entranceLayers(): LayerSpecification[] {
   const common = { source: ENTRANCES_SOURCE, minzoom: ENTRANCES_MIN_ZOOM };
-  const layout = { visibility: "none" } as const;
   return [
     {
       ...common,
       id: "entrances-selected",
       type: "circle",
       filter: ["==", ["get", "id"], ""],
-      layout,
-      paint: { "circle-radius": grown(7), "circle-color": "#f59e0b", "circle-stroke-color": DARK, "circle-stroke-width": RING },
-    },
-    {
-      // A light edge around the dark ring: one of the two stands out on any ground.
-      ...common,
-      id: "entrances-edge",
-      type: "circle",
-      layout: { ...layout, "circle-sort-key": ["get", "order"] },
-      paint: { "circle-radius": grown(2 * RING), "circle-color": LIGHT },
+      layout: { visibility: "none" },
+      paint: { "circle-radius": byZoom(26, 32), "circle-color": "#f59e0b", "circle-stroke-color": DARK, "circle-stroke-width": 1.5 },
     },
     {
       ...common,
       id: "entrances",
-      type: "circle",
-      layout: { ...layout, "circle-sort-key": ["get", "order"] },
-      paint: {
-        "circle-radius": grown(0),
-        "circle-color": ["get", "color"],
-        "circle-stroke-color": ["get", "ring"],
-        "circle-stroke-width": RING,
-      },
-    },
-    {
-      ...common,
-      id: "entrances-letter",
       type: "symbol",
       layout: {
-        ...layout,
-        "text-field": ["get", "line"],
-        // The one font that both our own basemap and the public one serve.
-        "text-font": ["Noto Sans Regular"],
-        "text-size": ["interpolate", ["linear"], ["zoom"], 15, 12, 17, 16],
-        // Where two circles overlap only the one on top keeps its letter: the first placed is the last drawn.
-        "symbol-sort-key": ["-", ["get", "order"]],
-        "text-padding": 0,
+        visibility: "none",
+        "icon-image": ["get", "sign"],
+        "icon-size": byZoom(1, 1.25),
+        // Every entrance shows, and none pushes the names of the streets away.
+        "icon-allow-overlap": true,
+        "icon-ignore-placement": true,
+        "icon-padding": 0,
+        "symbol-sort-key": ["get", "order"],
       },
-      paint: { "text-color": ["get", "text"] },
     },
   ];
 }

@@ -3,6 +3,7 @@ import type { StyleSpecification } from "maplibre-gl";
 import { describe, expect, it } from "vitest";
 import type { Entrance } from "@/lib/entrances/entrances";
 import type { Route } from "@/lib/model/types";
+import { SIGN } from "./entrance-icon";
 import { ENTRANCES_LOAD_ZOOM, ENTRANCES_MIN_ZOOM, ENTRANCES_SOURCE, entranceLayers, entrancesGeoJson } from "./entrance-layer";
 
 const entrance = (more: Partial<Entrance>): Entrance => ({
@@ -14,12 +15,12 @@ const properties = (more: Partial<Entrance>) => entrancesGeoJson([entrance(more)
 
 describe("entrancesGeoJson", () => {
   it("takes the colours of the subway line, not of a bus with the same name", () => {
-    expect(properties({})).toEqual({ id: "1", line: "C", order: 0, color: "#0000FF", text: "#FFFFFF", ring: "#0f172a" });
+    expect(properties({})).toEqual({ id: "1", order: 0, sign: "boca|C|#0000FF|#FFFFFF|#0f172a" });
   });
 
   it("fades what nobody can go in by", () => {
-    expect(properties({ exitOnly: true, to: null }).color).toBe("#a6a6ff");
-    expect(properties({ closed: true }).color).toBe("#a6a6ff");
+    expect(properties({ exitOnly: true, to: null }).sign).toContain("|#a6a6ff|");
+    expect(properties({ closed: true }).sign).toContain("|#a6a6ff|");
   });
 
   it("puts what you can go in by over what you cannot", () => {
@@ -28,7 +29,7 @@ describe("entrancesGeoJson", () => {
   });
 
   it("still draws a line that the network does not have", () => {
-    expect(properties({ line: "F" })).toMatchObject({ line: "F", color: "#475569" });
+    expect(properties({ line: "F" })).toMatchObject({ sign: "boca|F|#475569|#ffffff|#0f172a" });
   });
 });
 
@@ -48,14 +49,10 @@ describe("entranceLayers", () => {
     expect(ENTRANCES_LOAD_ZOOM).toBeLessThan(ENTRANCES_MIN_ZOOM);
   });
 
-  it("grows the circle and its light edge together, never under the 24 px that a finger needs", () => {
-    const radius = (id: string, zoom: number) => {
-      const paint = layers.find((l) => l.id === id)!.paint as { "circle-radius": never };
-      const parsed = createPropertyExpression(paint["circle-radius"], "circle-radius", latest.paint_circle["circle-radius"] as never);
-      if (parsed.result !== "success") throw new Error(id);
-      return parsed.value.evaluate({ zoom }) as number;
-    };
-    expect([radius("entrances", 15), radius("entrances-edge", 15)]).toEqual([9, 12]);
-    expect([radius("entrances", 18), radius("entrances-edge", 18)]).toEqual([12, 15]);
+  it("never goes under the 24 px that a finger needs", () => {
+    const layout = layers.find((l) => l.id === "entrances")!.layout as { "icon-size": never };
+    const size = createPropertyExpression(layout["icon-size"], "icon-size", latest.layout_symbol["icon-size"] as never);
+    if (size.result !== "success") throw new Error("icon-size");
+    expect(size.value.evaluate({ zoom: 15 }) * Math.min(SIGN.width, SIGN.height)).toBeGreaterThanOrEqual(24);
   });
 });
