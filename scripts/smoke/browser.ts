@@ -71,6 +71,7 @@ export class Browser {
   readonly requests: string[] = [];
   /** Workers of the page, the service worker included. */
   private readonly workers = new Set<string>();
+  private answers: (method: string, url: string) => { status: number; body: unknown } = () => ({ status: 500, body: {} });
   private nextId = 0;
   private readonly pending = new Map<number, (m: CdpMessage) => void>();
 
@@ -131,6 +132,15 @@ export class Browser {
     } else if (message.method === "Runtime.consoleAPICalled") {
       const { type, args } = params as { type: string; args: { value?: unknown; description?: string }[] };
       if (type === "error") this.errors.push(args.map((a) => a.description ?? String(a.value)).join(" "));
+    } else if (message.method === "Fetch.requestPaused") {
+      const { requestId, request } = params as { requestId: string; request: { url: string; method: string } };
+      const { status, body } = this.answers(request.method, request.url);
+      void this.send("Fetch.fulfillRequest", {
+        requestId,
+        responseCode: status,
+        responseHeaders: [{ name: "Content-Type", value: "application/json" }],
+        body: Buffer.from(JSON.stringify(body)).toString("base64"),
+      });
     } else if (message.method === "Network.requestWillBeSent") {
       this.requests.push((params as { request: { url: string } }).request.url);
     }
@@ -158,20 +168,57 @@ export class Browser {
     await until("la página carga", () => this.eval<boolean>(`document.readyState === "complete" && !!document.querySelector("input[role=combobox]")`));
   }
 
+  async size(width: number, height: number) {
+    await this.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: width < 640 });
+  }
+
   /** A phone 390 px wide; without arguments, back to the desktop window. */
   async phone(on = true, height = 844) {
-    if (on) await this.send("Emulation.setDeviceMetricsOverride", { width: 390, height, deviceScaleFactor: 2, mobile: true });
+    if (on) await this.size(390, height);
     else await this.send("Emulation.clearDeviceMetricsOverride");
   }
 
+  /** Answers the requests that match `pattern` in the server's place: this one has no database. */
+  async answer(pattern: string, answers: Browser["answers"]) {
+    this.answers = answers;
+    await this.send("Fetch.enable", { patterns: [{ urlPattern: pattern }] });
+  }
+
+  /** A real key press, which goes to whatever has the focus. */
+  async press(key: "Tab" | "Enter" | "Escape" | "ArrowDown" | "Space", { shift = false } = {}) {
+    const code = { Tab: 9, Enter: 13, Escape: 27, ArrowDown: 40, Space: 32 }[key];
+    const text = { Enter: "\r", Space: " " }[key as string];
+    const event = { key: key === "Space" ? " " : key, code: key, windowsVirtualKeyCode: code, modifiers: shift ? 8 : 0 };
+    await this.send("Input.dispatchKeyEvent", { ...event, type: "keyDown", ...(text && { text }) });
+    await this.send("Input.dispatchKeyEvent", { ...event, type: "keyUp" });
+  }
+
+  /** What has the focus: its text or, without any, its label. */
+  focused(): Promise<string> {
+    return this.eval<string>(`(() => { const e = document.activeElement; return e === document.body ? "" : (e.innerText?.replace(/\\s+/g, " ").trim() || e.ariaLabel || e.tagName); })()`);
+  }
+
+  /** Presses Tab until the focus is on something that matches. */
+  async tabTo(what: RegExp, { back = false } = {}) {
+    for (let i = 0; i < 150; i++) {
+      await this.press("Tab", { shift: back });
+      if (what.test(await this.focused())) return;
+    }
+    throw new Error(`con Tab no se llega a ${what}`);
+  }
+
   /** Cuts the connection of the page and its workers. */
-  async offline() {
-    const cut = { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 };
+  async offline(offline = true) {
+    const cut = { offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1 };
     for (const session of [undefined, ...this.workers]) {
       // A worker without network of its own does not know the command.
       await this.send("Network.enable", {}, session).catch(() => {});
       await this.send("Network.emulateNetworkConditions", cut, session).catch(() => {});
     }
+  }
+
+  online() {
+    return this.offline(false);
   }
 
   async screenshot(name: string) {

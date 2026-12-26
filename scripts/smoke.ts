@@ -9,6 +9,7 @@
 // The checks of our own basemap need the files Worker running, and the same NEXT_PUBLIC_FILES_URL
 // for the build and for this script (see "Archivos en Cloudflare R2" in the README).
 
+import { accessibilityChecks } from "./smoke/accessibility";
 import { check, freePort, startApp, stop } from "./smoke/browser";
 import { basemapChecks, offlineMapChecks } from "./smoke/basemap";
 import { entranceChecks } from "./smoke/entrances";
@@ -29,6 +30,8 @@ async function main() {
       FILES_URL && offlineMapChecks(`http://localhost:${portB}/`),
       FILES_URL ? basemapChecks(`http://localhost:${portB}/`) : console.log("  SKIP  mapa propio: necesita NEXT_PUBLIC_FILES_URL"),
     ]);
+    // Afterwards: more browsers at once, each drawing its map without a graphics card, and the waits run out.
+    await accessibilityChecks(`http://localhost:${portB}/`);
   } finally {
     await Promise.all(apps.map(stop));
   }

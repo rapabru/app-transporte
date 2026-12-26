@@ -2,8 +2,9 @@
 
 import { WifiOff } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { CONNECTORS, REGION_IDS } from "@/lib/connectors";
+import { keepFocus } from "@/lib/a11y/focus";
 import { useNetwork } from "@/lib/data/queries";
 import { MODE_META, modesOf } from "@/lib/model/modes";
 import type { NetworkBundle, RegionId } from "@/lib/model/types";
@@ -57,6 +58,9 @@ export default function TransitApp() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  const main = useRef<HTMLElement>(null);
+  useEffect(() => keepFocus(main.current!), []);
+
   // Hydrate after mount so server and client markup match.
   useEffect(() => {
     void useFavorites.persist.rehydrate();
@@ -70,13 +74,14 @@ export default function TransitApp() {
   }, [loadedRegion, dataVersion]);
 
   return (
-    <main className="relative h-dvh w-full overflow-hidden bg-slate-100 text-slate-900">
-      <h1 className="sr-only">Tránsito: transporte público en {CONNECTORS[region].label}</h1>
+    <main ref={main} className="relative h-dvh w-full overflow-hidden short:h-auto short:overflow-visible bg-slate-100 text-slate-900">
+      <h1 tabIndex={-1} className="sr-only">Tránsito: transporte público en {CONNECTORS[region].label}</h1>
       {/* The controls come first in the DOM so keyboard users reach them before the map's many tab stops. */}
       <div
         // On a phone it takes the whole width: it stops above the map's buttons and credits (up to three lines), which a long
-        // panel would hide while they still took the keyboard focus.
-        className="pointer-events-none absolute inset-x-0 top-0 z-10 flex max-h-dvh flex-col gap-2 p-3 max-sm:max-h-[calc(100dvh-12rem)] sm:max-w-md"
+        // panel would hide while they still took the keyboard focus. Wider, it stops above the credits, which reach
+        // under it on a small window.
+        className="pointer-events-none absolute inset-x-0 top-0 z-10 flex max-h-dvh flex-col gap-2 p-3 max-sm:max-h-[calc(100dvh-12rem)] short:static short:max-h-none! sm:max-w-md sm:pb-10"
         data-map-cover
       >
         {/* Outside the scrolling area on purpose: the search results hang below this card, and a
@@ -86,7 +91,7 @@ export default function TransitApp() {
             <select
               value={region}
               onChange={(e) => setRegion(e.target.value as RegionId)}
-              className={`rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm font-medium ${FOCUS}`}
+              className={`rounded-lg border border-slate-500 bg-white px-2 py-1.5 text-sm font-medium ${FOCUS}`}
               aria-label="Región"
             >
               {REGION_IDS.map((id) => (
@@ -121,16 +126,16 @@ export default function TransitApp() {
           </nav>
         </div>
 
-        <div className="pointer-events-none flex min-h-0 flex-col gap-2 overflow-y-auto overscroll-contain">
-          {!online && (
-            <p
-              role="status"
-              className="pointer-events-auto flex w-fit items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-900 shadow ring-1 ring-amber-300"
-            >
-              <WifiOff className="size-3.5 shrink-0" aria-hidden />
-              Sin conexión: se muestran horarios programados
-            </p>
-          )}
+        <div className="pointer-events-none flex min-h-0 flex-col gap-2 overflow-y-auto overscroll-contain short:overflow-visible">
+          {/* Always there: a screen reader only announces what changes inside a region it already knew. */}
+          <div role="status" className="contents">
+            {!online && (
+              <p className="pointer-events-auto flex w-fit items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-900 shadow ring-1 ring-amber-300">
+                <WifiOff className="size-3.5 shrink-0" aria-hidden />
+                Sin conexión: se muestran horarios programados
+              </p>
+            )}
+          </div>
           <FeedValidityBanner bundle={network.data} />
 
           {network.isError && (
@@ -196,7 +201,7 @@ export default function TransitApp() {
 
       {network.data && (
         // On a phone the map's own credits take the whole width of the bottom edge.
-        <p className="absolute bottom-1 left-2 z-10 rounded bg-white/80 max-sm:bottom-13 max-sm:max-w-[75%] px-1.5 text-xs text-slate-600">
+        <p className="absolute bottom-1 left-2 z-10 short:static short:max-w-none! rounded bg-white/80 max-sm:bottom-13 max-sm:max-w-[75%] px-1.5 text-xs text-slate-600">
           {network.data.sample || !CONNECTORS[region].attribution
             ? "Datos de ejemplo · no usar para viajar"
             : CONNECTORS[region].attribution}

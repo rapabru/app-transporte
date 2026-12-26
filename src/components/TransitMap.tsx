@@ -41,7 +41,7 @@ function LoadFailed({ what, onRetry }: { what: string; onRetry: () => void }) {
   return (
     <p role="alert" className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900 ring-1 ring-amber-300">
       No se pudieron cargar {what}.{" "}
-      <button onClick={onRetry} className="font-medium underline">
+      <button onClick={onRetry} className="min-h-6 font-medium underline">
         Reintentar
       </button>
     </p>
@@ -218,7 +218,7 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
 
   // MapLibre sets `position: relative` on its container, so position a wrapper instead.
   return (
-    <div className="absolute inset-0">
+    <div className="absolute inset-0 short:relative short:h-60">
       <div ref={container} className="h-full w-full" />
       <p role="status" className="sr-only">
         {ready && tripData.features.length > 0 && "El viaje elegido está dibujado en el mapa"}

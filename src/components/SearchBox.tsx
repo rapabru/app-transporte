@@ -14,8 +14,8 @@ const NAV_KEYS: readonly string[] = ["ArrowDown", "ArrowUp", "Home", "End"];
 const resultCount = (count: number) =>
   count === 0 ? "Sin resultados" : count === 1 ? "1 resultado" : `${count} resultados`;
 
-// ARIA 1.2 combobox with a listbox popup. Focus never leaves the input; the highlighted option is
-// announced through aria-activedescendant.
+// ARIA 1.2 combobox with a listbox popup. Focus stays in the input while the list is open; the highlighted
+// option is announced through aria-activedescendant, and choosing one moves the focus to the panel it opens.
 export default function SearchBox({ bundle }: { bundle?: NetworkBundle }) {
   const uid = useId().replace(/[^\w-]/g, "");
   const listId = `${uid}-results`;
@@ -185,19 +185,14 @@ export default function SearchBox({ bundle }: { bundle?: NetworkBundle }) {
                     aria-selected={i === activeIndex}
                     // Keep focus in the input so the click lands before the blur closes the list.
                     onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => {
-                      choose(option);
-                      // Pointer users expect the on-screen keyboard to go away; keyboard users keep
-                      // focus. Opening a line keeps the list, and so the keyboard, on screen.
-                      if (h.kind !== "line") inputRef.current?.blur();
-                    }}
+                    onClick={() => choose(option)}
                     className={`flex cursor-pointer items-center gap-3 py-2 pr-3 ${line ? "pl-9" : "pl-3"} ${
                       i === activeIndex ? "bg-sky-100 ring-2 ring-inset ring-sky-600" : "hover:bg-slate-50"
                     }`}
                   >
                     <Icon className="size-4 shrink-0 text-slate-600" aria-hidden />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium">{text.name}</span>
+                      <span className="block text-sm font-medium wrap-break-word">{text.name}</span>
                       <span className="block truncate text-xs text-slate-600">
                         {text.detail}
                       </span>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLineStops } from "@/lib/data/queries";
 import { directionName } from "@/lib/display";
 import type { NetworkBundle, Route } from "@/lib/model/types";
@@ -16,6 +16,13 @@ export default function LineStops({ bundle, route }: { bundle: NetworkBundle; ro
   const select = useAppStore((s) => s.select);
   const [direction, setDirection] = useState(0);
   const [shown, setShown] = useState(firstPage);
+  // The button that asks for more may go away, and what it brings comes before it: the focus goes to the first new stop.
+  const list = useRef<HTMLOListElement>(null);
+  const firstNew = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (firstNew.current !== null) list.current?.children[firstNew.current]?.querySelector("button")?.focus();
+    firstNew.current = null;
+  }, [shown]);
   const nameOf = useMemo(() => {
     const names = new Map(bundle.stops.filter((s) => s.routeIds.includes(route.id)).map((s) => [s.id, s.name]));
     return (id: string) => names.get(id) ?? id;
@@ -26,7 +33,7 @@ export default function LineStops({ bundle, route }: { bundle: NetworkBundle; ro
     return (
       <p role="alert" className="mt-3 text-sm text-red-700">
         No se pudieron cargar las paradas.{" "}
-        <button onClick={() => void refetch()} className="font-medium underline">
+        <button onClick={() => void refetch()} className="min-h-6 font-medium underline">
           Reintentar
         </button>
       </p>
@@ -64,7 +71,7 @@ export default function LineStops({ bundle, route }: { bundle: NetworkBundle; ro
       </div>
       <h3 className="mt-3 text-xs font-semibold uppercase tracking-wide text-slate-500">{stops.length} paradas</h3>
       {partial && <p className="mt-1 text-xs text-slate-500">Algunos servicios no pasan por todas.</p>}
-      <ol className="mt-1">
+      <ol ref={list} className="mt-1">
         {stops.slice(0, shown).map((id, i) => (
           // A loop repeats its first stop, so the id alone is not a key.
           <li key={`${i}-${id}`} className="relative">
@@ -76,14 +83,17 @@ export default function LineStops({ bundle, route }: { bundle: NetworkBundle; ro
               className="flex w-full items-center gap-3 rounded-lg py-1.5 text-left text-sm hover:bg-slate-50"
             >
               <span aria-hidden className="relative size-3 shrink-0 rounded-full border-2 border-slate-900 bg-white" />
-              <span className="min-w-0 flex-1 truncate">{nameOf(id)}</span>
+              <span className="min-w-0 flex-1 wrap-break-word">{nameOf(id)}</span>
             </button>
           </li>
         ))}
       </ol>
       {rest > 0 && (
         <button
-          onClick={() => setShown(shown + PAGE)}
+          onClick={() => {
+            firstNew.current = shown;
+            setShown(shown + PAGE);
+          }}
           className="relative mt-1 w-full rounded-lg bg-slate-100 px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-200"
         >
           {rest === 1 ? "Ver 1 parada más" : `Ver ${Math.min(rest, PAGE)} paradas más${rest > PAGE ? ` de ${rest}` : ""}`}

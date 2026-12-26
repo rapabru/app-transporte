@@ -1,36 +1,29 @@
 "use client";
 
 import { Check, X } from "lucide-react";
-import { useEffect, useRef } from "react";
 import { useEntrances } from "@/lib/data/queries";
 import { dayText, entranceAccess, entranceAddress, entranceDirection } from "@/lib/entrances/entrance-text";
 import { stationOf } from "@/lib/entrances/station";
 import type { NetworkBundle } from "@/lib/model/types";
 import { useAppStore } from "@/lib/state/store";
+import PanelHeading from "./PanelHeading";
 
 export default function EntrancePanel({ bundle }: { bundle: NetworkBundle }) {
   const { selection, select } = useAppStore();
   const id = selection?.kind === "entrance" ? selection.id : null;
   const { data } = useEntrances(id !== null);
   const entrance = data?.entrances.find((e) => e.id === id);
-  const heading = useRef<HTMLHeadingElement>(null);
-  // Same as in DetailPanel: what had the focus may be gone with the panel that was open here.
-  useEffect(() => {
-    if (id && document.activeElement === document.body) heading.current?.focus();
-  }, [id]);
 
   if (!data || !entrance) return null;
   const line = bundle.routes.find((r) => r.mode === "subte" && r.shortName === entrance.line);
   const station = stationOf(entrance, bundle.stops, bundle.routes);
-  const chip = "inline-flex min-w-8 justify-center rounded-md px-1.5 py-0.5 text-xs font-bold";
+  const chip = "inline-flex min-w-8 justify-center rounded-md px-1.5 py-0.5 text-xs font-bold forced-color-adjust-none";
 
   return (
     <section className="pointer-events-auto rounded-2xl bg-white p-4 shadow-lg ring-1 ring-slate-200">
       <header className="mb-2 flex items-start justify-between gap-2">
         <div>
-          <h2 ref={heading} tabIndex={-1} className="text-base font-semibold outline-hidden">
-            Boca de {entrance.station}
-          </h2>
+          <PanelHeading on={selection}>Boca de {entrance.station}</PanelHeading>
           <div className="mt-1 flex items-center gap-2 text-sm font-medium text-slate-700">
             {line && (
               <button

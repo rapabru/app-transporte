@@ -16,6 +16,11 @@ import { useJourneys } from "./useJourneys";
 /** When the traveller leaves: right now (kept current) or at a chosen time of today or tomorrow. */
 type DepartureChoice = { kind: "now" } | { kind: "at"; day: "today" | "tomorrow"; time: string };
 
+const SAME_STOP = "El origen y el destino son la misma parada. Buscá otra o tocala en el mapa.";
+const NO_MODES = "Elegí al menos un medio de transporte.";
+const INVALID_TIME = "Elegí una hora de salida válida.";
+const PAST_TIME = "Esa hora ya pasó. Elegí una hora posterior o «Mañana».";
+
 /** A chosen time further back than this is flagged: the traveller probably meant tomorrow. */
 const PAST_TOLERANCE_MS = 5 * 60_000;
 
@@ -72,12 +77,20 @@ function Clock({ ms, from, timeZone, verbose = false }: { ms: number; from: numb
 
 export default function RoutePlanner({ bundle }: { bundle: NetworkBundle }) {
   const plan = useAppStore((s) => s.plan);
-  if (!plan.from && !plan.to) return null;
-  // The card exists only while a plan is open, so its departure choice and clock start over with each plan.
-  return <PlannerCard bundle={bundle} />;
+  const [status, setStatus] = useState("");
+  return (
+    <>
+      {/* Outside the card: a screen reader only announces what changes inside a region it already knew. */}
+      <p role="status" className="sr-only">
+        {status}
+      </p>
+      {/* The card exists only while a plan is open, so its departure choice and clock start over with each plan. */}
+      {(plan.from || plan.to) && <PlannerCard bundle={bundle} onStatus={setStatus} />}
+    </>
+  );
 }
 
-function PlannerCard({ bundle }: { bundle: NetworkBundle }) {
+function PlannerCard({ bundle, onStatus }: { bundle: NetworkBundle; onStatus: (status: string) => void }) {
   const { region, plan, swapPlan, setLiveOnly, togglePlanMode, clearPlan, drawTrip, select } = useAppStore();
   const trips = useFavorites();
   const ready = !!(plan.from && plan.to);
@@ -161,13 +174,37 @@ function PlannerCard({ bundle }: { bundle: NetworkBundle }) {
   const nextDay = result && notices?.allNextDay ? serviceDayLabel(result.serviceDate, nowMs, timeZone) : null;
   const tags = journeyTags(journeys);
 
+  const calculating = routingState === "loading" || (routingState === "ready" && !result && departureMs !== null);
+  const noJourneys = `No hay viajes para ${departureDay} ni para ${departureDay === "hoy" ? "mañana" : "pasado mañana"} entre estas paradas${plan.liveOnly || plan.avoidModes.length > 0 ? " con los filtros elegidos" : ""}.`;
+  const invalidTime = departure.kind === "at" && departureMs === null;
+  const chooseEnd = `Elegí ${plan.from ? "el destino" : "el origen"} buscando una parada o tocándola en el mapa.`;
+
+  // What a screen reader hears: only what changes with what was asked, and not the times, which move every minute.
+  const status = !ready
+    ? `Cómo llegar. ${chooseEnd}`
+    : sameStop
+      ? SAME_STOP
+      : invalidTime
+        ? INVALID_TIME
+        : noModes
+          ? NO_MODES
+          : routingState === "error"
+            ? ""
+            : calculating
+              ? "Calculando…"
+              : journeys.length === 0
+                ? noJourneys
+                : `${journeys.length === 1 ? "1 viaje" : `${journeys.length} viajes`} de ${stopName(plan.from)} a ${stopName(plan.to)}.${nextDay ? ` No quedan más viajes ${departureDay}: son del ${nextDay.date}.` : ""}${pastTime ? ` ${PAST_TIME}` : ""}`;
+  useEffect(() => onStatus(status), [status, onStatus]);
+  useEffect(() => () => onStatus(""), [onStatus]);
+
   // On a phone the card would cover the trip it draws, so it shrinks to the chosen journey.
   const tucked = picked >= 0 ? "max-sm:hidden" : "";
 
   return (
     <section className="pointer-events-auto rounded-2xl bg-white p-4 shadow-lg ring-1 ring-slate-200">
       <header className="mb-3 flex items-start justify-between gap-2">
-        <h2 className="text-base font-semibold">Cómo llegar</h2>
+        <h2 tabIndex={-1} className="text-base font-semibold focus:outline-hidden">Cómo llegar</h2>
         <button onClick={clearPlan} aria-label="Cerrar" className="-m-1 p-1 text-slate-500 hover:text-slate-700">
           <X className="size-5" />
         </button>
@@ -176,12 +213,12 @@ function PlannerCard({ bundle }: { bundle: NetworkBundle }) {
       <div className={`flex items-center gap-2 ${tucked}`}>
         <dl className="min-w-0 flex-1 space-y-1 text-sm">
           <div className="flex gap-2">
-            <dt className="w-12 text-slate-500">Desde</dt>
-            <dd className="truncate font-medium">{stopName(plan.from)}</dd>
+            <dt className="w-12 shrink-0 text-slate-500">Desde</dt>
+            <dd className="min-w-0 font-medium wrap-break-word">{stopName(plan.from)}</dd>
           </div>
           <div className="flex gap-2">
-            <dt className="w-12 text-slate-500">Hasta</dt>
-            <dd className="truncate font-medium">{stopName(plan.to)}</dd>
+            <dt className="w-12 shrink-0 text-slate-500">Hasta</dt>
+            <dd className="min-w-0 font-medium wrap-break-word">{stopName(plan.to)}</dd>
           </div>
         </dl>
         <button onClick={swapPlan} aria-label="Invertir" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100">
@@ -190,11 +227,9 @@ function PlannerCard({ bundle }: { bundle: NetworkBundle }) {
       </div>
 
       {!ready ? (
-        <p className="mt-3 text-sm text-slate-500">Elegí {plan.from ? "el destino" : "el origen"} buscando una parada o tocándola en el mapa.</p>
+        <p className="mt-3 text-sm text-slate-500">{chooseEnd}</p>
       ) : sameStop ? (
-        <p role="status" className="mt-3 text-sm text-amber-700">
-          El origen y el destino son la misma parada. Buscá otra o tocala en el mapa.
-        </p>
+        <p className="mt-3 text-sm text-amber-700">{SAME_STOP}</p>
       ) : (
         <>
           <div className={`mt-3 flex flex-wrap items-center gap-2 text-sm ${tucked}`}>
@@ -205,7 +240,7 @@ function PlannerCard({ bundle }: { bundle: NetworkBundle }) {
               id={departureId}
               value={departure.kind === "now" ? "now" : departure.day}
               onChange={(e) => chooseDay(e.target.value)}
-              className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-sm"
+              className="rounded-lg border border-slate-500 bg-white px-2 py-1 text-sm"
             >
               <option value="now">Ahora</option>
               <option value="today">Hoy</option>
@@ -215,22 +250,24 @@ function PlannerCard({ bundle }: { bundle: NetworkBundle }) {
               <input
                 type="time"
                 aria-label="Hora de salida"
+                aria-invalid={invalidTime}
+                aria-describedby={invalidTime || pastTime ? `${departureId}-time` : undefined}
                 value={departure.time}
                 onChange={(e) => setDeparture({ ...departure, time: e.target.value })}
-                className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-sm tabular-nums"
+                className="rounded-lg border border-slate-500 bg-white px-2 py-1 text-sm tabular-nums"
               />
             ) : (
               <span className="text-xs tabular-nums text-slate-500">{formatClock(nowMs, timeZone)}</span>
             )}
           </div>
-          {departure.kind === "at" && departureMs === null && (
-            <p role="status" className="mt-1 text-xs text-slate-500">
-              Elegí una hora de salida válida.
+          {invalidTime && (
+            <p id={`${departureId}-time`} className="mt-1 text-xs text-slate-500">
+              {INVALID_TIME}
             </p>
           )}
           {pastTime && (
-            <p role="status" className="mt-1 text-xs text-amber-700">
-              Esa hora ya pasó. Elegí una hora posterior o «Mañana».
+            <p id={`${departureId}-time`} className="mt-1 text-xs text-amber-700">
+              {PAST_TIME}
             </p>
           )}
 
@@ -239,7 +276,7 @@ function PlannerCard({ bundle }: { bundle: NetworkBundle }) {
             className={`mt-3 flex min-h-6 items-center gap-1 text-sm text-slate-700 hover:text-amber-700 ${tucked}`}
           >
             <Star
-              className={`size-4 ${hasTrip(trips.trips, { region, from: plan.from!, to: plan.to! }) ? "fill-amber-400 text-amber-500" : ""}`}
+              className={`size-4 ${hasTrip(trips.trips, { region, from: plan.from!, to: plan.to! }) ? "fill-amber-400 text-amber-700" : ""}`}
             />
             {hasTrip(trips.trips, { region, from: plan.from!, to: plan.to! }) ? "Viaje guardado" : "Guardar como viaje diario"}
           </button>
@@ -270,21 +307,17 @@ function PlannerCard({ bundle }: { bundle: NetworkBundle }) {
           </label>
 
           {noModes ? (
-            <p role="status" className="mt-3 text-sm text-slate-500">
-              Elegí al menos un medio de transporte.
-            </p>
-          ) : routingState === "loading" || (routingState === "ready" && !result && departureMs !== null) ? (
-            <p role="status" className="mt-3 text-sm text-slate-500">Calculando…</p>
+            <p className="mt-3 text-sm text-slate-500">{NO_MODES}</p>
+          ) : calculating ? (
+            <p className="mt-3 text-sm text-slate-500">Calculando…</p>
           ) : routingState === "error" ? (
             <p role="alert" className="mt-3 text-sm text-red-600">No se pudieron cargar los datos de ruteo.</p>
           ) : departureMs === null ? null : journeys.length === 0 ? (
-            <p role="status" className="mt-3 text-sm text-slate-500">
-              No hay viajes para {departureDay} ni para {departureDay === "hoy" ? "mañana" : "pasado mañana"} entre estas paradas{plan.liveOnly || plan.avoidModes.length > 0 ? " con los filtros elegidos" : ""}.
-            </p>
+            <p className="mt-3 text-sm text-slate-500">{noJourneys}</p>
           ) : (
             <>
               {nextDay && (
-                <p role="status" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
                   No quedan más viajes {departureDay}. Estos son los primeros{" "}
                   <strong className="font-semibold">
                     {nextDay.relative ? `de ${nextDay.relative}, ${nextDay.date}` : `del ${nextDay.date}`}
@@ -314,12 +347,12 @@ function PlannerCard({ bundle }: { bundle: NetworkBundle }) {
                         ) : (
                           <li key={li} className="flex items-center gap-2">
                             <span
-                              className="inline-flex min-w-8 justify-center rounded-md px-1.5 py-0.5 text-xs font-bold"
+                              className="inline-flex min-w-8 justify-center rounded-md px-1.5 py-0.5 text-xs font-bold forced-color-adjust-none"
                               style={{ background: routeById.get(leg.routeId)?.color, color: routeById.get(leg.routeId)?.textColor }}
                             >
                               {routeById.get(leg.routeId)?.shortName ?? "?"}
                             </span>
-                            <span className="min-w-0 flex-1 truncate">
+                            <span className="min-w-0 flex-1 wrap-break-word">
                               {stopName(leg.fromStop)} → {stopName(leg.toStop)}
                             </span>
                             <span className="tabular-nums text-xs text-slate-600">

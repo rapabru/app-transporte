@@ -16,3 +16,39 @@ body {
     outline-offset: 2px;
   }
 }
+
+/* A phone lying down, or a page zoomed to 400 %: there is no room for the panels over the map, so they go
+   one above the other and the page scrolls. */
+@custom-variant short {
+  @media (max-width: 39.99rem) and (max-height: 30rem) {
+    @slot;
+  }
+}
+
+/* The canvas fills the page: an outline outside of it would not be seen. */
+.maplibregl-canvas:focus-visible {
+  outline: 3px solid #0284c7;
+  outline-offset: -3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* High contrast takes the backgrounds and shadows away, and with them what is chosen and where a panel ends. */
+@media (forced-colors: active) {
+  [aria-pressed="true"],
+  [aria-selected="true"] {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    &,
+    * {
+      color: HighlightText !important;
+    }
+  }
+  main section {
+    border: 1px solid CanvasText;
+  }
+}

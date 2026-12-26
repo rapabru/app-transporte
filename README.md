@@ -85,6 +85,12 @@ Decisiones:
   unos 300 ms.
 - **Pestañas de medios:** cada región muestra solo los medios que tiene (AMBA no tiene líneas interurbanas cargadas).
 - **Escape** cierra la parada, la línea o la boca abierta y, si no hay ninguna, el planificador.
+- **Accesibilidad (WCAG 2.2 AA):** todo se puede hacer con el teclado. Al abrir un panel el foco va a su título; al
+  cerrarlo, o si desaparece lo que tenía el foco, vuelve a lo que lo abrió o al buscador (`src/lib/a11y/focus.ts`).
+  Los avisos que cambian se escriben en zonas que ya estaban en la página, porque un lector de pantalla solo
+  anuncia esos cambios. En una pantalla muy baja (o con la página al 400 %) los paneles van arriba del mapa y la
+  página se desplaza (variante `short` en `globals.css`). El smoke test pasa axe por cada pantalla en cuatro
+  tamaños y repite los recorridos solo con teclado; no reemplaza una prueba con un lector de pantalla real.
 - **Panel de línea:** nombre legible ("Línea 152 · ramal A" en vez de "JNAMBA152", `lineName` en
   `src/lib/display.ts`) y las paradas en orden por sentido, de a tandas. Salen de `lines/<línea>.json`
   (0,6 KB con gzip en promedio) y no de `routing.json` (1,4 MB). Si la línea tiene servicios cortos o

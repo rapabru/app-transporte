@@ -10,7 +10,9 @@ export const pointsOf = ({ features }: GeoJSON.FeatureCollection) =>
 export function frame(map: maplibregl.Map, points: [number, number][], { panelShare = 0, maxZoom = 16 } = {}) {
   if (points.length === 0) return;
   const { clientWidth: width, clientHeight: height } = map.getContainer();
-  const cover = document.querySelector("[data-map-cover]")?.getBoundingClientRect();
+  const panels = document.querySelector("[data-map-cover]")?.getBoundingClientRect();
+  // On a very low screen the panels go above the map and leave it free.
+  const cover = panels && panels.bottom > map.getContainer().getBoundingClientRect().top ? panels : undefined;
   const beside = !!cover && cover.width < width * 0.7;
   const margin = Math.min(60, width / 10);
   // The zoom buttons take the right edge and the credits the bottom one, in more lines on a phone.

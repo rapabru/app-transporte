@@ -1,7 +1,7 @@
 "use client";
 
 import { Star, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useStopArrivals, useStopDepartures } from "@/lib/data/queries";
 import { formatHeadsign, lineName, lineRoute, uniqueBy } from "@/lib/display";
 import { MODE_META } from "@/lib/model/modes";
@@ -13,6 +13,7 @@ import { isFavorite, useFavorites } from "@/lib/state/favorites";
 import { useAppStore } from "@/lib/state/store";
 import FreshnessBadge from "./FreshnessBadge";
 import LineStops from "./LineStops";
+import PanelHeading from "./PanelHeading";
 import StationEntrances from "./StationEntrances";
 import StopReports from "./StopReports";
 
@@ -28,7 +29,7 @@ function useNow(intervalMs = 30_000) {
 function RouteChip({ route }: { route: Route }) {
   return (
     <span
-      className="inline-flex min-w-8 justify-center rounded-md px-1.5 py-0.5 text-xs font-bold"
+      className="inline-flex min-w-8 justify-center rounded-md px-1.5 py-0.5 text-xs font-bold forced-color-adjust-none"
       style={{ background: route.color, color: route.textColor }}
     >
       {route.shortName || route.longName}
@@ -45,12 +46,6 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
   const arrivals = useStopArrivals(region, stop?.id ?? null);
   const now = useNow();
   const favorites = useFavorites();
-  const heading = useRef<HTMLHeadingElement>(null);
-  // What opened the panel may be gone with it (a stop of the line that was open here): without this the
-  // keyboard and the screen reader are left nowhere, and the new panel stays scrolled to where the old one was.
-  useEffect(() => {
-    if (selection && document.activeElement === document.body) heading.current?.focus();
-  }, [selection]);
   // Days and clock times are the agency's, not the browser's: a visitor abroad still sees the local timetable.
   const timeZone = resolveTimeZone(bundle.agencies[0]?.timezone);
 
@@ -79,7 +74,7 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
     <section className="pointer-events-auto rounded-2xl bg-white p-4 shadow-lg ring-1 ring-slate-200">
       <header className="mb-3 flex items-start justify-between gap-2">
         <div>
-          <h2 ref={heading} tabIndex={-1} className="text-base font-semibold outline-hidden">{stop ? stop.name : lineName(route!)}</h2>
+          <PanelHeading on={selection}>{stop ? stop.name : lineName(route!)}</PanelHeading>
           <div className="mt-1 flex flex-wrap gap-1">
             {uniqueBy(
               (stop?.routeIds ?? []).map((id) => routeById.get(id)!).filter(Boolean),
@@ -99,7 +94,7 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
               className="-m-1 p-1 text-slate-500 hover:text-amber-700"
             >
               <Star
-                className={`size-5 ${isFavorite(favorites.items, { region, stopId: stop.id }) ? "fill-amber-400 text-amber-500" : ""}`}
+                className={`size-5 ${isFavorite(favorites.items, { region, stopId: stop.id }) ? "fill-amber-400 text-amber-700" : ""}`}
               />
             </button>
           )}
@@ -145,7 +140,7 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
           ) : departures.isError ? (
             <p role="alert" className="text-sm text-red-700">
               No se pudieron cargar los horarios.{" "}
-              <button onClick={() => void departures.refetch()} className="font-medium underline">
+              <button onClick={() => void departures.refetch()} className="min-h-6 font-medium underline">
                 Reintentar
               </button>
             </p>
@@ -164,7 +159,7 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
                 return (
                   <li key={`${d.routeId}-${d.at}-${i}`} className="flex items-center gap-3 py-2">
                     {r && <RouteChip route={r} />}
-                    <span className="min-w-0 flex-1 truncate text-sm">{formatHeadsign(d.headsign)}</span>
+                    <span className="min-w-0 flex-1 text-sm wrap-break-word">{formatHeadsign(d.headsign)}</span>
                     <span className="text-right text-sm tabular-nums">
                       {/* Beyond an hour the clock time reads better than a countdown. */}
                       {min < 60 && <span className="font-semibold">{min <= 0 ? "ahora" : `${min} min`}</span>}

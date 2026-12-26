@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { RegionId } from "@/lib/model/types";
 import { describeFailure, OFFLINE_MESSAGE, readApiFailure, type FailureTexts } from "@/lib/reports/errors";
 import { DEFAULT_TIME_ZONE } from "@/lib/schedule/time";
@@ -47,6 +47,12 @@ export default function StopReports({ region, stopId }: { region: RegionId; stop
     onSuccess: () => setNote(""),
   });
 
+  // The form goes away with the button that was pressed: the focus stays with the answer that takes its place.
+  const thanks = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    if (send.isSuccess) thanks.current?.focus();
+  }, [send.isSuccess]);
+
   // Reporting is off on this server (no storage or no valid secret): nothing to show or to send.
   // While the answer is pending we do not know yet, so show nothing rather than flash a form
   // that is about to disappear. If the request fails (offline) the form stays and says so on send.
@@ -58,14 +64,14 @@ export default function StopReports({ region, stopId }: { region: RegionId; stop
       <div className="flex items-center justify-between">
         <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Reportes de la comunidad</h3>
         <button onClick={() => { setOpen(!open); send.reset(); }} aria-expanded={open} className="min-h-6 text-xs font-medium text-sky-700 hover:underline">
-          {open ? "Cancelar" : "Reportar"}
+          {!open ? "Reportar" : send.isSuccess ? "Cerrar" : "Cancelar"}
         </button>
       </div>
 
       {reports.isError && (
         <p role="alert" className="mt-2 text-sm text-red-700">
           No se pudieron cargar los reportes.{" "}
-          <button onClick={() => void reports.refetch()} className="font-medium underline">
+          <button onClick={() => void reports.refetch()} className="min-h-6 font-medium underline">
             Reintentar
           </button>
         </p>
@@ -85,19 +91,19 @@ export default function StopReports({ region, stopId }: { region: RegionId; stop
 
       {open &&
         (send.isSuccess ? (
-          <p role="status" className="mt-2 text-sm text-emerald-700">Gracias. Tu reporte se publica cuando lo revisemos.</p>
+          <p ref={thanks} tabIndex={-1} className="mt-2 text-sm text-emerald-700 focus:outline-hidden">Gracias. Tu reporte se publica cuando lo revisemos.</p>
         ) : (
           <form
             className="mt-2 space-y-2"
             onSubmit={(e) => {
               e.preventDefault();
-              send.mutate();
+              if (!send.isPending) send.mutate();
             }}
           >
             <select
               value={kind}
               onChange={(e) => setKind(e.target.value as ReportKind)}
-              className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm"
+              className="w-full rounded-lg border border-slate-500 px-2 py-1.5 text-sm"
               aria-label="Tipo de reporte"
             >
               {REPORT_KINDS.map((k) => (
@@ -113,7 +119,7 @@ export default function StopReports({ region, stopId }: { region: RegionId; stop
               rows={2}
               placeholder="Detalle (opcional)"
               aria-label="Detalle (opcional)"
-              className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm placeholder:text-slate-500"
+              className="w-full rounded-lg border border-slate-500 px-2 py-1.5 text-sm placeholder:text-slate-500"
             />
             {send.isError && (
               <p role="alert" className="text-sm text-red-600">
@@ -121,8 +127,9 @@ export default function StopReports({ region, stopId }: { region: RegionId; stop
               </p>
             )}
             <button
-              disabled={send.isPending}
-              className="w-full rounded-lg bg-sky-700 px-2 py-1.5 text-xs font-medium text-white hover:bg-sky-800 disabled:opacity-60"
+              // Not disabled: that would drop the focus, and with it the place to try again from.
+              aria-disabled={send.isPending}
+              className="w-full rounded-lg bg-sky-700 px-2 py-1.5 text-xs font-medium text-white hover:bg-sky-800 aria-disabled:bg-slate-600"
             >
               {send.isPending ? "Enviando…" : "Enviar reporte"}
             </button>

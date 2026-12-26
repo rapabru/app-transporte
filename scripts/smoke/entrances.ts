@@ -23,17 +23,6 @@ export async function entranceChecks(url: string) {
   const SWITCH = `[...document.querySelectorAll(".maplibregl-ctrl button")].find((b) => b.textContent === "Bocas de subte")`;
   const pressed = () => browser.eval<string | null>(`${SWITCH}?.getAttribute("aria-pressed") ?? null`);
   const panel = () => browser.eval<string>(`[...document.querySelectorAll("section")].map((s) => s.innerText.replace(/\\s+/g, " ")).find((t) => t.startsWith("Boca de ")) ?? ""`);
-  const focused = () => browser.eval<string>(`document.activeElement.innerText?.replace(/\\s+/g, " ").trim() ?? ""`);
-  const press = async (key: "Tab" | "Enter" | "Escape") => {
-    const code = { Tab: 9, Enter: 13, Escape: 27 }[key];
-    await browser.send("Input.dispatchKeyEvent", { type: "keyDown", key, code: key, windowsVirtualKeyCode: code, ...(key === "Enter" && { text: "\r" }) });
-    await browser.send("Input.dispatchKeyEvent", { type: "keyUp", key, code: key, windowsVirtualKeyCode: code });
-  };
-  const tabTo = (what: RegExp) =>
-    until(`el foco llega con Tab a ${what}`, async () => {
-      await press("Tab");
-      return what.test(await focused());
-    });
   const openStation = async () => {
     const match = /^Lavalle Líneas: C\b/i;
     const index = (await search(browser, "Lavalle", match)).findIndex((o) => match.test(o));
@@ -61,18 +50,18 @@ export async function entranceChecks(url: string) {
       await until("las lista", async () => (await browser.text()).includes("bocas de entrada") || (await browser.text()).includes("Ninguna boca de entrada"));
     });
     await step(browser, "bocas de subte: con el teclado solo, de la estación a una boca y de vuelta", async () => {
-      await tabTo(new RegExp(`^${entrance!.address}`));
-      await press("Enter");
+      await browser.tabTo(new RegExp(`^${entrance!.address}`));
+      await browser.press("Enter");
       const text = await until("se abre el panel", panel);
       check(text.startsWith("Boca de Lavalle") && text.includes("Subte línea C") && text.includes(entrance!.address), `el panel dice: ${text}`);
       for (const kind of ["Ascensor", "Escalera mecánica", "Rampa"]) check(new RegExp(`${kind}: (sí|no)`).test(text), `falta "${kind}": ${text}`);
-      check((await focused()) === "Boca de Lavalle", `el foco quedó en "${await focused()}"`);
+      check((await browser.focused()) === "Boca de Lavalle", `el foco quedó en "${await browser.focused()}"`);
       await until("se ve en el mapa con el botón apagado", credit);
       check((await pressed()) === "false", "prendió el botón");
-      await tabTo(/^Ver la estación/);
-      await press("Enter");
-      await until("vuelve a la estación", async () => (await browser.text()).includes("PRÓXIMAS SALIDAS") && (await focused()) === "Lavalle");
-      await press("Escape");
+      await browser.tabTo(/^Ver la estación/);
+      await browser.press("Enter");
+      await until("vuelve a la estación", async () => (await browser.text()).includes("PRÓXIMAS SALIDAS") && (await browser.focused()) === "Lavalle");
+      await browser.press("Escape");
       await until("Escape la cierra", async () => !(await browser.text()).includes("PRÓXIMAS SALIDAS"));
       await until("la boca se va del mapa", async () => !(await credit()));
       return text;
@@ -80,8 +69,8 @@ export async function entranceChecks(url: string) {
     await step(browser, "bocas de subte: el botón las muestra, pide acercarse, y recuerda la elección", async () => {
       await browser.open(url);
       await until("el botón está apagado", async () => (await pressed()) === "false");
-      await tabTo(/^Bocas de subte$/);
-      await press("Enter");
+      await browser.tabTo(/^Bocas de subte$/);
+      await browser.press("Enter");
       await until("queda prendido y pide acercarse", async () => (await pressed()) === "true" && (await browser.text()).includes(HINT));
       await browser.send("Network.setBlockedURLs", { urls: ["*/bocas/*"] });
       await browser.open(url);
@@ -111,7 +100,7 @@ export async function entranceChecks(url: string) {
         return panel();
       });
       check(text.includes(entrance!.address), `no es la boca que se tocó: ${text}`);
-      await press("Escape");
+      await browser.press("Escape");
       await until("Escape lo cierra", async () => !(await panel()));
     });
     await step(browser, "bocas de subte: sin la pestaña Subte no se ven, ni el botón", async () => {
