@@ -401,6 +401,8 @@ NEXT_PUBLIC_FILES_URL=http://localhost:8788 npm run smoke    # suma las pruebas 
 - Cabeceras en `next.config.ts`: política de seguridad de contenido (con `'unsafe-inline'` en scripts,
   porque Next no usa nonces aquí), `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`,
   COOP y HSTS (solo en producción). `/admin` y `/api/admin` salen con `noindex`.
+- Cada lunes, `.github/workflows/bocas.yml` compara las bocas de subte con el archivo de la Ciudad y falla si cambió
+  (GitHub avisa por correo). No publica nada: hay que correr `npm run bocas:build`, revisar y commitear.
 - CI (`.github/workflows/ci.yml`): typecheck, lint, tests con dos zonas horarias, build, smoke (con los datos de ejemplo) y auditoría de
   dependencias. Las acciones están fijadas por SHA, con la versión en un comentario; Dependabot las
   propone una vez por mes.

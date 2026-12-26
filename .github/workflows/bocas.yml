@@ -1,0 +1,33 @@
+name: Bocas de subte al día
+
+# The City publishes them without a schedule: the file of 2019 was still the current one in December
+# 2026. This only says that it changed, by failing, which GitHub emails: whether the new data is good
+# enough to publish is for a person to see.
+on:
+  schedule:
+    # Mondays at 9:17 in Buenos Aires.
+    - cron: "17 12 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Comparar con el archivo de la Ciudad
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run bocas:build
+      - name: ¿Cambió?
+        run: |
+          if ! git diff --stat --exit-code -- public/bocas; then
+            echo "::error::La Ciudad cambió el archivo de las bocas de subte. Para actualizarlo: npm run bocas:build, npm run check y commit de public/bocas/subte.json."
+            exit 1
+          fi
