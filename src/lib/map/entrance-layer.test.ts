@@ -48,14 +48,14 @@ describe("entranceLayers", () => {
     expect(ENTRANCES_LOAD_ZOOM).toBeLessThan(ENTRANCES_MIN_ZOOM);
   });
 
-  it("grows the circle and its light edge together", () => {
+  it("grows the circle and its light edge together, never under the 24 px that a finger needs", () => {
     const radius = (id: string, zoom: number) => {
       const paint = layers.find((l) => l.id === id)!.paint as { "circle-radius": never };
       const parsed = createPropertyExpression(paint["circle-radius"], "circle-radius", latest.paint_circle["circle-radius"] as never);
       if (parsed.result !== "success") throw new Error(id);
       return parsed.value.evaluate({ zoom }) as number;
     };
-    expect([radius("entrances", 15), radius("entrances-edge", 15)]).toEqual([8, 11]);
+    expect([radius("entrances", 15), radius("entrances-edge", 15)]).toEqual([9, 12]);
     expect([radius("entrances", 18), radius("entrances-edge", 18)]).toEqual([12, 15]);
   });
 });

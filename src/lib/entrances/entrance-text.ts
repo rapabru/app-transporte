@@ -21,5 +21,19 @@ export function entranceAccess({ lift, escalator, ramp }: Entrance): { label: st
   ];
 }
 
-/** "2026-12-15" as "15/12/2026": a day of the calendar, that no time zone may move. */
+/** What sets an entrance apart in the list of its station. */
+export function entranceExtras(entrance: Entrance): string[] {
+  const has = entranceAccess(entrance).filter((a) => a.has).map((a) => a.label);
+  return entrance.closedOnWeekends ? [...has, "Cierra los fines de semana"] : has;
+}
+
+/** Only the entrances you can go in by count. */
+export function liftSummary(entrances: Entrance[]): string {
+  const usable = entrances.filter((e) => !e.exitOnly && !e.closed);
+  const lifts = usable.filter((e) => e.lift).length;
+  if (lifts === 0) return "Ninguna boca de entrada figura con ascensor.";
+  return `${lifts} de ${usable.length} ${usable.length === 1 ? "boca" : "bocas"} de entrada con ascensor.`;
+}
+
+/** "2019-09-13" as "13/09/2019": a day of the calendar, that no time zone may move. */
 export const dayText = (day: string): string => day.split("-").reverse().join("/");

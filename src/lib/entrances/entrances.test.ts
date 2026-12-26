@@ -11,8 +11,8 @@ const changed = (properties: object, coordinates?: [number, number]) => {
 
 describe("buildEntrances", () => {
   it("reads the City's file: names, address, access, and the exits that only the notes mark", () => {
-    const { updated, entrances } = buildEntrances(fixture, "2026-12-15");
-    expect(updated).toBe("2026-12-15");
+    const { updated, entrances } = buildEntrances(fixture, "2019-09-13");
+    expect(updated).toBe("2019-09-13");
     // As it is written to the file, without the flags that are not true.
     expect(JSON.parse(JSON.stringify(entrances))).toEqual([
       {
@@ -31,11 +31,11 @@ describe("buildEntrances", () => {
   });
 
   it("marks an entrance that the notes give as closed", () => {
-    expect(buildEntrances(changed({ observacio: "Boca cerrada" }), "2026-12-15").entrances[0].closed).toBe(true);
+    expect(buildEntrances(changed({ observacio: "Boca cerrada" }), "2019-09-13").entrances[0].closed).toBe(true);
   });
 
   it("refuses data that is not what it expects", () => {
-    const build = (raw: unknown) => () => buildEntrances(raw, "2026-12-15");
+    const build = (raw: unknown) => () => buildEntrances(raw, "2019-09-13");
     expect(build({ error: "mantenimiento" })).toThrow("GeoJSON");
     expect(build({ features: [] })).toThrow("GeoJSON");
     expect(build(changed({}, [-34.6, -58.38]))).toThrow("fuera del AMBA");

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayText, entranceAccess, entranceAddress, entranceDirection } from "./entrance-text";
+import { dayText, entranceAccess, entranceAddress, entranceDirection, entranceExtras, liftSummary } from "./entrance-text";
 import type { Entrance } from "./entrances";
 
 const boca: Entrance = {
@@ -27,7 +27,18 @@ describe("the text of an entrance", () => {
     ]);
   });
 
+  it("names only what an entrance has", () => {
+    expect(entranceExtras(boca)).toEqual([]);
+    expect(entranceExtras({ ...boca, lift: true, closedOnWeekends: true })).toEqual(["Ascensor", "Cierra los fines de semana"]);
+  });
+
+  it("counts the lifts you can go in by", () => {
+    expect(liftSummary([boca, { ...boca, lift: true }])).toBe("1 de 2 bocas de entrada con ascensor.");
+    expect(liftSummary([{ ...boca, lift: true }])).toBe("1 de 1 boca de entrada con ascensor.");
+    expect(liftSummary([boca, { ...boca, lift: true, exitOnly: true }])).toBe("Ninguna boca de entrada figura con ascensor.");
+  });
+
   it("writes the day of the data as it is said here", () => {
-    expect(dayText("2026-12-15")).toBe("15/12/2026");
+    expect(dayText("2019-09-13")).toBe("13/09/2019");
   });
 });

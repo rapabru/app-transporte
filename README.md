@@ -32,7 +32,7 @@ Variables de entorno: copiá `.env.example` a `.env.local` (todas son opcionales
 | `npm run data:upload [-- región\|--dry-run\|--to=r2]` | sube las salidas por parada a un bucket: el público de Supabase o, con `--to=r2`, el de Cloudflare R2 (ver "Despliegue") |
 | `npm run map:build [-- --build=AAAAMMDD\|--dry-run]` | recorta el mapa base propio (AMBA, La Plata y Córdoba) en `data/maps`, sin versionar |
 | `npm run map:upload` | lo publica en Cloudflare R2 y deja a la app apuntando a él (`src/lib/map/basemap.json`) |
-| `npm run bocas:build -- --fecha=AAAA-MM-DD [archivo]` | baja las bocas de subte de la Ciudad y arma `public/bocas/subte.json`, que se versiona; la fecha es la de última actualización que muestra el portal |
+| `npm run bocas:build` | baja las bocas de subte de la Ciudad y arma `public/bocas/subte.json`, que se versiona, con la fecha del archivo (`Last-Modified`) |
 | `npm run smoke` | prueba el build de producción en Chrome sin ventana: service worker (segunda visita y sin servidor), búsqueda, planificador, viaje en el mapa, panel de línea, bocas de subte, pestañas y sin WebGL2; con el mapa propio, también sus estilos. Antes, `npm run build`. Los viajes nocturnos necesitan los feeds reales; `CHROME_PATH` y `SMOKE_SHOTS=<carpeta>` son opcionales |
 | `npm run lint` / `typecheck` / `build` | como indican sus nombres |
 | `npm run audit:prod` | `npm audit` solo de dependencias de producción |
@@ -105,12 +105,14 @@ Decisiones:
 - **Líneas en el mapa:** en una red grande (más de 2.000 paradas) los colectivos no se dibujan hasta tocar su
   pestaña, y una línea elegida se dibuja sola. Los tramos que comparten varias líneas del mismo color se
   dibujan una sola vez (en AMBA, 220 mil tramos de colectivo -> 61 mil).
-- **Bocas de subte:** desde zoom 15 el mapa muestra las 379 de la Ciudad (dataset "Bocas de Subte", CC BY 2.5 AR) con el
+- **Bocas de subte:** el botón "Bocas de subte" (apagado al abrir; recuerda la elección) muestra desde zoom 15 las 379 de la Ciudad (dataset "Bocas de Subte", CC BY 2.5 AR) con el
   color y la letra de su línea; las que son solo salida y la que figura cerrada van más claras. El archivo
   (`public/bocas/subte.json`, 65 KB) se pide recién al llegar a zoom 14,5, y el crédito a la Ciudad aparece solo
   mientras la capa se ve. Una pestaña de medios que no incluye Subte las oculta.
   Al tocar una se abre su panel (`EntrancePanel.tsx`): línea, estación, hacia dónde van los trenes, dirección,
-  ascensor, escalera mecánica, rampa y si cierra el fin de semana.
+  ascensor, escalera mecánica, rampa y si cierra el fin de semana. En el mapa solo se llega con puntero, así que
+  el panel de cada estación también las lista (`StationEntrances.tsx`), con las que tienen ascensor primero. El
+  archivo de la Ciudad es del 13/09/2019, aunque su ficha en el portal muestre una fecha posterior, y la app lo dice.
 - **Zona horaria:** los horarios se interpretan y se muestran en la zona de la agencia
   (por defecto `America/Argentina/Buenos_Aires`), no en la del dispositivo.
 

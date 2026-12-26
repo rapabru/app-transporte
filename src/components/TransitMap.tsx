@@ -9,7 +9,7 @@ import { CONNECTORS } from "@/lib/connectors";
 import { useEntrances, useMoreShapes } from "@/lib/data/queries";
 import { BASEMAP_SOURCE, basemapStyle, OWN_BASEMAP_URL, withOverlays } from "@/lib/map/basemap";
 import { BASEMAP_STORAGE_KEY, BASEMAP_THEMES, type BasemapName, type BasemapTheme, basemapNamed, NORMAL_BASEMAP } from "@/lib/map/basemap-themes";
-import { ENTRANCES_CREDIT, ENTRANCES_LOAD_ZOOM, ENTRANCES_MIN_ZOOM, ENTRANCES_SOURCE, entranceLayers, entrancesGeoJson } from "@/lib/map/entrance-layer";
+import { ENTRANCES_CREDIT, ENTRANCES_LOAD_ZOOM, ENTRANCES_MIN_ZOOM, ENTRANCES_SOURCE, ENTRANCES_STORAGE_KEY, entranceLayers, entrancesGeoJson } from "@/lib/map/entrance-layer";
 import { DENSE_NETWORK_STOPS, drawnModes, MAJOR_MODES, routeLines } from "@/lib/map/route-lines";
 import { tripGeoJson } from "@/lib/map/trip-lines";
 import type { NetworkBundle, Shape } from "@/lib/model/types";
@@ -66,12 +66,8 @@ function basemapSwitch(onPick: () => void) {
   // The library gives its buttons a fixed width and no padding, too little for a word.
   button.className = "w-auto! px-2! text-xs font-medium text-slate-700 hover:bg-slate-100";
   button.addEventListener("click", onPick);
-  const group = document.createElement("div");
-  group.className = "maplibregl-ctrl maplibregl-ctrl-group";
-  group.append(button);
-  const control: maplibregl.IControl = { onAdd: () => group, onRemove: () => group.remove() };
   return {
-    control,
+    button,
     show(name: BasemapName) {
       const toNight = name !== "noche";
       button.textContent = toNight ? "Noche" : "Normal";
@@ -80,18 +76,48 @@ function basemapSwitch(onPick: () => void) {
   };
 }
 
-/** The choice kept on this device; in private browsing it lasts only the visit. */
-function readStoredBasemap(): string | null {
+/** The switch that shows and hides the subway entrances. */
+function entrancesSwitch(onPress: () => void) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = "Bocas de subte";
+  button.className = "w-auto! px-2! text-xs font-medium text-slate-700 aria-pressed:bg-sky-700! aria-pressed:text-white";
+  button.addEventListener("click", onPress);
+  return {
+    button,
+    update(offered: boolean, pressed: boolean) {
+      button.hidden = !offered;
+      button.setAttribute("aria-pressed", String(pressed));
+    },
+  };
+}
+
+/** The words go in one row: with one more on top, a long panel would cover it on a phone. */
+function buttonRow(buttons: HTMLButtonElement[]): maplibregl.IControl {
+  const row = document.createElement("div");
+  // Without buttons on offer the library's frame would stay as an empty box.
+  row.className = "maplibregl-ctrl flex gap-2";
+  for (const button of buttons) {
+    const group = document.createElement("div");
+    group.className = "maplibregl-ctrl-group has-[[hidden]]:hidden";
+    group.append(button);
+    row.append(group);
+  }
+  return { onAdd: () => row, onRemove: () => row.remove() };
+}
+
+/** A choice kept on this device; in private browsing it lasts only the visit. */
+function readStored(key: string): string | null {
   try {
-    return localStorage.getItem(BASEMAP_STORAGE_KEY);
+    return localStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
-function writeStoredBasemap(name: BasemapName) {
+function writeStored(key: string, value: string) {
   try {
-    localStorage.setItem(BASEMAP_STORAGE_KEY, name);
+    localStorage.setItem(key, value);
   } catch {
     // Nothing to keep the choice in: the next visit starts from the default.
   }
@@ -181,12 +207,17 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
   const [ready, setReady] = useState(false);
   const [near, setNear] = useState(false);
   const [close, setClose] = useState(false);
+  const [entrancesInRange, setEntrancesInRange] = useState(false);
+  const [entrancesOn, setEntrancesOn] = useState(() => readStored(ENTRANCES_STORAGE_KEY) === "1");
+  const entrancesControl = useRef<ReturnType<typeof entrancesSwitch> | null>(null);
   const [baseOffline, setBaseOffline] = useState(false);
-  const [initialBasemap] = useState(() => basemapNamed(window.location.search, readStoredBasemap()));
+  const [initialBasemap] = useState(() => basemapNamed(window.location.search, readStored(BASEMAP_STORAGE_KEY)));
   const { clearStations, lineEdge }: Partial<BasemapTheme> = OWN_BASEMAP_URL ? BASEMAP_THEMES[initialBasemap] : {};
   const { region, modes, selection, trip } = useAppStore();
   const { data: moreShapes, isError: shapesFailed, refetch: retryShapes } = useMoreShapes(bundle, ready);
-  const showsEntrances = region === "amba" && (modes.length === 0 || modes.includes("subte"));
+  const offersEntrances = region === "amba" && (modes.length === 0 || modes.includes("subte"));
+  // One chosen in the panel of its station shows on the map even with the switch off.
+  const showsEntrances = (offersEntrances && entrancesOn) || (region === "amba" && selection?.kind === "entrance");
   const { data: entrances, isError: entrancesFailed, refetch: retryEntrances } = useEntrances(ready && close && showsEntrances);
   const shapes = useMemo(() => [...(bundle?.shapes ?? []), ...(moreShapes ?? [])], [bundle, moreShapes]);
   const linesOf = useMemo(() => (bundle ? routeLines(bundle.routes, shapes) : null), [bundle, shapes]);
@@ -200,14 +231,13 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
     const switcher = basemapSwitch(() => {
       if (!OWN_BASEMAP_URL) return;
       current = current === "noche" ? NORMAL_BASEMAP : "noche";
-      writeStoredBasemap(current);
+      writeStored(BASEMAP_STORAGE_KEY, current);
       map.setStyle(withLook(withOverlays(basemapStyle(OWN_BASEMAP_URL, window.location.origin, current), map.getStyle()), current));
       switcher.show(current);
     });
-    if (OWN_BASEMAP_URL) {
-      map.addControl(switcher.control, "bottom-right");
-      switcher.show(current);
-    }
+    switcher.show(current);
+    entrancesControl.current = entrancesSwitch(() => setEntrancesOn((on) => !on));
+    map.addControl(buttonRow([entrancesControl.current.button, ...(OWN_BASEMAP_URL ? [switcher.button] : [])]), "bottom-right");
     let styleLoaded = false;
     let usingFallback = false;
     map.on("style.load", () => {
@@ -376,14 +406,16 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
         map.on("mouseleave", layer, () => (map.getCanvas().style.cursor = ""));
       }
       // After the stops: where an entrance covers one, both hear the click and the last to choose wins.
-      map.on("click", "entrances", (e) => {
+      map.on("click", "entrances-edge", (e) => {
         const id = e.features?.[0]?.properties?.id;
         if (id) useAppStore.getState().select({ kind: "entrance", id });
       });
-      map.on("mouseenter", "entrances", () => (map.getCanvas().style.cursor = "pointer"));
-      map.on("mouseleave", "entrances", () => (map.getCanvas().style.cursor = ""));
+      map.on("mouseenter", "entrances-edge", () => (map.getCanvas().style.cursor = "pointer"));
+      map.on("mouseleave", "entrances-edge", () => (map.getCanvas().style.cursor = ""));
       setReady(true);
     });
+    const checkRange = () => setEntrancesInRange(map.getZoom() >= ENTRANCES_MIN_ZOOM);
+    map.on("zoom", checkRange);
     const checkZoom = () => {
       if (map.getZoom() >= MINOR_STOPS_LOAD_ZOOM) setNear(true);
       if (map.getZoom() < ENTRANCES_LOAD_ZOOM) return;
@@ -441,6 +473,11 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
     if (!ready || !bundle || !entrances) return;
     (mapRef.current?.getSource(ENTRANCES_SOURCE) as GeoJSONSource | undefined)?.setData(entrancesGeoJson(entrances.entrances, bundle.routes));
   }, [bundle, entrances, ready]);
+
+  useEffect(() => {
+    entrancesControl.current?.update(offersEntrances, entrancesOn);
+    writeStored(ENTRANCES_STORAGE_KEY, entrancesOn ? "1" : "0");
+  }, [entrancesOn, offersEntrances]);
 
   const entrancesVisible = showsEntrances && !!entrances;
   useEffect(() => {
@@ -510,8 +547,13 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
       <p role="status" className="sr-only">
         {ready && tripData.features.length > 0 && "El viaje elegido está dibujado en el mapa"}
       </p>
-      <div className="absolute bottom-14 left-2 flex flex-col items-start gap-1 max-sm:bottom-32">
+      <div className="absolute bottom-14 left-2 flex flex-col items-start gap-1 max-sm:bottom-40">
         {shapesFailed && <LoadFailed what="los recorridos de los colectivos" onRetry={() => void retryShapes()} />}
+        <div role="status">
+          {ready && offersEntrances && entrancesOn && !entrancesInRange && (
+            <p className="rounded bg-white/90 px-2 py-0.5 text-xs text-slate-700 ring-1 ring-slate-300">Acercá el mapa para ver las bocas de subte</p>
+          )}
+        </div>
         {entrancesFailed && showsEntrances && <LoadFailed what="las bocas de subte" onRetry={() => void retryEntrances()} />}
       </div>
       {baseOffline && (

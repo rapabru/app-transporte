@@ -4,6 +4,7 @@ import { Check, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useEntrances } from "@/lib/data/queries";
 import { dayText, entranceAccess, entranceAddress, entranceDirection } from "@/lib/entrances/entrance-text";
+import { stationOf } from "@/lib/entrances/station";
 import type { NetworkBundle } from "@/lib/model/types";
 import { useAppStore } from "@/lib/state/store";
 
@@ -20,6 +21,7 @@ export default function EntrancePanel({ bundle }: { bundle: NetworkBundle }) {
 
   if (!data || !entrance) return null;
   const line = bundle.routes.find((r) => r.mode === "subte" && r.shortName === entrance.line);
+  const station = stationOf(entrance, bundle.stops, bundle.routes);
   const chip = "inline-flex min-w-8 justify-center rounded-md px-1.5 py-0.5 text-xs font-bold";
 
   return (
@@ -64,9 +66,17 @@ export default function EntrancePanel({ bundle }: { bundle: NetworkBundle }) {
           );
         })}
       </ul>
+      {station && (
+        <button
+          onClick={() => select({ kind: "stop", id: station.id })}
+          className="mt-3 w-full rounded-lg bg-slate-100 px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-200"
+        >
+          Ver la estación y sus otras bocas
+        </button>
+      )}
       <p className="mt-3 text-xs text-slate-500">
-        Datos de la Ciudad de Buenos Aires (CC BY 2.5 AR), actualizados el {dayText(data.updated)}. Pueden no reflejar arreglos o
-        cierres de estos días.
+        Datos de la Ciudad de Buenos Aires (CC BY 2.5 AR), archivo del {dayText(data.updated)}: puede haber cambios. Si dependés del
+        ascensor, confirmalo antes de salir.
       </p>
     </section>
   );

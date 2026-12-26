@@ -13,6 +13,7 @@ import { isFavorite, useFavorites } from "@/lib/state/favorites";
 import { useAppStore } from "@/lib/state/store";
 import FreshnessBadge from "./FreshnessBadge";
 import LineStops from "./LineStops";
+import StationEntrances from "./StationEntrances";
 import StopReports from "./StopReports";
 
 function useNow(intervalMs = 30_000) {
@@ -177,6 +178,7 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
               })}
             </ul>
           )}
+          {region === "amba" && stop.modes.includes("subte") && <StationEntrances bundle={bundle} station={stop} />}
           <StopReports key={stop.id} region={region} stopId={stop.id} />
         </>
       )}

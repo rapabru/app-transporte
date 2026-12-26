@@ -8,6 +8,8 @@ export const ENTRANCES_SOURCE = "entrances";
 export const ENTRANCES_MIN_ZOOM = 15;
 /** Loaded a little before they show, so they are there on arrival. */
 export const ENTRANCES_LOAD_ZOOM = 14.5;
+/** Where the switch keeps on this device that they are shown. */
+export const ENTRANCES_STORAGE_KEY = "mapa-bocas";
 export const ENTRANCES_CREDIT =
   '<a href="https://data.buenosaires.gob.ar/dataset/bocas-subte" target="_blank">Bocas de subte: Ciudad de Buenos Aires</a>';
 
@@ -47,7 +49,7 @@ export function entrancesGeoJson(entrances: Entrance[], routes: Route[]): GeoJSO
 }
 
 const RING = 1.5;
-const grown = (by: number): ExpressionSpecification => ["interpolate", ["linear"], ["zoom"], 15, 8 + by, 17, 12 + by];
+const grown = (by: number): ExpressionSpecification => ["interpolate", ["linear"], ["zoom"], 15, 9 + by, 17, 12 + by];
 
 /** From the bottom up. Hidden until there is something to show: a source in use puts its credit on the map. */
 export function entranceLayers(): LayerSpecification[] {
@@ -67,7 +69,7 @@ export function entranceLayers(): LayerSpecification[] {
       ...common,
       id: "entrances-edge",
       type: "circle",
-      layout,
+      layout: { ...layout, "circle-sort-key": ["get", "order"] },
       paint: { "circle-radius": grown(2 * RING), "circle-color": LIGHT },
     },
     {

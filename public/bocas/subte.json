@@ -1,4 +1,4 @@
-{"updated":"2026-12-15","entrances":[
+{"updated":"2019-09-13","entrances":[
 {"id":"1","line":"D","station":"Tribunales - Teatro Colón","to":"a Catedral y Congreso de Tucumán","address":"Libertad 556","neighborhood":"San Nicolás","lon":-58.384068,"lat":-34.602106,"closedOnWeekends":true},
 {"id":"2","line":"D","station":"Tribunales - Teatro Colón","to":"a Catedral y Congreso de Tucumán","address":"Lavalle 1221","neighborhood":"San Nicolás","lon":-58.384372,"lat":-34.602394,"closedOnWeekends":true},
 {"id":"3","line":"H","station":"Las Heras","to":"a Hospitales","address":"Pueyrredón 2199","neighborhood":null,"lon":-58.39725,"lat":-34.587804,"escalator":true},

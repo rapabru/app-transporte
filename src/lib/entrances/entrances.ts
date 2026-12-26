@@ -22,7 +22,7 @@ export interface Entrance {
 }
 
 export interface EntrancesFile {
-  /** Day the City last updated the data: "2026-12-15". */
+  /** Day of the City's file: "2019-09-13". Its page on the portal shows a later one, of the page itself. */
   updated: string;
   entrances: Entrance[];
 }
