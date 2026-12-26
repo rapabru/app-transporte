@@ -1,6 +1,8 @@
 // The street entrances ("bocas") of the subway: open data of the City of Buenos Aires, turned by
 // `npm run bocas:build` into public/bocas/subte.json.
 
+import { ACCENTED } from "@/lib/text/accents";
+
 export interface Entrance {
   id: string;
   /** Letter of the line: "A" to "H". */
@@ -49,34 +51,12 @@ interface RawEntrance {
 /** [west, south, east, north] of the AMBA. */
 const AMBA = [-59.35, -35.35, -57.7, -34.05] as const;
 
-/** Words that the City writes without their accent, or misspelt. */
-const REPAIRED: Record<string, string> = {
-  angel: "Ángel",
-  bolivar: "Bolívar",
-  constitucion: "Constitución",
-  cordoba: "Córdoba",
-  cristobal: "Cristóbal",
-  hernandez: "Hernández",
+/** Words misspelt in this file, besides those without their accent. */
+const MISSPELT: Record<string, string> = {
   hopitales: "Hospitales",
-  inclan: "Inclán",
-  jauregui: "Jáuregui",
-  jose: "José",
-  maria: "María",
-  martin: "Martín",
-  mejia: "Mejía",
-  nicolas: "Nicolás",
-  nuñez: "Núñez",
-  ortuzar: "Ortúzar",
-  peru: "Perú",
   puerredón: "Pueyrredón",
-  pueyrredon: "Pueyrredón",
   pza: "Plaza",
-  rio: "Río",
-  rios: "Ríos",
-  rodriguez: "Rodríguez",
-  saenz: "Sáenz",
   sánez: "Sáenz",
-  tucuman: "Tucumán",
 };
 const SMALL_WORDS = new Set(["a", "de", "del", "las", "los", "y"]);
 
@@ -86,7 +66,8 @@ export function placeName(raw: string): string {
   return spaced.replace(/[\p{L}]+/gu, (word, at: number) => {
     const lower = word.toLowerCase();
     if (lower === "amia") return "AMIA";
-    if (REPAIRED[lower]) return REPAIRED[lower];
+    const repaired = MISSPELT[lower] ?? ACCENTED[lower];
+    if (repaired) return repaired;
     const opens = at === 0 || /- $/.test(spaced.slice(0, at));
     return SMALL_WORDS.has(lower) && !opens ? lower : lower[0].toUpperCase() + lower.slice(1);
   });

@@ -1,3 +1,4 @@
+import { repairAccents } from "@/lib/text/accents";
 import type { RegionConnector } from "../types";
 
 // Open data of the City of Buenos Aires (data.buenosaires.gob.ar). Every feed is old
@@ -30,7 +31,7 @@ export const amba: RegionConnector = {
       download: `${PORTAL}/colectivos-gtfs/colectivos-gtfs.zip`,
       upstream: "https://data.buenosaires.gob.ar/dataset/colectivos-gtfs",
       expiredCalendar: "project",
-      fixStopName: fixCabaBusStopName,
+      fixName: fixCabaBusStopName,
     },
     {
       id: "trenes",
@@ -38,6 +39,7 @@ export const amba: RegionConnector = {
       download: `${PORTAL}/trenes-gtfs/trenes-gtfs.zip`,
       upstream: "https://data.buenosaires.gob.ar/dataset/trenes-gtfs",
       expiredCalendar: "project",
+      fixName: repairAccents,
     },
     {
       // Subte and Premetro (SBASE). Service comes from frequencies.txt.
@@ -46,6 +48,7 @@ export const amba: RegionConnector = {
       download: `${CDN}/sbase/subte-gtfs/subte-gtfs-zip.zip`,
       upstream: "https://data.buenosaires.gob.ar/dataset/subte-gtfs",
       expiredCalendar: "project",
+      fixName: repairAccents,
     },
   ],
   sampleFeeds: [

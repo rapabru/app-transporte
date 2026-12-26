@@ -17,8 +17,8 @@ export interface StaticFeed {
    * Without it an expired feed simply has no service today.
    */
   expiredCalendar?: "project";
-  /** Repairs stop names the feed got wrong (lost characters, for instance). */
-  fixStopName?(name: string): string;
+  /** Repairs the names of stops and lines that the feed got wrong (lost characters or accents, for instance). */
+  fixName?(name: string): string;
 }
 
 export interface RawRoute {

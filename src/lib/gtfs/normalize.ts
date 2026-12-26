@@ -317,8 +317,8 @@ export class FeedBuilder {
       id: this.id(r.route_id),
       region: this.region,
       agencyId: r.agency_id ? this.id(r.agency_id) : this.agencies[0].id,
-      shortName: r.route_short_name ?? "",
-      longName: r.route_long_name ?? "",
+      shortName: this.fixName(r.route_short_name ?? ""),
+      longName: this.fixName(r.route_long_name ?? ""),
       mode,
       gtfsType,
       // A train with no colour in the feed would be drawn the same grey as the buses.
@@ -327,6 +327,10 @@ export class FeedBuilder {
       hasLiveFeed: this.connector.hasLiveFeed?.(raw) ?? false,
       shapeIds: [],
     });
+  }
+
+  private fixName(name: string): string {
+    return this.feed.fixName?.(name) ?? name;
   }
 
   private addStop(s: Record<string, string>): void {
@@ -342,7 +346,7 @@ export class FeedBuilder {
     }
     this.stopIndex.set(s.stop_id, this.stopRaw.length);
     this.stopRaw.push(s.stop_id);
-    this.stopName.push(this.feed.fixStopName ? this.feed.fixStopName(s.stop_name ?? "") : s.stop_name);
+    this.stopName.push(this.fixName(s.stop_name ?? ""));
     this.stopLat.push(lat);
     this.stopLon.push(lon);
     this.stopRoutes.push(undefined);
