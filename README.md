@@ -113,10 +113,10 @@ Decisiones:
   dibujan una sola vez (en AMBA, 220 mil tramos de colectivo -> 61 mil).
 - **Bocas de subte:** el botón "Bocas de subte" (apagado al abrir; recuerda la elección) muestra desde zoom 15 las 379 de la Ciudad (dataset "Bocas de Subte", CC BY 2.5 AR) con el
   color y la letra de su línea; las que son solo salida y la que figura cerrada van más claras. El archivo
-  (`public/bocas/subte.json`, 65 KB) se pide recién al llegar a zoom 14,5, y el crédito a la Ciudad aparece solo
+  (`public/bocas/subte.json`, 67 KB) se pide recién al llegar a zoom 14,5, y el crédito a la Ciudad aparece solo
   mientras la capa se ve. Una pestaña de medios que no incluye Subte las oculta.
   Al tocar una se abre su panel (`EntrancePanel.tsx`): línea, estación, hacia dónde van los trenes, dirección,
-  ascensor, escalera mecánica, rampa y si cierra el fin de semana. En el mapa solo se llega con puntero, así que
+  con qué líneas combina, ascensor, escalera mecánica, rampa, salvaescaleras (hay uno solo) y si cierra el fin de semana. En el mapa solo se llega con puntero, así que
   el panel de cada estación también las lista (`StationEntrances.tsx`), con las que tienen ascensor primero. El
   archivo de la Ciudad es del 13/09/2019, aunque su ficha en el portal muestre una fecha posterior, y la app lo dice.
 - **Zona horaria:** los horarios se interpretan y se muestran en la zona de la agencia

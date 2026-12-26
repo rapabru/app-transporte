@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildEntrances, type EntrancesFile, placeName } from "./entrances";
@@ -34,12 +34,18 @@ describe("buildEntrances", () => {
     expect(buildEntrances(changed({ observacio: "Boca cerrada" }), "2019-09-13").entrances[0].closed).toBe(true);
   });
 
+  it("reads the lines it connects with and the stair lift", () => {
+    const [entrance] = buildEntrances(changed({ lineas_de_: "E-D", salvaescal: "True" }), "2019-09-13").entrances;
+    expect(entrance).toMatchObject({ connections: ["D", "E"], stairLift: true });
+  });
+
   it("refuses data that is not what it expects", () => {
     const build = (raw: unknown) => () => buildEntrances(raw, "2019-09-13");
     expect(build({ error: "mantenimiento" })).toThrow("GeoJSON");
     expect(build({ features: [] })).toThrow("GeoJSON");
     expect(build(changed({}, [-34.6, -58.38]))).toThrow("fuera del AMBA");
     expect(build(changed({ linea: "P" }))).toThrow('línea "P"');
+    expect(build(changed({ lineas_de_: "A, E" }))).toThrow('combina con "A, E"');
     expect(build(changed({ destino_bo: "Catedral" }))).toThrow("destino");
     expect(build({ features: [fixture.features[0], fixture.features[0]] })).toThrow("repetido");
   });
@@ -66,6 +72,12 @@ describe("public/bocas/subte.json", () => {
     expect(new Set(entrances.map((e) => e.id)).size).toBe(379);
     expect(entrances.filter((e) => !(e.lon > -59.35 && e.lon < -57.7 && e.lat > -35.35 && e.lat < -34.05))).toEqual([]);
     expect([...new Set(entrances.map((e) => e.line))].sort().join("")).toBe("ABCDEH");
+  });
+
+  it("keeps the connections of 87 and the only stair lift, in under 150 KB", () => {
+    expect(entrances.filter((e) => e.connections)).toHaveLength(87);
+    expect(entrances.filter((e) => e.stairLift).map((e) => e.address)).toEqual(["Cabildo 1574"]);
+    expect(statSync(join(process.cwd(), "public", "bocas", "subte.json")).size).toBeLessThan(150 * 1024);
   });
 
   it("says of each one where its trains go or that it is an exit", () => {

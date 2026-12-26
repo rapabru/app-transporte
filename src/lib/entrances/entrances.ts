@@ -14,12 +14,16 @@ export interface Entrance {
   neighborhood: string | null;
   lon: number;
   lat: number;
+  /** Letters of the lines you can change to, "P" for the Premetro. Only written when there are any. */
+  connections?: string[];
   // Only written when true.
   exitOnly?: true;
   closed?: true;
   lift?: true;
   escalator?: true;
   ramp?: true;
+  /** A platform that takes a wheelchair up the stairs. */
+  stairLift?: true;
   closedOnWeekends?: true;
 }
 
@@ -37,10 +41,12 @@ interface RawEntrance {
     linea: string;
     estacion: string;
     destino_bo: string | null;
+    lineas_de_: string | null;
     cierra_fin: string;
     escalera_m: string;
     ascensor: string;
     rampa: string;
+    salvaescal: string;
     calle: string;
     altura: number | null;
     barrio: string | null;
@@ -88,6 +94,7 @@ function toEntrance({ geometry, properties: p }: RawEntrance): Entrance {
   if (geometry.type !== "Point" || !(lon >= west && lon <= east && lat >= south && lat <= north))
     throw new Error(`boca ${p.id}: está fuera del AMBA`);
   if (!/^[A-H]$/.test(p.linea)) throw new Error(`boca ${p.id}: línea "${p.linea}"`);
+  if (!/^[A-HP](-[A-HP])*$/.test(p.lineas_de_ ?? "P")) throw new Error(`boca ${p.id}: combina con "${p.lineas_de_}"`);
   // Three entrances say it only in the notes, and give a destination too.
   const exitOnly = isExitOnly(p.destino_bo) || isExitOnly(p.observacio);
   const flag = (value: string) => value === "True" || undefined;
@@ -105,7 +112,9 @@ function toEntrance({ geometry, properties: p }: RawEntrance): Entrance {
     closed: /^boca cerrada$/i.test(p.observacio?.trim() ?? "") || undefined,
     lift: flag(p.ascensor),
     escalator: flag(p.escalera_m),
+    connections: p.lineas_de_?.split("-").sort(),
     ramp: flag(p.rampa),
+    stairLift: flag(p.salvaescal),
     closedOnWeekends: flag(p.cierra_fin),
   };
 }

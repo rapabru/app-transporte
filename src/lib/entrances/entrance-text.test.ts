@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayText, entranceAccess, entranceAddress, entranceDirection, entranceExtras, liftSummary } from "./entrance-text";
+import { dayText, entranceAccess, entranceAddress, entranceConnections, entranceDirection, entranceExtras, liftSummary } from "./entrance-text";
 import type { Entrance } from "./entrances";
 
 const boca: Entrance = {
@@ -25,6 +25,19 @@ describe("the text of an entrance", () => {
       { label: "Escalera mecánica", has: false },
       { label: "Rampa", has: false },
     ]);
+  });
+
+  it("mentions a stair lift only where there is one", () => {
+    expect(entranceAccess({ ...boca, stairLift: true }).at(-1)).toEqual({ label: "Salvaescaleras", has: true });
+    expect(entranceExtras({ ...boca, stairLift: true })).toEqual(["Salvaescaleras"]);
+  });
+
+  it("names the lines you can change to", () => {
+    expect(entranceConnections(boca)).toBeNull();
+    expect(entranceConnections({ ...boca, connections: ["H"] })).toBe("Combina con la línea H");
+    expect(entranceConnections({ ...boca, connections: ["A", "E"] })).toBe("Combina con las líneas A y E");
+    expect(entranceConnections({ ...boca, connections: ["P"] })).toBe("Combina con el Premetro");
+    expect(entranceConnections({ ...boca, connections: ["E", "P"] })).toBe("Combina con la línea E y con el Premetro");
   });
 
   it("names only what an entrance has", () => {

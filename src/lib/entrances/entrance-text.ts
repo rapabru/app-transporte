@@ -13,11 +13,23 @@ export function entranceAddress({ address, neighborhood }: Entrance): string {
   return neighborhood ? `${address}, ${neighborhood}` : address;
 }
 
-export function entranceAccess({ lift, escalator, ramp }: Entrance): { label: string; has: boolean }[] {
+/** "Combina con las líneas D y E", "Combina con el Premetro", or null. */
+export function entranceConnections({ connections = [] }: Entrance): string | null {
+  const lines = connections.filter((line) => line !== "P");
+  const names = [
+    lines.length > 0 && `${lines.length === 1 ? "la línea" : "las líneas"} ${lines.join(" y ")}`,
+    connections.includes("P") && "el Premetro",
+  ].filter(Boolean);
+  return names.length > 0 ? `Combina con ${names.join(" y con ")}` : null;
+}
+
+export function entranceAccess({ lift, escalator, ramp, stairLift }: Entrance): { label: string; has: boolean }[] {
   return [
     { label: "Ascensor", has: !!lift },
     { label: "Escalera mecánica", has: !!escalator },
     { label: "Rampa", has: !!ramp },
+    // Only one entrance has it: a "no" in all the others would say nothing.
+    ...(stairLift ? [{ label: "Salvaescaleras", has: true }] : []),
   ];
 }
 

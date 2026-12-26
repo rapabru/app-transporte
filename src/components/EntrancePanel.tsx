@@ -2,7 +2,7 @@
 
 import { Check, X } from "lucide-react";
 import { useEntrances } from "@/lib/data/queries";
-import { dayText, entranceAccess, entranceAddress, entranceDirection } from "@/lib/entrances/entrance-text";
+import { dayText, entranceAccess, entranceAddress, entranceConnections, entranceDirection } from "@/lib/entrances/entrance-text";
 import { stationOf } from "@/lib/entrances/station";
 import type { NetworkBundle } from "@/lib/model/types";
 import { useAppStore } from "@/lib/state/store";
@@ -46,6 +46,7 @@ export default function EntrancePanel({ bundle }: { bundle: NetworkBundle }) {
         {entranceDirection(entrance)}
       </p>
       <p className="text-sm text-slate-600">{entranceAddress(entrance)}</p>
+      {entranceConnections(entrance) && <p className="text-sm text-slate-600">{entranceConnections(entrance)}</p>}
       {entrance.closedOnWeekends && <p className="mt-1 text-sm font-medium text-amber-800">Cierra los fines de semana</p>}
       <h3 className="mt-3 mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Accesibilidad</h3>
       <ul className="flex flex-col gap-1 text-sm text-slate-700">

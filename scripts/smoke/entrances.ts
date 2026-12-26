@@ -103,6 +103,16 @@ export async function entranceChecks(url: string) {
       await browser.press("Escape");
       await until("Escape lo cierra", async () => !(await panel()));
     });
+    await step(browser, "bocas de subte: la boca dice con qué líneas combina", async () => {
+      const match = /^Diagonal Norte Líneas: C\b/i;
+      const index = (await search(browser, "Diagonal Norte", match)).findIndex((o) => match.test(o));
+      await browser.eval(`document.querySelectorAll("[role=option]")[${index}].click()`);
+      await until("aparecen sus bocas", () => browser.eval<boolean>(`!!document.querySelector("section li button")`));
+      await browser.eval(`document.querySelector("section li button").click()`);
+      const text = await until("lo dice", async () => { const t = await panel(); return t.includes("Combina con las líneas B y D") && t; });
+      await browser.press("Escape");
+      return text.slice(0, 120);
+    });
     await step(browser, "bocas de subte: sin la pestaña Subte no se ven, ni el botón", async () => {
       const offered = () => browser.eval<boolean>(`${SWITCH}.getClientRects().length > 0`);
       await click(browser, "Tren");
