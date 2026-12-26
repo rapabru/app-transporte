@@ -80,7 +80,11 @@ export async function entranceChecks(url: string) {
       await browser.mapStill();
       await browser.eval(`document.querySelector('section [aria-label="Cerrar"]').click()`);
       await browser.eval(`document.querySelector('[aria-label="Acercar"]').click()`);
-      await until("avisa que fallaron", async () => (await browser.text()).includes(FAILED));
+      await until("avisa que fallaron, y ya no reintenta sola", async () => {
+        if (!(await browser.text()).includes(FAILED)) return false;
+        await sleep(2000);
+        return (await browser.text()).includes(FAILED);
+      });
       check(!(await credit()), "muestra el crédito de una capa que no está");
       browser.errors.splice(0, Infinity, ...browser.errors.filter((e) => !/Failed to fetch/.test(e)));
       await browser.send("Network.setBlockedURLs", { urls: [] });

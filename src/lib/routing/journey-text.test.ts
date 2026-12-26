@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayNotices, journeyDays, journeyTags, transfersLabel } from "./journey-text";
+import { dayNotices, durationText, journeyDays, journeyTags, leaveTime, minutesBetween, transfersLabel, walkMinutes } from "./journey-text";
 import type { DatedJourneys } from "./plan-day";
 import type { Journey, Leg } from "./types";
 
@@ -108,5 +108,30 @@ describe("dayNotices", () => {
     expect(dayNotices(result([unknown]), routes, monday, BA).notes).toEqual([
       "El viaje sigue el jueves 3 de diciembre: el primer tramo sale a las 05:00.",
     ]);
+  });
+});
+
+describe("the length of a journey", () => {
+  const walk = (depart: number, arrive: number): Leg => ({ type: "walk", fromStop: "a", toStop: "b", depart, arrive });
+  const ride: Leg = { type: "ride", routeId: "r", fromStop: "b", toStop: "c", stops: ["b", "c"], depart: 1200, arrive: 5000 };
+  const journey = (...legs: Leg[]): Journey => ({ depart: 0, arrive: 5000, transfers: 0, legs });
+
+  it("is said in hours and minutes", () => {
+    expect([0, 45, 60, 65].map(durationText)).toEqual(["0 min", "45 min", "1 h", "1 h 5 min"]);
+  });
+
+  it("adds up with the clocks, which do not show seconds", () => {
+    expect(minutesBetween(12 * 3600 + 59, 12 * 3600 + 61)).toBe(1);
+  });
+
+  it("starts when you have to set off, not when you ask", () => {
+    expect(leaveTime(journey(walk(0, 300), ride))).toBe(900);
+    expect(leaveTime(journey(ride))).toBe(1200);
+    expect(leaveTime(journey(walk(0, 300)))).toBe(0);
+  });
+
+  it("counts what you walk", () => {
+    expect(walkMinutes([walk(0, 300), ride, walk(5000, 5130), walk(0, 5)])).toBe(8);
+    expect(walkMinutes([ride])).toBe(0);
   });
 });

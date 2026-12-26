@@ -15,6 +15,26 @@ export function transfersLabel(transfers: number): string {
   return transfers === 1 ? "1 combinación" : `${transfers} combinaciones`;
 }
 
+/** Minutes from one moment to another as the clocks on screen show them, which leave the seconds out. */
+export const minutesBetween = (from: number, to: number): number => Math.floor(to / 60) - Math.floor(from / 60);
+
+/** "45 min", "1 h", "1 h 5 min". */
+export function durationText(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  return [hours > 0 && `${hours} h`, (minutes % 60 > 0 || hours === 0) && `${minutes % 60} min`].filter(Boolean).join(" ");
+}
+
+/** The latest moment to set off and still catch the first vehicle: the planner walks at once and waits at the stop. */
+export function leaveTime(journey: Journey): number {
+  const first = journey.legs.findIndex((leg) => leg.type === "ride");
+  if (first < 0) return journey.depart;
+  return journey.legs.slice(0, first).reduce((time, walk) => time - (walk.arrive - walk.depart), journey.legs[first].depart);
+}
+
+/** The minutes on foot of some legs. Each walk is rounded on its own, so that the total is the sum of what the steps say. */
+export const walkMinutes = (legs: Leg[]): number =>
+  legs.reduce((sum, leg) => sum + (leg.type === "walk" ? Math.max(1, Math.round((leg.arrive - leg.depart) / 60)) : 0), 0);
+
 /**
  * What sets each journey apart from the others, or null: "más rápido" (earliest arrival),
  * "menos combinaciones" (fewest transfers, when that is not the fastest one) and "sale más tarde"

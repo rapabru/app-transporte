@@ -2,6 +2,7 @@
 
 import type { IControl } from "maplibre-gl";
 import type { BasemapName } from "./basemap-themes";
+import { STAIRS } from "./entrance-icon";
 
 export const SPANISH = {
   "Map.Title": "Mapa",
@@ -31,8 +32,9 @@ export function basemapSwitch(onPick: () => void) {
 export function entrancesSwitch(onPress: () => void) {
   const button = document.createElement("button");
   button.type = "button";
-  button.textContent = "Bocas de subte";
-  button.className = "w-auto! px-2! text-xs font-medium text-slate-700 aria-pressed:bg-sky-700! aria-pressed:text-white";
+  const steps = STAIRS.map((point) => point.join(" ")).join(" L");
+  button.innerHTML = `<svg viewBox="-1 -1 13 14" width="13" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M${steps}"/></svg>Bocas de subte`;
+  button.className = "not-[[hidden]]:flex! w-auto! items-center gap-1.5 px-2! text-xs font-medium text-slate-700 aria-pressed:bg-sky-700! aria-pressed:text-white";
   button.addEventListener("click", onPress);
   return {
     button,

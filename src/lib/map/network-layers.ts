@@ -4,6 +4,7 @@ import type { ExpressionSpecification, LayerSpecification, Map, StyleSpecificati
 import type { NetworkBundle, Shape } from "@/lib/model/types";
 import { useAppStore } from "@/lib/state/store";
 import { BASEMAP_THEMES, type BasemapName, type BasemapTheme } from "./basemap-themes";
+import { drawSignsOn } from "./entrance-icon";
 import { ENTRANCES_CREDIT, ENTRANCES_SOURCE, entranceLayers } from "./entrance-layer";
 import { MAJOR_MODES } from "./route-lines";
 
@@ -129,6 +130,7 @@ export function addNetworkLayers(map: Map, { clearStations, lineEdge }: Partial<
       paint: { "icon-opacity": 0 },
     });
   }
+  drawSignsOn(map);
   for (const layer of entranceLayers()) map.addLayer(layer);
   const isKind = (kind: string): ExpressionSpecification => ["==", ["get", "kind"], kind];
   map.addLayer({
@@ -192,10 +194,10 @@ export function selectOnClick(map: Map) {
     map.on("mouseleave", layer, () => (map.getCanvas().style.cursor = ""));
   }
   // After the stops: where an entrance covers one, both hear the click and the last to choose wins.
-  map.on("click", "entrances-edge", (e) => {
+  map.on("click", "entrances", (e) => {
     const id = e.features?.[0]?.properties?.id;
     if (id) useAppStore.getState().select({ kind: "entrance", id });
   });
-  map.on("mouseenter", "entrances-edge", () => (map.getCanvas().style.cursor = "pointer"));
-  map.on("mouseleave", "entrances-edge", () => (map.getCanvas().style.cursor = ""));
+  map.on("mouseenter", "entrances", () => (map.getCanvas().style.cursor = "pointer"));
+  map.on("mouseleave", "entrances", () => (map.getCanvas().style.cursor = ""));
 }

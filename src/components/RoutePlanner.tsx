@@ -1,16 +1,17 @@
 "use client";
 
-import { ArrowUpDown, Footprints, Map as MapIcon, Star, X } from "lucide-react";
+import { ArrowUpDown, Map as MapIcon, Star, X } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import { MODE_META, modesOf } from "@/lib/model/modes";
 import type { NetworkBundle } from "@/lib/model/types";
 import { allowedRoutes } from "@/lib/routing/allowed-routes";
 import { serviceDayLabel } from "@/lib/routing/day-label";
-import { dayNotices, journeyTags, transfersLabel } from "@/lib/routing/journey-text";
+import { dayNotices, journeyTags } from "@/lib/routing/journey-text";
 import { dayDifference, formatClock, parseClock, resolveTimeZone, zonedInstantOn } from "@/lib/schedule/time";
 import { hasTrip, useFavorites } from "@/lib/state/favorites";
 import { useAppStore } from "@/lib/state/store";
 import { supportsWebGL2 } from "@/lib/webgl";
+import JourneyCard from "./JourneyCard";
 import { useJourneys } from "./useJourneys";
 
 /** When the traveller leaves: right now (kept current) or at a chosen time of today or tomorrow. */
@@ -329,46 +330,26 @@ function PlannerCard({ bundle, onStatus }: { bundle: NetworkBundle; onStatus: (s
                 {journeys.map((j, i) => (
                   <li
                     key={keys[i]}
-                    className={`relative rounded-xl p-3 ${i === picked ? "bg-sky-50 ring-2 ring-sky-700" : `bg-slate-50 ${tucked}`}`}
+                    className={`relative rounded-xl p-3 ${i === picked ? "bg-sky-50 ring-2 ring-sky-700" : `bg-slate-50 ring-1 ring-slate-200 hover:bg-sky-50 ${tucked}`}`}
                   >
-                    <p id={`${departureId}-${keys[i]}`} className="text-sm font-semibold">
-                      Llegás a las {clock(j.arrive, true)} · {transfersLabel(j.transfers)}
-                      {tags[i] && ` · ${tags[i]}`}
-                    </p>
-                    {notices?.notes[i] && (
-                      <p className="mt-1 rounded-lg bg-amber-50 px-2 py-1 text-xs text-amber-800">{notices.notes[i]}</p>
-                    )}
-                    <ol className="mt-2 space-y-1 text-sm">
-                      {j.legs.map((leg, li) =>
-                        leg.type === "walk" ? (
-                          <li key={li} className="flex items-center gap-2 text-slate-600">
-                            <Footprints className="size-4" aria-hidden /> Caminar a {stopName(leg.toStop)}
-                          </li>
-                        ) : (
-                          <li key={li} className="flex items-center gap-2">
-                            <span
-                              className="inline-flex min-w-8 justify-center rounded-md px-1.5 py-0.5 text-xs font-bold forced-color-adjust-none"
-                              style={{ background: routeById.get(leg.routeId)?.color, color: routeById.get(leg.routeId)?.textColor }}
-                            >
-                              {routeById.get(leg.routeId)?.shortName ?? "?"}
-                            </span>
-                            <span className="min-w-0 flex-1 wrap-break-word">
-                              {stopName(leg.fromStop)} → {stopName(leg.toStop)}
-                            </span>
-                            <span className="tabular-nums text-xs text-slate-600">
-                              {clock(leg.depart)}–{clock(leg.arrive)}
-                            </span>
-                          </li>
-                        ),
-                      )}
-                    </ol>
+                    <JourneyCard
+                      journey={j}
+                      tag={tags[i]}
+                      note={notices?.notes[i]}
+                      // Without a map there is nothing to choose: every one shows in full.
+                      open={i === picked || !hasMap}
+                      headingId={`${departureId}-${keys[i]}`}
+                      routeOf={(id) => routeById.get(id)}
+                      stopName={stopName}
+                      clock={clock}
+                    />
                     {hasMap && (
                       <button
                         onClick={() => choose(keys[i])}
                         aria-pressed={i === picked}
                         aria-describedby={`${departureId}-${keys[i]}`}
                         // The pseudo-element stretches the click area over the whole card.
-                        className="mt-1 flex min-h-6 items-center gap-1 text-xs font-medium text-sky-800 after:absolute after:inset-0 after:rounded-xl"
+                        className="mt-2 flex min-h-6 items-center gap-1 text-xs font-medium text-sky-800 after:absolute after:inset-0 after:rounded-xl"
                       >
                         <MapIcon className="size-4" aria-hidden />
                         Ver en el mapa
