@@ -3,7 +3,7 @@ import { parseBaseUrl } from "./src/lib/data/filesUrl";
 
 const isProd = process.env.NODE_ENV === "production";
 
-// Keep in sync with the fallback in src/components/TransitMap.tsx.
+// Keep in sync with the fallback in src/lib/map/basemap-fallback.ts.
 const DEFAULT_MAP_STYLE = "https://tiles.openfreemap.org/styles/positron";
 
 /**
