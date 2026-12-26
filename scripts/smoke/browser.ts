@@ -217,6 +217,16 @@ export class Browser {
     }
   }
 
+  /** Waits for the map to stop moving: how long a flight takes depends on how busy the machine is. */
+  async mapStill() {
+    const picture = async () => ((await this.send("Page.captureScreenshot", { format: "png", clip: { x: 500, y: 200, width: 300, height: 300, scale: 1 } })) as { data: string }).data;
+    await until("el mapa se queda quieto", async () => {
+      const before = await picture();
+      await sleep(700);
+      return (await picture()) === before;
+    });
+  }
+
   online() {
     return this.offline(false);
   }

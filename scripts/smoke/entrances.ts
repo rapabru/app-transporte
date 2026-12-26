@@ -76,8 +76,8 @@ export async function entranceChecks(url: string) {
       await browser.open(url);
       await until("sigue prendido al volver", async () => (await pressed()) === "true");
       await openStation();
-      // Longer than the flight to the station, which ends at zoom 14.
-      await sleep(2000);
+      // The flight to the station ends at zoom 14, one press away from the entrances.
+      await browser.mapStill();
       await browser.eval(`document.querySelector('section [aria-label="Cerrar"]').click()`);
       await browser.eval(`document.querySelector('[aria-label="Acercar"]').click()`);
       await until("avisa que fallaron", async () => (await browser.text()).includes(FAILED));
