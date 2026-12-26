@@ -43,9 +43,12 @@ function drawSign(name: string): ImageData {
   return c.getImageData(0, 0, canvas.width, canvas.height);
 }
 
-/** Draws each sign the first time the map needs it, and again when a change of basemap throws its images away. */
+/**
+ * Draws each sign the first time the map needs it, and again when a change of basemap throws its images away.
+ * Not with the "styleimagemissing" event: the map no longer waits for it, and the signs would stay out.
+ */
 export function drawSignsOn(map: Map) {
-  map.on("styleimagemissing", ({ id }) => {
+  map.setMissingStyleImageResolver(async (id) => {
     if (id.startsWith(PREFIX) && !map.hasImage(id)) map.addImage(id, drawSign(id), { pixelRatio: RATIO });
   });
 }

@@ -53,7 +53,7 @@ function Ride({ leg, routeOf, stopName, clock }: Pick<Props, "routeOf" | "stopNa
         <span className={RAIL} aria-hidden>
           <span className="absolute -top-1 -bottom-1 w-1" style={{ background: route?.color }} />
         </span>
-        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 py-1 text-xs text-slate-600">
+        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 py-0.5 text-xs text-slate-600">
           <LineChip route={route} />
           {durationText(minutesBetween(leg.depart, leg.arrive))} · {stops === 1 ? "1 parada" : `${stops} paradas`}
         </span>
@@ -75,15 +75,17 @@ export default function JourneyCard({ journey, tag, note, open, headingId, route
           <span className="text-sm font-semibold">Llegás a las {clock(journey.arrive, true)}</span>
           <span className="shrink-0 text-sm font-semibold tabular-nums">{durationText(minutesBetween(leave, journey.arrive))}</span>
         </p>
-        <p className="mt-0.5 text-xs text-slate-600">
-          Salís a las {clock(leave)} · {transfersLabel(journey.transfers)}
-          {walk > 0 && ` · ${walk} min a pie`}
-        </p>
-        {tag && <p className="mt-1.5 w-fit rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-900">{tag[0].toUpperCase() + tag.slice(1)}</p>}
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">
+          <p>
+            Salís a las {clock(leave)} · {transfersLabel(journey.transfers)}
+            {walk > 0 && ` · ${walk} min a pie`}
+          </p>
+          {tag && <p className="rounded-full bg-emerald-100 px-1.5 py-0.5 font-medium text-emerald-900">{tag[0].toUpperCase() + tag.slice(1)}</p>}
+        </div>
       </div>
       {note && <p className="mt-2 rounded-lg bg-amber-50 px-2 py-1 text-xs text-amber-800">{note}</p>}
       {open ? (
-        <ol className="mt-3 text-sm">
+        <ol className="mt-2 text-sm">
           {journey.legs.map((leg, i) => {
             if (leg.type === "ride") return <Ride key={i} leg={leg} routeOf={routeOf} stopName={stopName} clock={clock} />;
             const next = journey.legs[i + 1];
