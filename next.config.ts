@@ -1,14 +1,14 @@
 import type { NextConfig } from "next";
-import { parseDeparturesBase } from "./src/lib/data/departuresUrl";
+import { parseBaseUrl } from "./src/lib/data/filesUrl";
 
 const isProd = process.env.NODE_ENV === "production";
 
-// Keep in sync with the fallback in src/components/TransitMap.tsx.
+// Keep in sync with the fallback in src/lib/map/basemap-fallback.ts.
 const DEFAULT_MAP_STYLE = "https://tiles.openfreemap.org/styles/positron";
 
 /**
- * Origin that serves the basemap (style, tiles, glyphs and sprites). A relative
- * style URL is served by this app, so it needs no extra origin.
+ * Origin that serves the public basemap (style, tiles, glyphs and sprites), which is also the
+ * fallback of our own one. A relative style URL is served by this app, so it needs no extra origin.
  */
 function mapOrigin(): string | null {
   try {
@@ -19,15 +19,14 @@ function mapOrigin(): string | null {
   }
 }
 
-/** Origin of the bucket that serves the departure files, if they are not served from /data. */
-function departuresOrigin(): string | null {
-  const base = parseDeparturesBase(process.env.NEXT_PUBLIC_DEPARTURES_BASE_URL);
-  return base ? new URL(base).origin : null;
+/** Origins of the buckets that serve our own basemap and the departure files, if any. */
+function bucketOrigins(): string[] {
+  const bases = [process.env.NEXT_PUBLIC_FILES_URL, process.env.NEXT_PUBLIC_DEPARTURES_BASE_URL].map(parseBaseUrl);
+  return [...new Set(bases.flatMap((base) => (base ? [new URL(base).origin] : [])))];
 }
 
 function contentSecurityPolicy(): string {
   const map = mapOrigin();
-  const departures = departuresOrigin();
   const withMap = (...sources: string[]) => (map ? [...sources, map] : sources).join(" ");
   const directives = [
     "default-src 'self'",
@@ -37,7 +36,7 @@ function contentSecurityPolicy(): string {
     "style-src 'self' 'unsafe-inline'",
     `img-src ${withMap("'self'", "data:", "blob:")}`,
     `font-src ${withMap("'self'", "data:")}`,
-    `connect-src ${withMap("'self'", ...(departures ? [departures] : []))}`,
+    `connect-src ${withMap("'self'", ...bucketOrigins())}`,
     "worker-src 'self' blob:",
     "child-src blob:",
     "object-src 'none'",
@@ -98,6 +97,11 @@ const nextConfig: NextConfig = {
           { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
           { key: "Service-Worker-Allowed", value: "/" },
         ],
+      },
+      {
+        // Fonts and icons of the basemap: the folder is named after their version.
+        source: "/basemap/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
       },
       {
         source: "/manifest.webmanifest",

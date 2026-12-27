@@ -1,0 +1,104 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "id": 1,
+    "linea": "D",
+    "estacion": "TRIBUNALES - TEATRO COLÓN",
+    "numero_de_": 4,
+    "destino_bo": "a Catedral y Congreso de Tucumán",
+    "lineas_de_": null,
+    "cierra_fin": "True",
+    "escalera_p": "True",
+    "escalera_m": "False",
+    "ascensor": "False",
+    "rampa": "False",
+    "salvaescal": "False",
+    "calle": "Libertad",
+    "altura": 556,
+    "calle2": null,
+    "barrio": "San Nicolas",
+    "comuna": "Comuna 1",
+    "observacio": "Andén central",
+    "Objeto": "Boca de subte",
+    "dom_norma": "LIBERTAD 556",
+    "dom_orig": "Libertad 556"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -58.38406784915486,
+     -34.60210561762475
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": 98,
+    "linea": "B",
+    "estacion": "LEANDRO N. ALEM",
+    "numero_de_": 5,
+    "destino_bo": "a J. M. de Rosas",
+    "lineas_de_": null,
+    "cierra_fin": "False",
+    "escalera_p": "False",
+    "escalera_m": "True",
+    "ascensor": "False",
+    "rampa": "False",
+    "salvaescal": "False",
+    "calle": "Corrientes",
+    "altura": 161,
+    "calle2": null,
+    "barrio": "San Nicolas",
+    "comuna": "Comuna 1",
+    "observacio": "Salida unicamente",
+    "Objeto": "Boca de subte",
+    "dom_norma": "CORRIENTES AV. 161",
+    "dom_orig": "Corrientes 161"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -58.369648215503865,
+     -34.6028685631829
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": 382,
+    "linea": "H",
+    "estacion": "FACULTAD DE DERECHO - JULIETA LANTERI",
+    "numero_de_": 1,
+    "destino_bo": "a Hospitales",
+    "lineas_de_": null,
+    "cierra_fin": "False",
+    "escalera_p": "True",
+    "escalera_m": "True",
+    "ascensor": "True",
+    "rampa": "True",
+    "salvaescal": "False",
+    "calle": "Figueroa Alcorta, Pres. Av.",
+    "altura": 0,
+    "calle2": "Gonzalez, Julio Victor",
+    "barrio": "Recoleta",
+    "comuna": "Comuna 2",
+    "observacio": null,
+    "Objeto": "Boca de subte",
+    "dom_norma": "FIGUEROA ALCORTA, PRES. AV. y GONZALEZ, JULIO VICTOR",
+    "dom_orig": "Figueroa Alcorta, Pres. Av. y Gonzalez, Julio Victor"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -58.39102096463101,
+     -34.583035591205544
+    ]
+   }
+  }
+ ]
+}

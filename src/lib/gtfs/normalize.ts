@@ -1,3 +1,4 @@
+import { readableText } from "@/lib/color";
 import { defaultMode, type RawRoute, type RegionConnector, type StaticFeed } from "@/lib/connectors/types";
 import { roundShapeLine } from "@/lib/model/network-file";
 import type {
@@ -311,21 +312,27 @@ export class FeedBuilder {
     const raw = r as unknown as RawRoute;
     const gtfsType = Number(r.route_type);
     const mode = this.connector.classifyRoute?.(raw) ?? defaultMode(gtfsType);
+    // A train with no colour in the feed would be drawn the same grey as the buses.
+    const color = `#${r.route_color || (mode === "tren" ? "0e7490" : "64748b")}`;
     this.routeIndex.set(r.route_id, this.routes.length);
     this.routeModes.push(mode);
     this.routes.push({
       id: this.id(r.route_id),
       region: this.region,
       agencyId: r.agency_id ? this.id(r.agency_id) : this.agencies[0].id,
-      shortName: r.route_short_name ?? "",
-      longName: r.route_long_name ?? "",
+      shortName: this.fixName(r.route_short_name ?? ""),
+      longName: this.fixName(r.route_long_name ?? ""),
       mode,
       gtfsType,
-      color: `#${r.route_color || "64748b"}`,
-      textColor: `#${r.route_text_color || "ffffff"}`,
+      color,
+      textColor: readableText(color, `#${r.route_text_color || "ffffff"}`),
       hasLiveFeed: this.connector.hasLiveFeed?.(raw) ?? false,
       shapeIds: [],
     });
+  }
+
+  private fixName(name: string): string {
+    return this.feed.fixName?.(name) ?? name;
   }
 
   private addStop(s: Record<string, string>): void {
@@ -341,7 +348,7 @@ export class FeedBuilder {
     }
     this.stopIndex.set(s.stop_id, this.stopRaw.length);
     this.stopRaw.push(s.stop_id);
-    this.stopName.push(this.feed.fixStopName ? this.feed.fixStopName(s.stop_name ?? "") : s.stop_name);
+    this.stopName.push(this.fixName(s.stop_name ?? ""));
     this.stopLat.push(lat);
     this.stopLon.push(lon);
     this.stopRoutes.push(undefined);

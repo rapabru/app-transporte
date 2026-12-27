@@ -2,7 +2,7 @@ import { create } from "zustand";
 import type { Mode, RegionId } from "@/lib/model/types";
 import type { Journey } from "@/lib/routing/types";
 
-export type Selection = { kind: "stop" | "route"; id: string } | null;
+export type Selection = { kind: "stop" | "route" | "entrance"; id: string } | null;
 
 export interface PlanState {
   from: string | null;

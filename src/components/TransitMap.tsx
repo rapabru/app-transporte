@@ -1,225 +1,125 @@
 "use client";
 
 import * as maplibregl from "maplibre-gl";
-import type { ExpressionSpecification, GeoJSONSource, StyleSpecification } from "maplibre-gl";
+import type { ExpressionSpecification, GeoJSONSource } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CONNECTORS } from "@/lib/connectors";
-import { useMoreShapes } from "@/lib/data/queries";
-import { DENSE_NETWORK_STOPS, drawnModes, MAJOR_MODES, routeLines } from "@/lib/map/route-lines";
+import { useEntrances, useMoreShapes } from "@/lib/data/queries";
+import { basemapStyle, OWN_BASEMAP_URL, withOverlays } from "@/lib/map/basemap";
+import { MAP_STYLE, watchBasemap } from "@/lib/map/basemap-fallback";
+import { BASEMAP_STORAGE_KEY, BASEMAP_THEMES, type BasemapName, type BasemapTheme, basemapNamed, NORMAL_BASEMAP } from "@/lib/map/basemap-themes";
+import { basemapSwitch, buttonRow, entrancesSwitch, SPANISH } from "@/lib/map/controls";
+import { ENTRANCES_LOAD_ZOOM, ENTRANCES_MIN_ZOOM, ENTRANCES_SOURCE, ENTRANCES_STORAGE_KEY, entranceLayers, entrancesGeoJson } from "@/lib/map/entrance-layer";
+import { frame, pointsOf } from "@/lib/map/frame";
+import {
+  addNetworkLayers,
+  EMPTY,
+  LINE_EDGE,
+  MAJOR_STOPS,
+  MINOR_STOPS,
+  MINOR_STOPS_MIN_ZOOM,
+  ROUTE_WIDTH,
+  selectedRouteGeoJson,
+  selectOnClick,
+  stopsGeoJson,
+  withLook,
+} from "@/lib/map/network-layers";
+import { DENSE_NETWORK_STOPS, drawnModes, routeLines } from "@/lib/map/route-lines";
 import { tripGeoJson } from "@/lib/map/trip-lines";
-import type { NetworkBundle, Shape } from "@/lib/model/types";
+import type { NetworkBundle } from "@/lib/model/types";
 import { useAppStore } from "@/lib/state/store";
-
-// OpenFreeMap needs no API key; swap via env for MapTiler or self-hosted PMTiles.
-const MAP_STYLE = process.env.NEXT_PUBLIC_MAP_STYLE ?? "https://tiles.openfreemap.org/styles/positron";
+import { readStored, writeStored } from "@/lib/state/stored-choice";
 
 // Copied by scripts/copy-maplibre-worker.mjs; versioned so upgrades bust caches.
 maplibregl.setWorkerUrl(`/vendor/maplibre-gl-worker.mjs?v=${maplibregl.getVersion()}`);
 
-// Plain background, used when the base style cannot be fetched (offline, blocked): without any
-// style the map never fires "load", and then no line or stop would be drawn at all.
-const OFFLINE_STYLE: StyleSpecification = {
-  version: 8,
-  sources: {},
-  layers: [{ id: "background", type: "background", paint: { "background-color": "#e5e7eb" } }],
-};
+/** Loaded a little before they show, so they are there on arrival. */
+const MINOR_STOPS_LOAD_ZOOM = 12.5;
 
-const SPANISH = {
-  "Map.Title": "Mapa",
-  "NavigationControl.ZoomIn": "Acercar",
-  "NavigationControl.ZoomOut": "Alejar",
-  "AttributionControl.ToggleAttribution": "Mostrar u ocultar los créditos del mapa",
-};
-
-const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
-
-const STOP_LAYERS = ["stops", "stops-minor"] as const;
-const MAJOR_STOPS: ExpressionSpecification = ["==", ["get", "major"], 1];
-const MINOR_STOPS: ExpressionSpecification = ["==", ["get", "major"], 0];
-const MINOR_STOPS_MIN_ZOOM = 14;
-
-function selectedRouteGeoJson(bundle: NetworkBundle, shapes: Shape[], routeId: string | null): GeoJSON.FeatureCollection {
-  const route = bundle.routes.find((r) => r.id === routeId);
-  if (!route) return EMPTY;
-  const ids = new Set(route.shapeIds);
-  return {
-    type: "FeatureCollection",
-    features: shapes
-      .filter((s) => ids.has(s.id))
-      .map((s) => ({
-        type: "Feature" as const,
-        properties: { color: route.color },
-        geometry: { type: "LineString" as const, coordinates: s.coordinates },
-      })),
-  };
-}
-
-function stopsGeoJson(bundle: NetworkBundle): GeoJSON.FeatureCollection {
-  return {
-    type: "FeatureCollection",
-    features: bundle.stops.map((s) => ({
-      type: "Feature" as const,
-      // GeoJSON properties are flattened by MapLibre; keep modes as a delimited string.
-      properties: {
-        id: s.id,
-        name: s.name,
-        modes: `|${s.modes.join("|")}|`,
-        // Stations stay visible at every zoom; bus stops only up close on a big network.
-        major: s.modes.some((m) => MAJOR_MODES.has(m)) ? 1 : 0,
-      },
-      geometry: { type: "Point" as const, coordinates: [s.lon, s.lat] },
-    })),
-  };
-}
-
-const pointsOf = ({ features }: GeoJSON.FeatureCollection) =>
-  features.flatMap(({ geometry }) => (geometry.type === "LineString" ? (geometry.coordinates as [number, number][]) : []));
-
-/**
- * Frames `points` in the part of the map that the floating panels leave free. `panelShare` is how far
- * down a phone's screen they will reach, for a panel that is still loading its content.
- */
-function frame(map: maplibregl.Map, points: [number, number][], panelShare = 0) {
-  if (points.length === 0) return;
-  const { clientWidth: width, clientHeight: height } = map.getContainer();
-  const cover = document.querySelector("[data-map-cover]")?.getBoundingClientRect();
-  const beside = !!cover && cover.width < width * 0.7;
-  const margin = Math.min(60, width / 10);
-  // The zoom buttons take the right edge and the credits the bottom one, in more lines on a phone.
-  const padding = { top: margin, bottom: beside ? 70 : 100, left: margin, right: 60 };
-  if (cover && beside) padding.left += cover.right;
-  // Whatever the panels cover, some map is left to draw on: with more padding than map, MapLibre does not move at all.
-  else if (cover) padding.top = Math.min(Math.max(margin + cover.bottom, height * panelShare), height * 0.75);
-  const bounds = points.reduce((b, p) => b.extend(p), new maplibregl.LngLatBounds(points[0], points[0]));
-  map.fitBounds(bounds, { padding, maxZoom: 16, duration: 600 });
+function LoadFailed({ what, onRetry }: { what: string; onRetry: () => void }) {
+  return (
+    <p role="alert" className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900 ring-1 ring-amber-300">
+      No se pudieron cargar {what}.{" "}
+      <button onClick={onRetry} className="min-h-6 font-medium underline">
+        Reintentar
+      </button>
+    </p>
+  );
 }
 
 export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const [ready, setReady] = useState(false);
+  const [near, setNear] = useState(false);
+  const [close, setClose] = useState(false);
+  const [entrancesInRange, setEntrancesInRange] = useState(false);
+  const [entrancesOn, setEntrancesOn] = useState(() => readStored(ENTRANCES_STORAGE_KEY) === "1");
+  const entrancesControl = useRef<ReturnType<typeof entrancesSwitch> | null>(null);
   const [baseOffline, setBaseOffline] = useState(false);
+  const [initialBasemap] = useState(() => basemapNamed(window.location.search, readStored(BASEMAP_STORAGE_KEY)));
+  const { clearStations, lineEdge }: Partial<BasemapTheme> = OWN_BASEMAP_URL ? BASEMAP_THEMES[initialBasemap] : {};
   const { region, modes, selection, trip } = useAppStore();
   const { data: moreShapes, isError: shapesFailed, refetch: retryShapes } = useMoreShapes(bundle, ready);
+  const offersEntrances = region === "amba" && (modes.length === 0 || modes.includes("subte"));
+  // One chosen in the panel of its station shows on the map even with the switch off.
+  const showsEntrances = (offersEntrances && entrancesOn) || (region === "amba" && selection?.kind === "entrance");
+  const { data: entrances, isError: entrancesFailed, refetch: retryEntrances } = useEntrances(ready && close && showsEntrances);
   const shapes = useMemo(() => [...(bundle?.shapes ?? []), ...(moreShapes ?? [])], [bundle, moreShapes]);
   const linesOf = useMemo(() => (bundle ? routeLines(bundle.routes, shapes) : null), [bundle, shapes]);
 
   useEffect(() => {
     const c = CONNECTORS[useAppStore.getState().region];
-    const map = new maplibregl.Map({ container: container.current!, style: MAP_STYLE, center: c.center, zoom: c.zoom, locale: SPANISH });
+    const firstStyle = OWN_BASEMAP_URL ? basemapStyle(OWN_BASEMAP_URL, window.location.origin, initialBasemap) : MAP_STYLE;
+    const map = new maplibregl.Map({ container: container.current!, style: firstStyle, center: c.center, zoom: c.zoom, locale: SPANISH });
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
-    let styleLoaded = false;
-    let usingFallback = false;
-    map.on("style.load", () => {
-      styleLoaded = true;
+    let current: BasemapName = initialBasemap;
+    const switcher = basemapSwitch(() => {
+      if (!OWN_BASEMAP_URL) return;
+      current = current === "noche" ? NORMAL_BASEMAP : "noche";
+      writeStored(BASEMAP_STORAGE_KEY, current);
+      map.setStyle(withLook(withOverlays(basemapStyle(OWN_BASEMAP_URL, window.location.origin, current), map.getStyle()), current));
+      switcher.show(current);
     });
-    map.on("error", () => {
-      // Tile and sprite failures after the style is up are not this case; only a style that never arrived is.
-      if (styleLoaded || usingFallback) return;
-      usingFallback = true;
-      setBaseOffline(true);
-      map.setStyle(OFFLINE_STYLE);
-    });
+    switcher.show(current);
+    entrancesControl.current = entrancesSwitch(() => setEntrancesOn((on) => !on));
+    map.addControl(buttonRow([entrancesControl.current.button, ...(OWN_BASEMAP_URL ? [switcher.button] : [])]), "bottom-right");
+    const unwatchBasemap = watchBasemap(map, () => setBaseOffline(true));
     map.on("load", () => {
-      map.addSource("routes", { type: "geojson", data: EMPTY });
-      map.addSource("route-selected", { type: "geojson", data: EMPTY });
-      map.addSource("trip", { type: "geojson", data: EMPTY });
-      map.addSource("stops", { type: "geojson", data: EMPTY });
-      map.addLayer({
-        id: "routes",
-        type: "line",
-        source: "routes",
-        layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": ["get", "color"], "line-width": 4, "line-opacity": 0.85 },
-      });
-      map.addLayer({
-        id: "route-selected",
-        type: "line",
-        source: "route-selected",
-        layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": ["get", "color"], "line-width": 7, "line-opacity": 0.85 },
-      });
-      for (const id of STOP_LAYERS) {
-        map.addLayer({
-          id,
-          type: "circle",
-          source: "stops",
-          filter: id === "stops" ? MAJOR_STOPS : MINOR_STOPS,
-          paint: {
-            "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 3, 15, 7],
-            "circle-color": "#ffffff",
-            "circle-stroke-color": "#0f172a",
-            "circle-stroke-width": 2,
-          },
-        });
-      }
-      const isKind = (kind: string): ExpressionSpecification => ["==", ["get", "kind"], kind];
-      map.addLayer({
-        // White edge: some lines are yellow, and most buses are as grey as the streets.
-        id: "trip-edge",
-        type: "line",
-        source: "trip",
-        filter: isKind("ride"),
-        layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": "#ffffff", "line-width": 11 },
-      });
-      map.addLayer({
-        id: "trip-ride",
-        type: "line",
-        source: "trip",
-        filter: isKind("ride"),
-        layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": ["get", "color"], "line-width": 7 },
-      });
-      map.addLayer({
-        id: "trip-walk",
-        type: "line",
-        source: "trip",
-        filter: isKind("walk"),
-        layout: { "line-cap": "round", "line-join": "round" },
-        // Dashes of no length with round caps are dots.
-        paint: { "line-color": ["get", "color"], "line-width": 5, "line-dasharray": [0, 2] },
-      });
-      map.addLayer({
-        id: "trip-stops",
-        type: "circle",
-        source: "trip",
-        filter: isKind("stop"),
-        paint: { "circle-radius": 7, "circle-color": "#ffffff", "circle-stroke-color": "#0f172a", "circle-stroke-width": 3 },
-      });
-      map.addLayer({
-        id: "stops-selected",
-        type: "circle",
-        source: "stops",
-        filter: ["==", ["get", "id"], ""],
-        paint: { "circle-radius": 10, "circle-color": "#f59e0b", "circle-stroke-color": "#0f172a", "circle-stroke-width": 2 },
-      });
-      for (const layer of STOP_LAYERS) {
-        map.on("click", layer, (e) => {
-          const id = e.features?.[0]?.properties?.id;
-          if (id) useAppStore.getState().select({ kind: "stop", id });
-        });
-        map.on("mouseenter", layer, () => (map.getCanvas().style.cursor = "pointer"));
-        map.on("mouseleave", layer, () => (map.getCanvas().style.cursor = ""));
-      }
+      addNetworkLayers(map, { clearStations, lineEdge });
+      selectOnClick(map);
       setReady(true);
     });
+    const checkRange = () => setEntrancesInRange(map.getZoom() >= ENTRANCES_MIN_ZOOM);
+    map.on("zoom", checkRange);
+    const checkZoom = () => {
+      if (map.getZoom() >= MINOR_STOPS_LOAD_ZOOM) setNear(true);
+      if (map.getZoom() < ENTRANCES_LOAD_ZOOM) return;
+      setClose(true);
+      map.off("zoom", checkZoom);
+    };
+    map.on("zoom", checkZoom);
+    checkZoom();
     mapRef.current = map;
     return () => {
+      unwatchBasemap();
       setReady(false);
       map.remove();
       mapRef.current = null;
     };
-  }, []);
+  }, [initialBasemap, clearStations, lineEdge]);
 
-  // Data: replace sources when the region bundle changes.
+  // Data: replace sources when the region bundle changes. Handing over the 43 thousand stops of the AMBA
+  // blocks a phone for some 300 ms, right when the search is about to answer, so the bus stops wait until
+  // the map is close enough to show them.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready || !bundle) return;
-    (map.getSource("stops") as GeoJSONSource).setData(stopsGeoJson(bundle));
-    map.setLayerZoomRange("stops-minor", bundle.stops.length > DENSE_NETWORK_STOPS ? MINOR_STOPS_MIN_ZOOM : 0, 24);
-  }, [bundle, ready]);
+    const dense = bundle.stops.length > DENSE_NETWORK_STOPS;
+    (map.getSource("stops") as GeoJSONSource).setData(stopsGeoJson(bundle, near || !dense));
+    map.setLayerZoomRange("stops-minor", dense ? MINOR_STOPS_MIN_ZOOM : 0, 24);
+  }, [bundle, near, ready]);
 
   useEffect(() => {
     const c = CONNECTORS[region];
@@ -239,9 +139,27 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
     const stopFilter: ExpressionSpecification | null = modes.length
       ? ["any", ...modes.map((m) => ["in", `|${m}|`, ["get", "modes"]] as ExpressionSpecification)]
       : null;
-    map.setFilter("stops", stopFilter ? ["all", MAJOR_STOPS, stopFilter] : MAJOR_STOPS);
+    const majorFilter: ExpressionSpecification = stopFilter ? ["all", MAJOR_STOPS, stopFilter] : MAJOR_STOPS;
+    map.setFilter("stops", majorFilter);
+    if (clearStations) map.setFilter("stops-room", majorFilter);
     map.setFilter("stops-minor", stopFilter ? ["all", MINOR_STOPS, stopFilter] : MINOR_STOPS);
-  }, [modes, ready]);
+  }, [clearStations, modes, ready]);
+
+  useEffect(() => {
+    if (!ready || !bundle || !entrances) return;
+    (mapRef.current?.getSource(ENTRANCES_SOURCE) as GeoJSONSource | undefined)?.setData(entrancesGeoJson(entrances.entrances, bundle.routes));
+  }, [bundle, entrances, ready]);
+
+  useEffect(() => {
+    entrancesControl.current?.update(offersEntrances, entrancesOn);
+    writeStored(ENTRANCES_STORAGE_KEY, entrancesOn ? "1" : "0");
+  }, [entrancesOn, offersEntrances]);
+
+  const entrancesVisible = showsEntrances && !!entrances;
+  useEffect(() => {
+    if (!ready) return;
+    for (const { id } of entranceLayers()) mapRef.current?.setLayoutProperty(id, "visibility", entrancesVisible ? "visible" : "none");
+  }, [entrancesVisible, ready]);
 
   // Highlight and focus the selected stop.
   useEffect(() => {
@@ -251,6 +169,16 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
     const stop = selection?.kind === "stop" && bundle.stops.find((s) => s.id === selection.id);
     if (stop) map.flyTo({ center: [stop.lon, stop.lat], zoom: Math.max(map.getZoom(), 14), duration: 600 });
   }, [selection, bundle, ready]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    const id = selection?.kind === "entrance" ? selection.id : "";
+    map.setFilter("entrances-selected", ["==", ["get", "id"], id]);
+    const entrance = id && entrances?.entrances.find((e) => e.id === id);
+    // At the zoom it is seen: in the middle of a phone's screen its own panel would cover it.
+    if (entrance) frame(map, [[entrance.lon, entrance.lat]], { maxZoom: Math.max(map.getZoom(), ENTRANCES_MIN_ZOOM) });
+  }, [selection, entrances, ready]);
 
   // The selected route is drawn on its own, so a bus line shows even while the rest of the buses are off.
   const framedRoute = useRef<typeof selection>(null);
@@ -262,7 +190,7 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
     // Once per selection, as soon as its shape is here: the bus shapes arrive after the rest.
     if (line.features.length === 0 || framedRoute.current === selection) return;
     framedRoute.current = selection;
-    frame(map, pointsOf(line), 0.74);
+    frame(map, pointsOf(line), { panelShare: 0.74 });
   }, [selection, bundle, shapes, ready]);
 
   const tripData = useMemo(() => (bundle && trip ? tripGeoJson(bundle, shapes, trip.journey) : EMPTY), [bundle, shapes, trip]);
@@ -282,27 +210,28 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
   // The rest of the network steps back while something is highlighted over it.
   const highlighting = selection?.kind === "route" || !!trip;
   useEffect(() => {
-    if (ready) mapRef.current?.setPaintProperty("routes", "line-width", highlighting ? 2 : 4);
+    if (!ready) return;
+    const width = highlighting ? 2 : ROUTE_WIDTH;
+    mapRef.current?.setPaintProperty("routes", "line-width", width);
+    mapRef.current?.setPaintProperty("routes-edge", "line-width", width + LINE_EDGE);
   }, [highlighting, ready]);
 
   // MapLibre sets `position: relative` on its container, so position a wrapper instead.
   return (
-    <div className="absolute inset-0">
+    <div className="absolute inset-0 short:relative short:h-60">
       <div ref={container} className="h-full w-full" />
       <p role="status" className="sr-only">
         {ready && tripData.features.length > 0 && "El viaje elegido está dibujado en el mapa"}
       </p>
-      {shapesFailed && (
-        <p
-          role="alert"
-          className="absolute bottom-14 left-2 rounded bg-amber-100 max-sm:bottom-32 px-2 py-0.5 text-xs text-amber-900 ring-1 ring-amber-300"
-        >
-          No se pudieron cargar los recorridos de los colectivos.{" "}
-          <button onClick={() => void retryShapes()} className="font-medium underline">
-            Reintentar
-          </button>
-        </p>
-      )}
+      <div className="absolute bottom-14 left-2 flex flex-col items-start gap-1 max-sm:bottom-48">
+        {shapesFailed && <LoadFailed what="los recorridos de los colectivos" onRetry={() => void retryShapes()} />}
+        <div role="status">
+          {ready && offersEntrances && entrancesOn && !entrancesInRange && (
+            <p className="rounded bg-white/90 px-2 py-0.5 text-xs text-slate-700 ring-1 ring-slate-300">Acercá el mapa para ver las bocas de subte</p>
+          )}
+        </div>
+        {entrancesFailed && showsEntrances && <LoadFailed what="las bocas de subte" onRetry={() => void retryEntrances()} />}
+      </div>
       {baseOffline && (
         <p
           role="status"

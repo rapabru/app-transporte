@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { DEPARTURES_BASE } from "@/lib/data/departuresUrl";
+import { DEPARTURES_BASES, FILES_BASE } from "@/lib/data/filesUrl";
 import { removeServiceWorkers } from "@/lib/pwa/devCleanup";
 
 /**
@@ -19,8 +19,11 @@ export default function ServiceWorker() {
       return;
     }
     // "none": always revalidate sw.js itself, so a new cache policy reaches users on their next visit.
-    // The worker learns from its own URL where departures come from, so it can keep them offline too.
-    const url = DEPARTURES_BASE ? `/sw.js?departures=${encodeURIComponent(DEPARTURES_BASE)}` : "/sw.js";
+    // The worker learns from its own URL where departures and maps come from, so it can keep them offline too.
+    const bases = new URLSearchParams();
+    for (const base of DEPARTURES_BASES) bases.append("departures", base);
+    if (FILES_BASE) bases.set("maps", `${FILES_BASE}/maps`);
+    const url = bases.size > 0 ? `/sw.js?${bases}` : "/sw.js";
     navigator.serviceWorker.register(url, { scope: "/", updateViaCache: "none" }).catch(() => {});
   }, []);
   return null;

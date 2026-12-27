@@ -49,6 +49,14 @@ next-env.d.ts
 /data/gtfs/*/*
 !/data/gtfs/*/sample/
 
+# basemap cuts and the tool that makes them (npm run map:build)
+/data/maps/
+
 # supabase CLI local state
 /supabase/.temp
 /supabase/.branches
+
+# files Worker (worker/): its own dependencies and the local bucket of `wrangler dev`
+/worker/node_modules
+/worker/.wrangler
+/worker/.dev.vars*
