@@ -1,3 +1,4 @@
+# The same steps run on one's own computer with `npm run ci` (scripts/ci.mjs): keep both alike.
 name: CI
 
 on:
