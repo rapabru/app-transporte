@@ -56,7 +56,8 @@ export async function nearbyChecks(url: string) {
       await until("avisa que no hay paradas", async () => (await text()).includes("No hay paradas a menos de 1,5 km."));
       check((await text()).includes("puede errar en 900 m"), "no avisa que la ubicación es aproximada");
       await browser.press("Escape");
-      await browser.send("Emulation.setGeolocationOverride", {});
+      // By hand: without a signal, Chrome still gives the position of a moment ago.
+      await browser.eval(`navigator.geolocation.getCurrentPosition = (_, fail) => { delete navigator.geolocation.getCurrentPosition; fail({ code: 2, PERMISSION_DENIED: 1 }); }; 0`);
       await open();
       await until("avisa que no hay señal", async () => (await text()).includes("No se pudo saber dónde estás"));
       await browser.locate({ lat: -31.4167, lon: -64.1833 });

@@ -4,7 +4,7 @@ import { repairAccents } from "./accents";
 const LINKS = new Set(["al", "de", "del", "en", "y"]);
 const ARTICLES = new Set(["el", "la", "las", "lo", "los"]);
 /** Kept in capitals: roman numerals, route codes ("RP39") and acronyms, which have no other sign of being one. */
-const CAPITALS = /^(?:[IVX]{2,}|R[NP]?\d+|KM\d+|YPF|UTN|UNLP|INTA|SRL|SA|RN|RP|TC|II|LP|AU\d+)$/;
+const CAPITALS = /^(?:[IVX]{2,}|R[NP]?\d+|KM\d+|YPF|UTN|UNLP|INTA|SRL|SA|RN|RP|TC|LP|AU\d+)$/;
 
 /**
  * "AVENIDA DE LOS INCAS" as "Avenida de los Incas". A name that already has lowercase letters stays as it is.
