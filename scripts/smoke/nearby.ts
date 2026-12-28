@@ -22,9 +22,10 @@ export async function nearbyChecks(url: string) {
   const constitucion = networkOf("amba").stops.find((s) => s.name === "Constitución" && s.modes.includes("tren"))!;
   try {
     await step(browser, "paradas cerca de mí: las lista con la distancia, sin pedir la ubicación antes ni mandarla", async () => {
+      // Counts the times it is asked, and leaves out the position of a moment ago: the steps move the device around.
       await browser.send("Page.addScriptToEvaluateOnNewDocument", {
         source: `{ const real = navigator.geolocation.getCurrentPosition.bind(navigator.geolocation); window.asked = 0;
-          navigator.geolocation.getCurrentPosition = (...args) => { window.asked++; real(...args); }; }`,
+          navigator.geolocation.getCurrentPosition = (ok, fail, options) => { window.asked++; real(ok, fail, { ...options, maximumAge: 0 }); }; }`,
       });
       await browser.open(url);
       await browser.locate(constitucion);
@@ -56,8 +57,8 @@ export async function nearbyChecks(url: string) {
       await until("avisa que no hay paradas", async () => (await text()).includes("No hay paradas a menos de 1,5 km."));
       check((await text()).includes("puede errar en 900 m"), "no avisa que la ubicación es aproximada");
       await browser.press("Escape");
-      // By hand: without a signal, Chrome still gives the position of a moment ago.
-      await browser.eval(`navigator.geolocation.getCurrentPosition = (_, fail) => { delete navigator.geolocation.getCurrentPosition; fail({ code: 2, PERMISSION_DENIED: 1 }); }; 0`);
+      // Once, by hand: Chrome has no way to emulate it.
+      await browser.eval(`{ const usual = navigator.geolocation.getCurrentPosition; navigator.geolocation.getCurrentPosition = (_, fail) => { navigator.geolocation.getCurrentPosition = usual; fail({ code: 2, PERMISSION_DENIED: 1 }); }; } 0`);
       await open();
       await until("avisa que no hay señal", async () => (await text()).includes("No se pudo saber dónde estás"));
       await browser.locate({ lat: -31.4167, lon: -64.1833 });
