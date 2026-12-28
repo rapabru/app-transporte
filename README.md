@@ -163,8 +163,12 @@ Decisiones:
   no llegue a `end_time`; sus horarios en `stop_times` solo dan los tiempos entre paradas (así viene el subte).
 - **Andenes y estaciones:** un andén con `parent_station` cuenta como su estación, así se ve una sola
   "Catalinas" con las salidas de los dos sentidos.
-- **Nombres dañados:** cada feed puede corregir nombres de parada (`fixStopName`). El de colectivos de CABA
-  perdió la Ñ y el º ("SAENZ PE?A", "1? DE AGOSTO") y se reparan al ingerir.
+- **Nombres:** cada feed puede corregir los de paradas y líneas (`fixName`). El de colectivos perdió la Ñ y el º
+  ("SAENZ PE?A") y viene en mayúsculas; `src/lib/connectors/amba/stop-names.ts` lo arregla al ingerir. En CABA pone
+  número y apellido primero: "821 GARAY JUAN DE AV." pasa a "Av. Juan de Garay 821" si la calle está en
+  `streets.json`, y si no queda en ese orden. Esa tabla sale del callejero de la Ciudad, que separa el apellido
+  con una coma (`npm run calles:build`, CC BY 2.5 AR). Conserva las mismas palabras, así que buscar en el orden viejo
+  también la encuentra. Los ids no cambian.
 - Se descartan, con contador y aviso, paradas y puntos de recorrido con coordenadas inválidas.
 - Los recorridos se simplifican (Douglas-Peucker, 3 m): con los colectivos reales pasan de 884 mil a 226 mil puntos.
 - `network.json` (`format: 3`, `src/lib/model/network-file.ts`): las paradas van en columnas (tabla de
@@ -200,6 +204,14 @@ Decisiones:
 - **Palabras de tipo:** "línea", "ramal", "estación" y "parada" no se buscan; "subte", "tren" y
   "colectivo" (también "bondi" y "micro") tampoco, y además filtran por modo, aunque haya otra pestaña
   elegida: "subte d" busca "d" solo en el subte. Si la consulta es solo esa palabra, se busca tal cual.
+
+## Paradas cerca de mí
+
+- El botón pide la ubicación recién al tocarlo, lista las 10 paradas más cercanas en línea recta (hasta 1,5 km, según las
+  pestañas de medios), con sus líneas, y las encuadra en el mapa. El cálculo es del dispositivo (`src/lib/nearby`): la posición
+  no se manda ni se guarda, y se olvida al cerrar la lista. Los pedazos de mapa que se bajan sí muestran la zona que se mira.
+- Avisa si no hay permiso, si no hay señal, si la ubicación es aproximada y si está fuera de la región (y ofrece la otra, si
+  corresponde).
 
 ## Tiempo real (Fase 2)
 
@@ -377,7 +389,7 @@ npm run deploy         # imprime la URL https://transito-archivos.<cuenta>.worke
 **Para activarlo,** en el deploy de la app: `NEXT_PUBLIC_FILES_URL=<esa URL>` y un build nuevo. Desde ahí el
 mapa es el propio. Las salidas siguen en Supabase mientras exista `NEXT_PUBLIC_DEPARTURES_BASE_URL`, que
 tiene prioridad: al borrarla (y con otro build) pasan a R2. **Con las dos, la segunda es el respaldo:** si Supabase
-no responde o pasó su cupo, la app le pide los horarios al Worker (un 404 no cuenta: es una parada sin salidas).
+no responde en 10 s o pasó su cupo, la app le pide los horarios al Worker (un 404 no cuenta: es una parada sin salidas).
 Para que sirva, las salidas tienen que estar subidas a los dos lados. Para usar un dominio propio alcanza con
 cambiar `NEXT_PUBLIC_FILES_URL`. Si cambia el dominio de la app, hay que sumarlo a `ALLOWED_ORIGINS`.
 

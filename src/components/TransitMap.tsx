@@ -28,6 +28,7 @@ import {
 import { DENSE_NETWORK_STOPS, drawnModes, routeLines } from "@/lib/map/route-lines";
 import { tripGeoJson } from "@/lib/map/trip-lines";
 import type { NetworkBundle } from "@/lib/model/types";
+import { nearbyStops } from "@/lib/nearby/nearby";
 import { useAppStore } from "@/lib/state/store";
 import { readStored, writeStored } from "@/lib/state/stored-choice";
 
@@ -179,6 +180,21 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
     // At the zoom it is seen: in the middle of a phone's screen its own panel would cover it.
     if (entrance) frame(map, [[entrance.lon, entrance.lat]], { maxZoom: Math.max(map.getZoom(), ENTRANCES_MIN_ZOOM) });
   }, [selection, entrances, ready]);
+
+  const here = selection?.kind === "nearby" ? selection.at : null;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready || !bundle || !here) return;
+    const dot = document.createElement("div");
+    dot.className = "size-4 rounded-full border-[3px] border-white bg-blue-600 shadow-md ring-1 ring-blue-900 forced-color-adjust-none";
+    dot.setAttribute("role", "img");
+    dot.setAttribute("aria-label", "Tu ubicación");
+    const marker = new maplibregl.Marker({ element: dot }).setLngLat([here.lon, here.lat]).addTo(map);
+    const nearby = nearbyStops(bundle.stops, here, useAppStore.getState().modes);
+    const around = nearby.inRegion ? nearby.stops.map(({ stop }): [number, number] => [stop.lon, stop.lat]) : [];
+    frame(map, [[here.lon, here.lat], ...around], { panelShare: 0.74 });
+    return () => void marker.remove();
+  }, [here, bundle, ready]);
 
   // The selected route is drawn on its own, so a bus line shows even while the rest of the buses are off.
   const framedRoute = useRef<typeof selection>(null);

@@ -92,6 +92,15 @@ async function axeChecks(url: string) {
     await step(browser, "accesibilidad: axe en el planificador, la línea y la boca", async () => {
       audited.length = 0;
       await browser.open(url);
+      await browser.locate(null);
+      await click(browser, "Paradas cerca de mí");
+      await until("avisa que no hay permiso", async () => (await text()).includes("no tiene permiso para usar tu ubicación"));
+      await audit(browser, "ubicación sin permiso");
+      await browser.locate({ lat: -34.6276, lon: -58.3815, accuracy: 900 });
+      await click(browser, "Reintentar");
+      await until("lista las paradas cercanas", () => browser.eval<boolean>(`!!document.querySelector("section li button")`));
+      await audit(browser, "paradas cerca de mí");
+      await browser.press("Escape");
       await pickStop(browser, "La Plata", LA_PLATA, "Salir de acá");
       await audit(browser, "planificador sin destino");
       await planTrip(browser, "Constitución", CONSTITUCION);
@@ -237,6 +246,18 @@ async function keyboardChecks(url: string) {
       await browser.tabTo(/^Cerrar$/, { back: true });
       await browser.press("Enter");
       await focusIs(SEARCH, "al cerrar con la X");
+    });
+    await step(browser, "con el teclado solo: paradas cerca de mí", async () => {
+      await browser.locate({ lat: -34.6276, lon: -58.3815 });
+      await browser.tabTo(/^Paradas cerca de mí$/);
+      await browser.press("Enter");
+      await focusIs(/^Paradas cerca de mí$/, "al abrir la lista");
+      await until("lista las paradas", () => browser.eval<boolean>(`!!document.querySelector("section li button")`));
+      await browser.tabTo(/ a \d+ m /);
+      await browser.press("Enter");
+      await until("abre la parada", async () => (await text()).includes("PRÓXIMAS SALIDAS"));
+      await browser.press("Escape");
+      await focusIs(SEARCH, "al cerrar la parada");
     });
     await step(browser, "con el teclado solo: mandar un reporte, con un envío que falla", async () => {
       await find("La Plata", LA_PLATA);

@@ -13,6 +13,7 @@ import { accessibilityChecks } from "./smoke/accessibility";
 import { check, freePort, startApp, stop } from "./smoke/browser";
 import { basemapChecks, offlineMapChecks } from "./smoke/basemap";
 import { entranceChecks } from "./smoke/entrances";
+import { nearbyChecks } from "./smoke/nearby";
 import { plannerChecks } from "./smoke/planner";
 import { serviceWorkerChecks } from "./smoke/service-worker";
 import { failures, FILES_URL } from "./smoke/steps";
@@ -31,6 +32,7 @@ async function main() {
       FILES_URL ? basemapChecks(`http://localhost:${portB}/`) : console.log("  SKIP  mapa propio: necesita NEXT_PUBLIC_FILES_URL"),
     ]);
     // Afterwards: more browsers at once, each drawing its map without a graphics card, and the waits run out.
+    await nearbyChecks(`http://localhost:${portB}/`);
     await accessibilityChecks(`http://localhost:${portB}/`);
   } finally {
     await Promise.all(apps.map(stop));
