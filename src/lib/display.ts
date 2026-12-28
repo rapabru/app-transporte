@@ -48,11 +48,22 @@ export function lineName({ mode, shortName, longName }: Pick<Route, "mode" | "sh
     const name = longName.includes(" / ") ? longName.split(" / ")[0] : short || longName;
     return /^tren\b/i.test(name) ? name : `Tren ${name}`;
   }
-  const branch = /^(\d+)\s*([a-zñ]\w*)$/i.exec(short);
+  const branch = branchOf(short);
   if (!branch) return `Línea ${short || longName}`;
+  return `Línea ${branch.number} · ramal ${branch.suffix.replace(/^R(?=\d)/, "")}`;
+}
+
+function branchOf(shortName: string): { number: string; suffix: string } | null {
+  const [, number, suffix] = /^(\d+)\s*([a-zñ]\w*)$/i.exec(shortName.trim()) ?? [];
   // The feed cannot write the Ñ in some names.
-  const suffix = branch[2] === "ENIE" ? "Ñ" : branch[2].replace(/^R(?=\d)/, "");
-  return `Línea ${branch[1]} · ramal ${suffix}`;
+  return number ? { number, suffix: suffix === "ENIE" ? "Ñ" : suffix } : null;
+}
+
+/** A line where there is little room: "60C" as buses show it, but "503 · R16", which run together reads as one code. */
+export function lineCode({ shortName, longName }: Pick<Route, "shortName" | "longName">): string {
+  const branch = branchOf(shortName);
+  if (!branch) return shortName || longName;
+  return branch.number + (branch.suffix.length > 1 ? " · " : "") + branch.suffix;
 }
 
 /** Where the line runs, when the feed says it in words: "Retiro - Constitución". Bus feeds only give a code. */

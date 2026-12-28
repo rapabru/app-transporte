@@ -14,6 +14,7 @@
     "map:build": "node --import tsx scripts/map-build.ts",
     "map:upload": "node --env-file-if-exists=.env.local --import tsx scripts/map-upload.ts",
     "bocas:build": "node --import tsx scripts/bocas-build.ts",
+    "calles:build": "node --import tsx scripts/calles-build.ts",
     "bench:ingest": "node --import tsx scripts/bench-ingest.ts",
     "bench:search": "node --import tsx scripts/bench-search.ts",
     "bench:plan": "node --import tsx scripts/bench-plan.ts",

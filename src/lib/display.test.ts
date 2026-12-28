@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { directionName, districtOf, formatHeadsign, lineName, lineRoute, uniqueBy } from "./display";
+import { directionName, districtOf, formatHeadsign, lineCode, lineName, lineRoute, uniqueBy } from "./display";
 
 describe("formatHeadsign", () => {
   it("adds the 'a' only when the feed did not", () => {
@@ -31,7 +31,7 @@ describe("lineName and lineRoute", () => {
     ["colectivo", "505R3", "JMALBR505", "Línea 505 · ramal 3", null],
     ["colectivo", "60ENIE", "JNAMBA060", "Línea 60 · ramal Ñ", null],
     ["colectivo", "310", "JPBSAS310", "Línea 310", null],
-    ["colectivo", "NORTE12", "JMLPLANORTE", "Línea NORTE12", null],
+    ["colectivo", "Norte 12", "JMLPLANORTE", "Línea Norte 12", null],
     ["interurbano", "195", "La Plata - Retiro", "Línea 195", "La Plata - Retiro"],
     ["subte", "C", "Retiro - Constitución", "Subte C", "Retiro - Constitución"],
     ["subte", "PM-C", "Saguier - Centro Cívico", "Premetro", "Saguier - Centro Cívico"],
@@ -42,6 +42,20 @@ describe("lineName and lineRoute", () => {
   ] as const)("%s %s (%s)", (mode, shortName, longName, name, route) => {
     expect(lineName({ mode, shortName, longName })).toBe(name);
     expect(lineRoute({ mode, shortName, longName })).toBe(route);
+  });
+});
+
+describe("lineCode", () => {
+  it.each([
+    ["60C", "60C"],
+    ["503R16", "503 · R16"],
+    ["57ENIE", "57Ñ"],
+    ["520CA", "520 · CA"],
+    ["Oeste 16V", "Oeste 16V"],
+    ["Roca", "Roca"],
+    ["", "Tren Universitario"],
+  ])("%s", (shortName, code) => {
+    expect(lineCode({ shortName, longName: "Tren Universitario" })).toBe(code);
   });
 });
 
