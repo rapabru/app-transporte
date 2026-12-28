@@ -412,8 +412,14 @@ NEXT_PUBLIC_FILES_URL=http://localhost:8788 npm run smoke    # suma las pruebas 
 - Cabeceras en `next.config.ts`: política de seguridad de contenido (con `'unsafe-inline'` en scripts,
   porque Next no usa nonces aquí), `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`,
   COOP y HSTS (solo en producción). `/admin` y `/api/admin` salen con `noindex`.
-- Cada lunes, `.github/workflows/bocas.yml` compara las bocas de subte con el archivo de la Ciudad y falla si cambió
-  (GitHub avisa por correo). No publica nada: hay que correr `npm run bocas:build`, revisar y commitear.
+- **Los tres workflows de GitHub corren solo a mano** (Actions → Run workflow): con el pago de la cuenta pendiente
+  GitHub no arranca ninguno. Al resolverlo, devolverles el disparo automático (`git log -p .github/workflows`) y correr
+  `npm run tareas:quitar`.
+- Mientras tanto, `npm run tareas:instalar` deja en esta Mac dos tareas de launchd (`scripts/mac-tareas.sh`): cada 6 horas
+  consulta los reportes y los horarios, para que Supabase no pause el proyecto, y los lunes compara la fecha de las bocas de
+  subte con la del archivo de la Ciudad. Si algo falla o cambió, muestra un aviso; el registro queda en
+  `~/Library/Logs/transito`. Si la Mac estaba dormida, corren al despertar. Para actualizar las bocas: `npm run bocas:build`,
+  revisar y commitear.
 - CI (`.github/workflows/ci.yml`): typecheck, lint, tests con dos zonas horarias, build, smoke (con los datos de ejemplo) y auditoría de
   dependencias. Las acciones están fijadas por SHA, con la versión en un comentario; Dependabot las
   propone una vez por mes.

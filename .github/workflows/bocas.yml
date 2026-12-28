@@ -3,10 +3,9 @@ name: Bocas de subte al día
 # The City publishes them without a schedule: the file of 2019 was still the current one in December
 # 2026. This only says that it changed, by failing, which GitHub emails: whether the new data is good
 # enough to publish is for a person to see.
+# By hand only (Actions → Run workflow): while the account's billing is unpaid GitHub starts nothing, and each
+# trigger only leaves a failed run. Meanwhile: scripts/mac-tareas.sh, on Mondays.
 on:
-  schedule:
-    # Mondays at 9:17 in Buenos Aires.
-    - cron: "17 12 * * 1"
   workflow_dispatch:
 
 permissions:

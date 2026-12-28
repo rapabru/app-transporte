@@ -22,6 +22,8 @@
     "typecheck": "tsc --noEmit",
     "check": "npm run typecheck && npm run lint && npm test",
     "ci": "node scripts/ci.mjs",
+    "tareas:instalar": "bash scripts/mac-tareas.sh instalar",
+    "tareas:quitar": "bash scripts/mac-tareas.sh quitar",
     "audit:prod": "npm audit --omit=dev",
     "icons": "node --import tsx scripts/make-icons.ts",
     "predev": "npm run prepare:assets",
