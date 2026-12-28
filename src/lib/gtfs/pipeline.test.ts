@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { cordoba } from "@/lib/connectors/cordoba";
 import { laplata } from "@/lib/connectors/laplata";
 import { decodeNetwork, NETWORK_FORMAT, type NetworkFile } from "@/lib/model/network-file";
 import { amba } from "@/lib/connectors/amba";
@@ -64,6 +65,10 @@ describe("selectFeeds", () => {
   });
 
   it("uses the samples of regions without real feeds", () => {
-    expect(selectFeeds(laplata, root, "real")).toEqual({ feeds: laplata.sampleFeeds, kind: "sample", missing: [] });
+    expect(selectFeeds(cordoba, root, "real")).toEqual({ feeds: cordoba.sampleFeeds, kind: "sample", missing: [] });
+  });
+
+  it("takes the lines of La Plata from the feeds that AMBA downloads", () => {
+    expect(selectFeeds(laplata, root, "auto")).toEqual({ feeds: laplata.feeds, kind: "real", missing: [] });
   });
 });

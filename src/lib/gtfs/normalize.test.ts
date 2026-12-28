@@ -57,6 +57,25 @@ const feedOf = (overrides: GtfsTables, tablesBase: GtfsTables = tables) =>
 /** Noon in Buenos Aires: the same civil date whatever time zone the test process runs in. */
 const noonBA = (ymd: string) => new Date(`${ymd}T12:00:00-03:00`);
 
+describe("StaticFeed.includeRoute", () => {
+  const feed = normalizeFeed(
+    laplata,
+    { id: "t", dir: "", includeRoute: (route) => route.route_id === "OESTE" },
+    tables,
+  );
+
+  it("leaves out the other lines, their agencies, trips and stops, without reporting them as faults", () => {
+    const routeIds = new Set(feed.routes.map((r) => r.id));
+    expect([...routeIds]).toEqual(["laplata:t:OESTE"]);
+    expect(feed.agencies.map((a) => a.id)).toEqual([feed.routes[0].agencyId]);
+    expect(feed.trips.length).toBeGreaterThan(0);
+    expect(feed.trips.every((t) => routeIds.has(t.routeId))).toBe(true);
+    expect(feed.stops.every((stop) => stop.routeIds.every((id) => routeIds.has(id)))).toBe(true);
+    expect(feed.stats).toMatchObject({ tripsWithoutRoute: 0, stopTimesWithoutTrip: 0 });
+    expect(feed.warnings).toEqual(normalizeFeed(laplata, { id: "t", dir: "" }, tables).warnings);
+  });
+});
+
 describe("parseCsv", () => {
   it("handles quoted commas, escaped quotes and BOM", () => {
     expect(parseCsv('﻿a,b\n"x, y","say ""hi"""\n')).toEqual([{ a: "x, y", b: 'say "hi"' }]);

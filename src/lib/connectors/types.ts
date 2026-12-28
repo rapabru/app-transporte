@@ -17,6 +17,8 @@ export interface StaticFeed {
    * Without it an expired feed simply has no service today.
    */
   expiredCalendar?: "project";
+  /** The lines to take from a feed that covers more than the region. Everything only the others use is left out too. */
+  includeRoute?(route: RawRoute): boolean;
   /** Repairs the names of stops and lines that the feed got wrong (lost characters or accents, for instance). */
   fixName?(name: string): string;
 }
@@ -43,6 +45,8 @@ export interface RegionConnector {
   sampleFeeds: StaticFeed[];
   /** Credit line shown on the map when the region runs on its real feeds. */
   attribution?: string;
+  /** What the real feeds lack, for riders to know: shown next to the notice about how old the timetable is. */
+  coverageNote?: string;
   /**
    * Map a GTFS route to an app mode. Regions override this because
    * "interurbano" is not a GTFS route_type: it depends on the agency/line.

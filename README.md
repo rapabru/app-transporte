@@ -6,8 +6,9 @@ conexión y degradación a horarios programados cuando no hay datos en vivo.
 
 > **Estado:** CABA/AMBA corre con los **GTFS públicos de colectivos, trenes y subte** del Gobierno de
 > la Ciudad, que son viejos (colectivos: sept.–dic. 2019; trenes: feb.–abr. 2020; subte: hasta dic.
-> 2021). La app repite su semana tipo y avisa que son horarios de referencia. Faltan el tiempo real
-> (credenciales de la API de Transporte BA) y los feeds de La Plata y Córdoba, que siguen con **datos de ejemplo**.
+> 2021). La app repite su semana tipo y avisa que son horarios de referencia. La Plata sale de esos mismos
+> feeds, sin todas sus líneas. Faltan el tiempo real (credenciales de la API de Transporte BA) y el feed de
+> Córdoba, que sigue con **datos de ejemplo**.
 
 ## Puesta en marcha
 
@@ -152,6 +153,10 @@ Decisiones:
   cualquier año; los días turísticos, los extraordinarios y los traslados por decreto se cargan a mano
   en la tabla `DECREED` desde argentina.gob.ar/jefatura/feriados-nacionales-<año> (hoy 2025 y 2026).
   Los días turísticos también usan el horario de domingo.
+- **La Plata sale de los feeds de la Ciudad** (`includeRoute` en `src/lib/connectors/laplata`): 58 ramales de colectivo de La
+  Plata, Berisso y Ensenada y los dos del Roca. Lo que usan solo las otras líneas no entra. No hay una descarga aparte: con
+  los feeds de AMBA bajados ya usa los reales. El 195 va como interurbano. Faltan la 508, la 518 y casi toda la Este, y el 129
+  termina en Florencio Varela en ese feed, así que queda afuera; la app avisa lo que falta (`coverageNote`).
 - **Reales o de ejemplo:** una región usa sus feeds reales solo si están todos bajados (nunca mezcla);
   si no, los de ejemplo, y `network.json` lleva `sample: true` para que la app lo diga.
 - **`frequencies.txt`:** un viaje con frecuencias se repite desde `start_time`, cada `headway_secs`, mientras
@@ -433,8 +438,8 @@ NEXT_PUBLIC_FILES_URL=http://localhost:8788 npm run smoke    # suma las pruebas 
 
 ## Próximos pasos
 
-1. Fuentes: credenciales de la API de Transporte BA (tiempo real y feeds vigentes) y feeds de La Plata
-   y Córdoba. Feriados: cargar los días turísticos de 2027 en `DECREED` cuando se publiquen.
+1. Fuentes: credenciales de la API de Transporte BA (tiempo real y feeds vigentes) y feed de Córdoba;
+   para La Plata, las líneas que faltan. Feriados: cargar los días turísticos de 2027 en `DECREED` cuando se publiquen.
 2. Despliegue: el proyecto de Supabase ya existe, con el bucket de salidas y las migraciones de
    reportes. Cada proyecto de Vercel tiene que configurarse como dice "Despliegue con datos reales".
    Si el CDN de la Ciudad falla durante el build, esa región cae a los datos de ejemplo (`--real` en
