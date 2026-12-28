@@ -417,6 +417,9 @@ NEXT_PUBLIC_FILES_URL=http://localhost:8788 npm run smoke    # suma las pruebas 
 - CI (`.github/workflows/ci.yml`): typecheck, lint, tests con dos zonas horarias, build, smoke (con los datos de ejemplo) y auditoría de
   dependencias. Las acciones están fijadas por SHA, con la versión en un comentario; Dependabot las
   propone una vez por mes.
+- **CI en esta computadora:** `npm run ci` corre los mismos pasos sobre un clon limpio del último commit (o de otro:
+  `npm run ci -- main`). Hay que correrlo antes de subir a `main`, que publica. Si se cambia `ci.yml`, cambiar
+  también `scripts/ci.mjs`.
 - `npm audit --omit=dev` da 0 vulnerabilidades. Next 16.5.0 ya trae `postcss` 8.5.23, así que no hace falta
   ningún `overrides`.
 - Next 16 compila con Turbopack, sin avisos en el build. `next.config.ts` saca de todas las funciones de

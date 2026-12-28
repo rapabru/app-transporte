@@ -21,6 +21,7 @@
     "smoke": "node --import tsx scripts/smoke.ts",
     "typecheck": "tsc --noEmit",
     "check": "npm run typecheck && npm run lint && npm test",
+    "ci": "node scripts/ci.mjs",
     "audit:prod": "npm audit --omit=dev",
     "icons": "node --import tsx scripts/make-icons.ts",
     "predev": "npm run prepare:assets",
