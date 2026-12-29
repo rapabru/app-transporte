@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { decodeNetwork, type NetworkFile } from "../../src/lib/model/network-file";
 import { Browser, check, SOFTWARE_WEBGL2, until } from "./browser";
-import { click, journeys, js, pickStop, readableDestinations, REAL_FEED, step } from "./steps";
+import { click, journeys, js, pickStop, readableDestinations, REAL_FEED, RETIRO_C, step } from "./steps";
 
 const networkOf = (region: string) => decodeNetwork(JSON.parse(readFileSync(join("public", "data", region, "network.json"), "utf8")) as NetworkFile);
 /** Which regions have their real feeds: La Plata takes its lines from those of the AMBA. */
@@ -46,6 +46,26 @@ export async function nearbyChecks(url: string) {
       check(!(await browser.eval<boolean>(`!!document.querySelector('[aria-label="Tu ubicación"]')`)), "la marca queda después de cerrar la lista");
       return nearest;
     });
+    await step(browser, "paradas cerca de mí: Salir de acá la pone de origen, sin abrirla ni guardar la ubicación", async () => {
+      await browser.open(url);
+      await browser.locate(constitucion);
+      browser.requests.length = 0;
+      await open();
+      await until("lista las paradas", () => browser.eval<boolean>(`!!document.querySelector("section li button")`));
+      const names = await browser.eval<string[]>(`[...document.querySelectorAll('section li button[aria-label^="Salir de acá: "]')].map((b) => b.getAttribute("aria-label").slice(14))`);
+      check(names.length === 10, `hay ${names.length} botones para 10 paradas`);
+      await browser.eval(`document.querySelector('section li button[aria-label^="Salir de acá: "]').click()`);
+      await until("pide el destino", async () => (await text()).includes("Cómo llegar. Elegí el destino"));
+      const from = await browser.eval<string>(`document.querySelector("section dd").innerText`);
+      check(from === names[0], `el origen es ${from} y no ${names[0]}`);
+      check(!(await text()).includes("PRÓXIMAS SALIDAS") && !(await text()).includes("en línea recta"), "quedó abierto otro panel");
+      const sent = browser.requests.filter((r) => /34\.62\d|58\.38\d/.test(decodeURIComponent(r)));
+      check(sent.length === 0, `la ubicación salió en un pedido: ${sent[0]}`);
+      const kept = await browser.eval<string>("JSON.stringify({ ...localStorage, ...sessionStorage }) + location.href");
+      check(!/34\.62|58\.38/.test(kept), "la ubicación quedó guardada");
+      await pickStop(browser, "Retiro", RETIRO_C, "Llegar acá");
+      return `${from}: ${(await journeys(browser))[0].slice(0, 70)}`;
+    });
     await step(browser, "paradas cerca de mí: sin permiso, sin señal, fuera de la región y en otra región", async () => {
       await browser.open(url);
       await browser.locate(null);
@@ -74,7 +94,7 @@ export async function nearbyChecks(url: string) {
     await step(browser, "La Plata: avisa de qué año son los horarios y qué falta, y planea un viaje dentro de la ciudad", async () => {
       await browser.open(url);
       await chooseRegion(browser, "laplata");
-      await until("avisa", async () => /2019 a 30\/04\/2020.*Faltan líneas: la 508/.test(await text()));
+      await until("avisa", async () => /2019 a 30\/04\/2020.*Faltan la 129, la 508/.test(await text()));
       check(!(await text()).includes("Datos de ejemplo"), "dice que son datos de ejemplo");
       await pickStop(browser, "avenida 7 calle 607", /^Avenida 7 y Calle 607/, "Salir de acá");
       await pickStop(browser, "avenida 44 calle 6", /^Avenida 44 y Calle 6 /, "Llegar acá");

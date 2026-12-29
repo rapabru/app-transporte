@@ -27,7 +27,7 @@ export const laplata: RegionConnector = {
   sampleFeeds: [{ id: "sample", dir: "laplata/sample" }],
   attribution: amba.attribution,
   // Compared with the lines of the city in OpenStreetMap.
-  coverageNote: "Faltan líneas: la 508, la 518 y casi toda la Este (503), que solo tiene los ramales 16, 61 y 80.",
+  coverageNote: "Faltan la 129, la 508, la 518 y casi toda la Este (503): solo están sus ramales 16, 61 y 80.",
   classifyRoute: (route) =>
     (route.agency_id && INTERURBAN_AGENCIES.has(route.agency_id)) || INTERURBAN_LINES.has(route.route_long_name ?? "")
       ? "interurbano"
