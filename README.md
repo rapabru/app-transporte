@@ -103,7 +103,7 @@ Decisiones:
 - **Mapa base:** OpenFreeMap (sin API key), que se cambia con `NEXT_PUBLIC_MAP_STYLE`. Con
   `NEXT_PUBLIC_FILES_URL` la app usa su propio mapa (`src/lib/map/basemap.ts`): datos de OpenStreetMap
   en un solo archivo PMTiles que el navegador lee por partes, con el estilo de Protomaps en los mismos
-  grises, nombres en castellano, y fuentes e íconos de la app. Si no se puede abrir, o fallan tres
+  grises, nombres en castellano, y fuentes e íconos de la app. Las licencias están en `public/licencias.txt`, con link en los créditos del mapa. Si no se puede abrir, o fallan tres
   pedazos con conexión, sigue OpenFreeMap sin perder las líneas, las paradas ni el viaje dibujado; si ese
   tampoco responde, queda el fondo liso. Solo los orígenes de esas URL entran en la política de seguridad.
 - **Estilos del mapa propio:** `src/lib/map/basemap-themes.ts` tiene cuatro, y cada uno es solo sus colores y qué
@@ -159,7 +159,7 @@ Decisiones:
   Los días turísticos también usan el horario de domingo.
 - **La Plata sale de los feeds de la Ciudad** (`includeRoute` en `src/lib/connectors/laplata`): 58 ramales de colectivo de La
   Plata, Berisso y Ensenada y los dos del Roca. Lo que usan solo las otras líneas no entra. No hay una descarga aparte: con
-  los feeds de AMBA bajados ya usa los reales. El 195 va como interurbano. Faltan la 508, la 518 y casi toda la Este, y el 129
+  los feeds de AMBA bajados ya usa los reales. El 195 va como interurbano. Faltan la 508, la 518 y casi toda la Este, y la 129
   termina en Florencio Varela en ese feed, así que queda afuera; la app avisa lo que falta (`coverageNote`).
 - **Reales o de ejemplo:** una región usa sus feeds reales solo si están todos bajados (nunca mezcla);
   si no, los de ejemplo, y `network.json` lleva `sample: true` para que la app lo diga.
@@ -214,6 +214,7 @@ Decisiones:
 - El botón pide la ubicación recién al tocarlo, lista las 10 paradas más cercanas en línea recta (hasta 1,5 km, según las
   pestañas de medios), con sus líneas, y las encuadra en el mapa. El cálculo es del dispositivo (`src/lib/nearby`): la posición
   no se manda ni se guarda, y se olvida al cerrar la lista. Los pedazos de mapa que se bajan sí muestran la zona que se mira.
+- "Salir de acá", en cada parada, la pone de origen del viaje sin abrirla: lo que guarda el planificador es la parada, no la posición.
 - Avisa si no hay permiso, si no hay señal, si la ubicación es aproximada y si está fuera de la región (y ofrece la otra, si
   corresponde).
 
