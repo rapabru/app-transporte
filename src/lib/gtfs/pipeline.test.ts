@@ -1,14 +1,15 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import type { RegionConnector } from "@/lib/connectors/types";
 import { cordoba } from "@/lib/connectors/cordoba";
 import { laplata } from "@/lib/connectors/laplata";
 import { decodeNetwork, NETWORK_FORMAT, type NetworkFile } from "@/lib/model/network-file";
 import { amba } from "@/lib/connectors/amba";
 import type { LineStopsFile } from "@/lib/lines/line-stops";
 import { dataFileName } from "@/lib/schedule/departures";
-import { ingestRegion, selectFeeds } from "./pipeline";
+import { ingestRegion, loadRegions, selectFeeds, writeRegion } from "./pipeline";
 
 describe("ingestRegion on the sample feeds", () => {
   const out = mkdtempSync(join(tmpdir(), "transito-ingest-"));
@@ -36,6 +37,31 @@ describe("ingestRegion on the sample feeds", () => {
         expect(stops.every((id) => known.has(id))).toBe(true);
       }
     }
+  });
+});
+
+describe("loadRegions", () => {
+  const out = mkdtempSync(join(tmpdir(), "transito-together-"));
+  afterAll(() => rmSync(out, { recursive: true, force: true }));
+
+  it("reads a directory that two regions share once, and leaves the same files as reading it for each", async () => {
+    const gtfsRoot = join(process.cwd(), "data", "gtfs");
+    const all: RegionConnector = { ...amba, feeds: amba.sampleFeeds };
+    const some: RegionConnector = {
+      ...laplata,
+      feeds: [{ ...amba.sampleFeeds[0], includeRoute: (route) => route.route_type === "2" }, ...laplata.sampleFeeds.map((feed) => ({ ...feed, id: "otro" }))],
+    };
+    const read: string[] = [];
+    const loaded = await loadRegions([all, some], { gtfsRoot, onProgress: (message) => read.push(message) });
+    for (const region of loaded) writeRegion(region, { outRoot: join(out, "juntas") });
+    expect(read.filter((message) => message.includes("stop_times.txt")).map((message) => message.split(":")[0])).toEqual(["amba/sample y laplata/sample", "laplata/otro"]);
+    for (const connector of [all, some]) await ingestRegion(connector, { gtfsRoot, outRoot: join(out, "aparte") });
+
+    const files = readdirSync(join(out, "aparte"), { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => relative(join(out, "aparte"), join(f.parentPath, f.name)));
+    expect(files.length).toBeGreaterThan(20);
+    const text = (root: string, file: string) => readFileSync(join(out, root, file), "utf8").replace(/"generatedAt":"[^"]+"/, "");
+    for (const file of files) expect(text("juntas", file), file).toBe(text("aparte", file));
+    expect(loaded[1].feeds[0].routes.length).toBeLessThan(loaded[0].feeds[0].routes.length);
   });
 });
 

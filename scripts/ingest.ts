@@ -21,7 +21,7 @@
 import { join } from "node:path";
 import { CONNECTORS } from "../src/lib/connectors";
 import { departuresBases } from "../src/lib/data/filesUrl";
-import { type FeedSource, ingestRegion, selectFeeds } from "../src/lib/gtfs/pipeline";
+import { type FeedSource, loadRegions, type ProgressHandler, selectFeeds, writeRegion } from "../src/lib/gtfs/pipeline";
 import { classifyValidity, describeValidity, formatGtfsDate, todayInBuenosAires } from "../src/lib/gtfs/validity";
 
 const gtfsRoot = join(process.cwd(), "data", "gtfs");
@@ -51,8 +51,13 @@ async function main() {
   console.log(`Ingesta GTFS (${source}). Fecha de hoy en Buenos Aires: ${formatGtfsDate(today)}.`);
   if (remoteDepartures) console.log("Las salidas por parada se sirven desde el bucket: no se escriben en public/data.");
 
-  for (const connector of Object.values(CONNECTORS)) {
-    const selection = selectFeeds(connector, gtfsRoot, source);
+  const onProgress: ProgressHandler = (message, rows) => {
+    if (rows >= PROGRESS_MIN_ROWS) console.log(`  ${message}`);
+  };
+  const selections = Object.values(CONNECTORS).map((connector) => ({ connector, selection: selectFeeds(connector, gtfsRoot, source) }));
+  const loaded = await loadRegions(selections.map(({ connector, selection }) => ({ ...connector, feeds: selection.feeds })), { gtfsRoot, today, onProgress });
+
+  for (const { connector, selection } of selections) {
     if (selection.missing.length > 0) {
       console.warn(
         `[${connector.id}] faltan los feeds reales ${selection.missing.map((f) => f.id).join(", ")}: ` +
@@ -61,16 +66,8 @@ async function main() {
     } else if (selection.kind === "sample") {
       console.log(`[${connector.id}] datos de ejemplo.`);
     }
-    const report = await ingestRegion({ ...connector, feeds: selection.feeds }, {
-      gtfsRoot,
-      outRoot,
-      today,
-      sample: selection.kind === "sample",
-      departures: !remoteDepartures,
-      onProgress: (message, rows) => {
-        if (rows >= PROGRESS_MIN_ROWS) console.log(`  ${message}`);
-      },
-    });
+    // Taken out of the list, so the timetable of a region already written can be freed.
+    const report = writeRegion(loaded.shift()!, { outRoot, sample: selection.kind === "sample", departures: !remoteDepartures, onProgress });
 
     for (const feed of report.feeds) {
       const label = `${connector.id}/${feed.id}`;
