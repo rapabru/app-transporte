@@ -3,7 +3,7 @@
 import { Star, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useStopArrivals, useStopDepartures } from "@/lib/data/queries";
-import { formatHeadsign, lineName, lineRoute, uniqueBy } from "@/lib/display";
+import { destinationOf, lineName, lineRoute, uniqueBy } from "@/lib/display";
 import { MODE_META } from "@/lib/model/modes";
 import type { NetworkBundle } from "@/lib/model/types";
 import { classifyFreshness } from "@/lib/realtime/freshness";
@@ -149,7 +149,7 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
                 return (
                   <li key={`${d.routeId}-${d.at}-${i}`} className="flex items-center gap-3 py-2">
                     {r && <RouteChip route={r} />}
-                    <span className="min-w-0 flex-1 text-sm wrap-break-word">{formatHeadsign(d.headsign)}</span>
+                    <span className="min-w-0 flex-1 text-sm wrap-break-word">{destinationOf(r, d.headsign)}</span>
                     <span className="text-right text-sm tabular-nums">
                       {/* Beyond an hour the clock time reads better than a countdown. */}
                       {min < 60 && <span className="font-semibold">{min <= 0 ? "ahora" : `${min} min`}</span>}

@@ -96,6 +96,10 @@ Decisiones:
   `src/lib/display.ts`) y las paradas en orden por sentido, de a tandas. Salen de `lines/<línea>.json`
   (0,6 KB con gzip en promedio) y no de `routing.json` (1,4 MB). Si la línea tiene servicios cortos o
   ramales, la lista los junta a todos y avisa que algunos servicios no pasan por todas.
+- **Destino de cada salida:** los carteles del feed de colectivos mezclan destino y ramal ("F - Calzada",
+  "19 - IDA"). La ingesta deja el lugar que nombran o, si no nombran ninguno, la última parada
+  (`src/lib/lines/destinations.ts`), y lo guarda con cada línea en `network.json`: los archivos de
+  horarios siguen con el cartel original, así que cambiar la regla no obliga a volver a subirlos.
 - **Mapa base:** OpenFreeMap (sin API key), que se cambia con `NEXT_PUBLIC_MAP_STYLE`. Con
   `NEXT_PUBLIC_FILES_URL` la app usa su propio mapa (`src/lib/map/basemap.ts`): datos de OpenStreetMap
   en un solo archivo PMTiles que el navegador lee por partes, con el estilo de Protomaps en los mismos

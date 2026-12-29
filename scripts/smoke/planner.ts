@@ -1,5 +1,5 @@
 import { Browser, check, NO_WEBGL2, until } from "./browser";
-import { CONSTITUCION, journeys, leaveAt, pickStop, planTrip, REAL_FEED, RETIRO_C, search, step, toggleModes } from "./steps";
+import { CONSTITUCION, journeys, leaveAt, pickStop, planTrip, readableDestinations, REAL_FEED, RETIRO_C, search, step, toggleModes } from "./steps";
 
 export async function plannerChecks(url: string) {
   const browser = await Browser.launch(NO_WEBGL2);
@@ -20,6 +20,7 @@ export async function plannerChecks(url: string) {
       check(!/\bJ[NPM][A-Z]{4}/.test(await browser.text()), "se ve el código del feed en la búsqueda");
       return groups.join(" | ");
     });
+    await step(browser, "próximas salidas: el destino es un lugar, no el ramal", () => readableDestinations(browser, "524A", /^Línea 524 · ramal A /));
     await step(browser, "00:30, todos los medios: sin dos caminatas seguidas", async () => {
       await planTrip(browser, "Retiro", RETIRO_C);
       await leaveAt(browser, "tomorrow", "00:30");

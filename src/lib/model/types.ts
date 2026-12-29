@@ -30,6 +30,8 @@ export interface Route {
   /** Whether a live feed exists for this route (drives the "solo en vivo" filter). */
   hasLiveFeed: boolean;
   shapeIds: string[];
+  /** What to show for the headsigns that do not read well as they come (see lines/destinations). */
+  destinations?: Record<string, string>;
 }
 
 export interface Stop {

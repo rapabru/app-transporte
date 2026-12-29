@@ -1,6 +1,6 @@
 // Small text helpers for what real feeds put on screen.
 
-import type { Mode, Route } from "@/lib/model/types";
+import type { Route } from "@/lib/model/types";
 
 /**
  * "a <destino>" for a departure. Some feeds already write the "a " (the CABA buses say
@@ -26,15 +26,9 @@ export function uniqueBy<T>(items: readonly T[], key: (item: T) => string): T[] 
   });
 }
 
-/**
- * Where a direction of a line goes. Half of the CABA bus headsigns name no destination ("Ramal A - IDA",
- * "B x 1 (ROJO)") and others put the branch first ("A - a Olivos"), so for a bus only what comes after
- * an "a" counts, and otherwise its last stop.
- */
-export function directionName(headsign: string, mode: Mode, lastStop: string): string {
-  const destination = /^(?:.* - )?(a\s.+)$/i.exec(headsign.trim())?.[1];
-  if (destination) return destination;
-  return (mode === "tren" || mode === "subte" ? formatHeadsign(headsign) : "") || `a ${lastStop}`;
+/** Where a departure or a direction of a line goes, as riders say it. */
+export function destinationOf(route: Pick<Route, "destinations"> | undefined, headsign: string): string {
+  return route?.destinations?.[headsign] ?? formatHeadsign(headsign);
 }
 
 /**

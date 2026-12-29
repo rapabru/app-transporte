@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { directionName, districtOf, formatHeadsign, lineCode, lineName, lineRoute, uniqueBy } from "./display";
+import { destinationOf, districtOf, formatHeadsign, lineCode, lineName, lineRoute, uniqueBy } from "./display";
 
 describe("formatHeadsign", () => {
   it("adds the 'a' only when the feed did not", () => {
@@ -11,17 +11,13 @@ describe("formatHeadsign", () => {
   });
 });
 
-describe("directionName", () => {
-  it.each([
-    ["a Pque. Avellaneda", "colectivo", "a Pque. Avellaneda"],
-    ["A - a Olivos", "colectivo", "a Olivos"],
-    ["Ramal A - IDA", "colectivo", "a ÚLTIMA"],
-    ["B x 1 (ROJO)", "colectivo", "a ÚLTIMA"],
-    ["La Plata", "tren", "a La Plata"],
-    ["Alejandro Korn", "tren", "a Alejandro Korn"],
-    ["", "subte", "a ÚLTIMA"],
-  ] as const)("%s (%s)", (headsign, mode, name) => {
-    expect(directionName(headsign, mode, "ÚLTIMA")).toBe(name);
+describe("destinationOf", () => {
+  it("shows what the line says for a headsign, and otherwise the headsign", () => {
+    const route = { destinations: { "19 - IDA": "a Calle 131 y Calle 84" } };
+    expect(destinationOf(route, "19 - IDA")).toBe("a Calle 131 y Calle 84");
+    expect(destinationOf(route, "Olivos")).toBe("a Olivos");
+    expect(destinationOf({}, "Olivos")).toBe("a Olivos");
+    expect(destinationOf(undefined, "")).toBe("");
   });
 });
 

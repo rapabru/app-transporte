@@ -8,6 +8,7 @@ import { join } from "node:path";
 import type { RegionConnector, StaticFeed } from "@/lib/connectors/types";
 import { splitShapes } from "@/lib/map/route-lines";
 import { encodeNetwork, encodeShapes } from "@/lib/model/network-file";
+import { lineDestinations } from "@/lib/lines/destinations";
 import { LineStopsBuilder } from "@/lib/lines/line-stops";
 import type { NetworkValidity, RegionId } from "@/lib/model/types";
 import { serializeRoutingBundle } from "@/lib/routing/build";
@@ -159,6 +160,11 @@ export async function ingestRegion(connector: RegionConnector, options: IngestOp
 
   const { bundle } = mergeFeedData(connector.id, feeds);
   if (sample) bundle.sample = true;
+  const destinations = lineDestinations(timetable, bundle.routes, bundle.stops);
+  for (const route of bundle.routes) {
+    const shown = destinations.get(route.id);
+    if (shown) route.destinations = shown;
+  }
   const outDir = join(outRoot, connector.id);
   rmSync(outDir, { recursive: true, force: true });
   mkdirSync(writeDepartures ? join(outDir, "departures") : outDir, { recursive: true });

@@ -37,6 +37,17 @@ export const CONSTITUCION = /^Constitución Líneas:.*Roca/i;
 export const TRIP_DRAWN = "El viaje elegido está dibujado en el mapa";
 export const RETIRO_C = /^Retiro Líneas: C\b/i;
 
+/** Opens a line and then its first stop, whose departures have to say a place and not the branch. */
+export async function readableDestinations(browser: Browser, query: string, option: RegExp): Promise<string> {
+  const index = (await search(browser, query, option)).findIndex((o) => option.test(o));
+  await browser.eval(`document.querySelectorAll("[role=option]")[${index}].click()`);
+  const directions = await until("dice los sentidos", () => browser.eval<string>(`document.querySelector('[aria-label="Sentido"]')?.innerText.replace(/\\s+/g, " ")`));
+  await browser.eval(`document.querySelector("section ol li button").click()`);
+  const departures = await until("lista las salidas", () => browser.eval<string>(`[...document.querySelectorAll("section ul.divide-y li")].map((li) => li.innerText.replace(/\\s+/g, " ")).join(" | ")`));
+  check(!/\b(?:IDA|VUELTA|Ramal)\b/i.test(directions + departures), `un destino dice el ramal: ${directions} | ${departures}`);
+  return `${directions} / ${departures.slice(0, 120)}`;
+}
+
 export async function planTrip(browser: Browser, to: string, toMatch: RegExp) {
   await pickStop(browser, "La Plata", LA_PLATA, "Salir de acá");
   await pickStop(browser, to, toMatch, "Llegar acá");

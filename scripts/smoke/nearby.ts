@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { decodeNetwork, type NetworkFile } from "../../src/lib/model/network-file";
 import { Browser, check, SOFTWARE_WEBGL2, until } from "./browser";
-import { click, journeys, js, pickStop, REAL_FEED, step } from "./steps";
+import { click, journeys, js, pickStop, readableDestinations, REAL_FEED, step } from "./steps";
 
 const networkOf = (region: string) => decodeNetwork(JSON.parse(readFileSync(join("public", "data", region, "network.json"), "utf8")) as NetworkFile);
 /** Which regions have their real feeds: La Plata takes its lines from those of the AMBA. */
@@ -80,6 +80,7 @@ export async function nearbyChecks(url: string) {
       await pickStop(browser, "avenida 44 calle 6", /^Avenida 44 y Calle 6 /, "Llegar acá");
       return (await journeys(browser)).map((c) => c.slice(0, 70)).join(" | ");
     });
+    await step(browser, "La Plata: el destino de las salidas es un lugar, no el ramal", () => readableDestinations(browser, "sur 19", /^Línea Sur 19 /));
     await step(browser, "La Plata: viaje a Constitución en el Roca", async () => {
       await pickStop(browser, "La Plata", /^La Plata Líneas:.*Roca/, "Salir de acá");
       await pickStop(browser, "Constitución", /^(Plaza )?Constitución Líneas:.*Roca/i, "Llegar acá");

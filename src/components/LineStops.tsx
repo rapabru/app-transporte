@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLineStops } from "@/lib/data/queries";
-import { directionName } from "@/lib/display";
+import { destinationOf } from "@/lib/display";
 import type { NetworkBundle, Route } from "@/lib/model/types";
 import { useAppStore } from "@/lib/state/store";
 
@@ -44,7 +44,7 @@ export default function LineStops({ bundle, route }: { bundle: NetworkBundle; ro
 
   const { stops, partial } = directions[direction];
   const label = (i: number) => {
-    const names = directions.map(({ headsign, stops }) => directionName(headsign, route.mode, nameOf(stops[stops.length - 1])));
+    const names = directions.map(({ headsign, stops }) => destinationOf(route, headsign) || `a ${nameOf(stops[stops.length - 1])}`);
     const repeated = names.some((name, k) => k !== i && name === names[i]);
     return repeated ? `${names[i]} (desde ${nameOf(directions[i].stops[0])})` : names[i];
   };
