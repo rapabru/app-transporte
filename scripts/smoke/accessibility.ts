@@ -303,7 +303,7 @@ async function keyboardChecks(url: string) {
       await browser.tabTo(/^Aprobar$/);
       await browser.press("Enter");
       await focusIs(/^Moderación de reportes$/, "al aprobar");
-      check((await text()).includes("Reporte aprobado."), "no anuncia que lo aprobó");
+      await until("anuncia que lo aprobó", async () => (await text()).includes("Reporte aprobado."));
     });
   } finally {
     await browser.close();
