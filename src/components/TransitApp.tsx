@@ -18,6 +18,7 @@ import EntrancePanel from "./EntrancePanel";
 import FeedValidityBanner from "./FeedValidityBanner";
 import MapBoundary from "./MapBoundary";
 import MapUnavailable from "./MapUnavailable";
+import NearbyPanel, { NearbyButton } from "./NearbyPanel";
 import RoutePlanner from "./RoutePlanner";
 import SearchBox from "./SearchBox";
 
@@ -44,7 +45,7 @@ export default function TransitApp() {
   const trips = useFavorites((s) => s.trips).filter((t) => t.region === region);
   const online = useOnline();
 
-  // Escape closes the open stop, line or entrance and, with none open, the planner.
+  // Escape closes the open stop, line, entrance or list of stops nearby and, with none open, the planner.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       // The search box keeps Escape for its list and its text, and a field being filled in is not thrown away.
@@ -136,6 +137,7 @@ export default function TransitApp() {
               </p>
             )}
           </div>
+          {network.data && <NearbyButton />}
           <FeedValidityBanner bundle={network.data} />
 
           {network.isError && (
@@ -192,6 +194,7 @@ export default function TransitApp() {
           {network.data && <RoutePlanner bundle={network.data} />}
           {network.data && <DetailPanel bundle={network.data} />}
           {network.data && <EntrancePanel bundle={network.data} />}
+          {network.data && <NearbyPanel bundle={network.data} />}
         </div>
       </div>
 

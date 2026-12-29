@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getJsonFromAny } from "./json";
+import { getJsonFromAny, PATIENCE_MS } from "./json";
 
 const [FIRST, SECOND] = ["https://bucket.test/x.json", "https://files.test/x.json"];
 
@@ -15,7 +15,10 @@ function serve(answers: Record<string, Response | Error>): string[] {
   return asked;
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe("getJsonFromAny", () => {
   it("does not ask the second when the first answers", async () => {
@@ -48,6 +51,22 @@ describe("getJsonFromAny", () => {
     await expect(getJsonFromAny([FIRST, SECOND])).rejects.toThrow(`${FIRST}: 429`);
     serve({ [FIRST]: new Response("", { status: 429 }), [SECOND]: new Response("", { status: 404 }) });
     await expect(getJsonFromAny([FIRST, SECOND])).rejects.toThrow(`${FIRST}: 429`);
+  });
+
+  it("gives up on one that never answers, but not on the last one", async () => {
+    const patience: number[] = [];
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      patience.push(ms);
+      return AbortSignal.abort(new DOMException("", "TimeoutError"));
+    });
+    vi.stubGlobal("fetch", async (url: string, { signal }: RequestInit) => {
+      signal?.throwIfAborted();
+      return Response.json([url]);
+    });
+    expect(await getJsonFromAny([FIRST, SECOND])).toEqual([SECOND]);
+    expect(patience).toEqual([PATIENCE_MS]);
+    expect(await getJsonFromAny([FIRST])).toEqual([FIRST]);
+    expect(patience).toHaveLength(1);
   });
 
   it("with only one, fails when it fails", async () => {

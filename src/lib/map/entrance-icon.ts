@@ -3,7 +3,7 @@
 
 import type { Map } from "maplibre-gl";
 
-/** In pixels at zoom 15. Never under the 24 that a finger needs. */
+/** In pixels at the first zoom they show. Never under the 24 that a finger needs. */
 export const SIGN = { width: 38, height: 24 };
 /** Going down to the right, in a box of 11 by 11. */
 export const STAIRS = [[0, 1], [3.5, 1], [3.5, 4.5], [7, 4.5], [7, 8], [10.5, 8], [10.5, 11]] as const;

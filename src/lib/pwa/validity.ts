@@ -59,8 +59,8 @@ export function describeValidity(validity: NetworkValidity | null | undefined, t
   }
   if (assumed && projectedFrom && isYmd(projectedFrom.start) && isYmd(projectedFrom.end)) {
     return (
-      `Horarios de referencia: se repiten los de ${formatYmd(projectedFrom.start)} a ${formatYmd(projectedFrom.end)} ` +
-      `según el día de la semana.${holidayNote(todayYmd)} Pueden no coincidir con el servicio actual.`
+      `Horarios de referencia (${formatYmd(projectedFrom.start)} a ${formatYmd(projectedFrom.end)}).` +
+      `${holidayNote(todayYmd)} Pueden no coincidir con los actuales.`
     );
   }
   if (assumed) {

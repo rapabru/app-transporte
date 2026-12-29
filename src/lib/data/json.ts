@@ -13,19 +13,27 @@ async function isMissing(res: Response): Promise<boolean> {
 }
 
 /** Null when there is no such file, which is not a failure: nothing departs from the last stop of a line. */
-export async function getJsonIfAny<T>(url: string): Promise<T | null> {
-  const res = await fetch(url);
+export async function getJsonIfAny<T>(url: string, signal?: AbortSignal): Promise<T | null> {
+  const res = await fetch(url, { signal });
   if (res.ok) return res.json() as Promise<T>;
   if (await isMissing(res)) return null;
   throw new Error(`${url}: ${res.status}`);
 }
 
-/** The same file from the first of `urls` that answers: the others are there for when it is down or over its quota. */
+/**
+ * How long an address has to give the whole file while there is another one to ask: one that never answers would
+ * leave the page waiting forever. On a slow 3G connection the largest file of a stop takes 3 s, and opening the
+ * connection some 6 more.
+ */
+export const PATIENCE_MS = 10_000;
+
+/** The same file from the first of `urls` that answers: the others are there for when it is down, stuck or over its quota. */
 export async function getJsonFromAny<T>(urls: string[]): Promise<T | null> {
   let failure: unknown;
-  for (const url of urls) {
+  for (const [i, url] of urls.entries()) {
     try {
-      const file = await getJsonIfAny<T>(url);
+      // The last one gets all the time it needs: nobody else is left.
+      const file = await getJsonIfAny<T>(url, i < urls.length - 1 ? AbortSignal.timeout(PATIENCE_MS) : undefined);
       // Only the first one is known to have every file: that another lacks it does not mean that there is none.
       if (file !== null || failure === undefined) return file;
     } catch (error) {

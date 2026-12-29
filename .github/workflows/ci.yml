@@ -1,8 +1,10 @@
+# The same steps run on one's own computer with `npm run ci` (scripts/ci.mjs): keep both alike.
 name: CI
 
+# By hand only (Actions → Run workflow): while the account's billing is unpaid GitHub starts nothing, and each
+# trigger only leaves a failed run. Meanwhile: npm run ci before pushing to main.
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read

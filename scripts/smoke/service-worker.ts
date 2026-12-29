@@ -90,7 +90,10 @@ export async function serviceWorkerChecks(url: string, stopApp: () => Promise<vo
       const entrancesSwitch = `[...document.querySelectorAll(".maplibregl-ctrl button")].find((b) => b.textContent === "Bocas de subte").click()`;
       await browser.eval(entrancesSwitch);
       await sleep(1500);
-      await browser.eval(`document.querySelector('[aria-label="Acercar"]').click()`);
+      for (let i = 0; i < 3; i++) {
+        await browser.eval(`document.querySelector('[aria-label="Acercar"]').click()`);
+        await sleep(700);
+      }
       await until("aparece el crédito de las bocas", () => browser.eval<boolean>(`document.querySelector(".maplibregl-ctrl-attrib").textContent.includes("Bocas de subte")`));
       for (const height of [844, 667]) {
         await browser.phone(true, height);

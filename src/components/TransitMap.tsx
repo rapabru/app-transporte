@@ -10,7 +10,7 @@ import { basemapStyle, OWN_BASEMAP_URL, withOverlays } from "@/lib/map/basemap";
 import { MAP_STYLE, watchBasemap } from "@/lib/map/basemap-fallback";
 import { BASEMAP_STORAGE_KEY, BASEMAP_THEMES, type BasemapName, type BasemapTheme, basemapNamed, NORMAL_BASEMAP } from "@/lib/map/basemap-themes";
 import { basemapSwitch, buttonRow, entrancesSwitch, SPANISH } from "@/lib/map/controls";
-import { ENTRANCES_LOAD_ZOOM, ENTRANCES_MIN_ZOOM, ENTRANCES_SOURCE, ENTRANCES_STORAGE_KEY, entranceLayers, entrancesGeoJson } from "@/lib/map/entrance-layer";
+import { ENTRANCES_ALL_ZOOM, ENTRANCES_LOAD_ZOOM, ENTRANCES_MIN_ZOOM, ENTRANCES_SOURCE, ENTRANCES_STORAGE_KEY, entranceLayers, entrancesFilter, entrancesGeoJson } from "@/lib/map/entrance-layer";
 import { frame, pointsOf } from "@/lib/map/frame";
 import {
   addNetworkLayers,
@@ -19,7 +19,7 @@ import {
   MAJOR_STOPS,
   MINOR_STOPS,
   MINOR_STOPS_MIN_ZOOM,
-  ROUTE_WIDTH,
+  routeWidth,
   selectedRouteGeoJson,
   selectOnClick,
   stopsGeoJson,
@@ -28,6 +28,7 @@ import {
 import { DENSE_NETWORK_STOPS, drawnModes, routeLines } from "@/lib/map/route-lines";
 import { tripGeoJson } from "@/lib/map/trip-lines";
 import type { NetworkBundle } from "@/lib/model/types";
+import { nearbyStops } from "@/lib/nearby/nearby";
 import { useAppStore } from "@/lib/state/store";
 import { readStored, writeStored } from "@/lib/state/stored-choice";
 
@@ -175,10 +176,26 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
     if (!map || !ready) return;
     const id = selection?.kind === "entrance" ? selection.id : "";
     map.setFilter("entrances-selected", ["==", ["get", "id"], id]);
+    map.setFilter("entrances", entrancesFilter(id));
     const entrance = id && entrances?.entrances.find((e) => e.id === id);
     // At the zoom it is seen: in the middle of a phone's screen its own panel would cover it.
-    if (entrance) frame(map, [[entrance.lon, entrance.lat]], { maxZoom: Math.max(map.getZoom(), ENTRANCES_MIN_ZOOM) });
+    if (entrance) frame(map, [[entrance.lon, entrance.lat]], { maxZoom: Math.max(map.getZoom(), ENTRANCES_ALL_ZOOM) });
   }, [selection, entrances, ready]);
+
+  const here = selection?.kind === "nearby" ? selection.at : null;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready || !bundle || !here) return;
+    const dot = document.createElement("div");
+    dot.className = "size-4 rounded-full border-[3px] border-white bg-blue-600 shadow-md ring-1 ring-blue-900 forced-color-adjust-none";
+    dot.setAttribute("role", "img");
+    dot.setAttribute("aria-label", "Tu ubicación");
+    const marker = new maplibregl.Marker({ element: dot }).setLngLat([here.lon, here.lat]).addTo(map);
+    const nearby = nearbyStops(bundle.stops, here, useAppStore.getState().modes);
+    const around = nearby.inRegion ? nearby.stops.map(({ stop }): [number, number] => [stop.lon, stop.lat]) : [];
+    frame(map, [[here.lon, here.lat], ...around], { panelShare: 0.74 });
+    return () => void marker.remove();
+  }, [here, bundle, ready]);
 
   // The selected route is drawn on its own, so a bus line shows even while the rest of the buses are off.
   const framedRoute = useRef<typeof selection>(null);
@@ -211,9 +228,8 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
   const highlighting = selection?.kind === "route" || !!trip;
   useEffect(() => {
     if (!ready) return;
-    const width = highlighting ? 2 : ROUTE_WIDTH;
-    mapRef.current?.setPaintProperty("routes", "line-width", width);
-    mapRef.current?.setPaintProperty("routes-edge", "line-width", width + LINE_EDGE);
+    mapRef.current?.setPaintProperty("routes", "line-width", routeWidth({ receding: highlighting }));
+    mapRef.current?.setPaintProperty("routes-edge", "line-width", routeWidth({ receding: highlighting, edge: LINE_EDGE }));
   }, [highlighting, ready]);
 
   // MapLibre sets `position: relative` on its container, so position a wrapper instead.

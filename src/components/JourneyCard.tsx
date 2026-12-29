@@ -1,5 +1,6 @@
 import { ChevronRight, Footprints } from "lucide-react";
 import type { ReactNode } from "react";
+import { lineCode } from "@/lib/display";
 import { MODE_META } from "@/lib/model/modes";
 import type { Route } from "@/lib/model/types";
 import { minutesBetween, durationText, leaveTime, transfersLabel, walkMinutes } from "@/lib/routing/journey-text";
@@ -25,7 +26,7 @@ function LineChip({ route }: { route: Route | undefined }) {
       style={{ background: route?.color, color: route?.textColor }}
     >
       {Icon && <Icon className="size-3.5 shrink-0" aria-hidden />}
-      {route?.shortName ?? "?"}
+      {route ? lineCode(route) : "?"}
     </span>
   );
 }
@@ -91,7 +92,7 @@ export default function JourneyCard({ journey, tag, note, open, headingId, route
             const next = journey.legs[i + 1];
             const line = next?.type === "ride" ? routeOf(next.routeId) : undefined;
             // Changing at a station both ends have the same name: what matters is what to look for.
-            const to = stopName(leg.fromStop) === stopName(leg.toStop) && line ? `${MODE_META[line.mode].label.toLowerCase()} ${line.shortName}` : null;
+            const to = stopName(leg.fromStop) === stopName(leg.toStop) && line ? `${MODE_META[line.mode].label.toLowerCase()} ${lineCode(line)}` : null;
             return (
               <li key={i} className="flex items-center gap-2 py-1.5 text-xs text-slate-600">
                 <span className={TIME} aria-hidden />

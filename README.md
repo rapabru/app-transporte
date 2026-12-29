@@ -6,8 +6,9 @@ conexión y degradación a horarios programados cuando no hay datos en vivo.
 
 > **Estado:** CABA/AMBA corre con los **GTFS públicos de colectivos, trenes y subte** del Gobierno de
 > la Ciudad, que son viejos (colectivos: sept.–dic. 2019; trenes: feb.–abr. 2020; subte: hasta dic.
-> 2021). La app repite su semana tipo y avisa que son horarios de referencia. Faltan el tiempo real
-> (credenciales de la API de Transporte BA) y los feeds de La Plata y Córdoba, que siguen con **datos de ejemplo**.
+> 2021). La app repite su semana tipo y avisa que son horarios de referencia. La Plata sale de esos mismos
+> feeds, sin todas sus líneas. Faltan el tiempo real (credenciales de la API de Transporte BA) y el feed de
+> Córdoba, que sigue con **datos de ejemplo**.
 
 ## Puesta en marcha
 
@@ -95,10 +96,14 @@ Decisiones:
   `src/lib/display.ts`) y las paradas en orden por sentido, de a tandas. Salen de `lines/<línea>.json`
   (0,6 KB con gzip en promedio) y no de `routing.json` (1,4 MB). Si la línea tiene servicios cortos o
   ramales, la lista los junta a todos y avisa que algunos servicios no pasan por todas.
+- **Destino de cada salida:** los carteles del feed de colectivos mezclan destino y ramal ("F - Calzada",
+  "19 - IDA"). La ingesta deja el lugar que nombran o, si no nombran ninguno, la última parada
+  (`src/lib/lines/destinations.ts`), y lo guarda con cada línea en `network.json`: los archivos de
+  horarios siguen con el cartel original, así que cambiar la regla no obliga a volver a subirlos.
 - **Mapa base:** OpenFreeMap (sin API key), que se cambia con `NEXT_PUBLIC_MAP_STYLE`. Con
   `NEXT_PUBLIC_FILES_URL` la app usa su propio mapa (`src/lib/map/basemap.ts`): datos de OpenStreetMap
   en un solo archivo PMTiles que el navegador lee por partes, con el estilo de Protomaps en los mismos
-  grises, nombres en castellano, y fuentes e íconos de la app. Si no se puede abrir, o fallan tres
+  grises, nombres en castellano, y fuentes e íconos de la app. Las licencias están en `public/licencias.txt`, con link en los créditos del mapa. Si no se puede abrir, o fallan tres
   pedazos con conexión, sigue OpenFreeMap sin perder las líneas, las paradas ni el viaje dibujado; si ese
   tampoco responde, queda el fondo liso. Solo los orígenes de esas URL entran en la política de seguridad.
 - **Estilos del mapa propio:** `src/lib/map/basemap-themes.ts` tiene cuatro, y cada uno es solo sus colores y qué
@@ -110,10 +115,11 @@ Decisiones:
   tests piden 4,5 de contraste en localidades y avenidas, y que las líneas de subte y tren se distingan del fondo.
 - **Líneas en el mapa:** en una red grande (más de 2.000 paradas) los colectivos no se dibujan hasta tocar su
   pestaña, y una línea elegida se dibuja sola. Los tramos que comparten varias líneas del mismo color se
-  dibujan una sola vez (en AMBA, 220 mil tramos de colectivo -> 61 mil).
+  dibujan una sola vez (en AMBA, 220 mil tramos de colectivo -> 61 mil). De lejos los colectivos son trazos finos y
+  tenues, más marcados donde pasan varias líneas, y desde zoom 15 se ven como las demás (`routeWidth`).
 - **Opciones de viaje** (`JourneyCard.tsx`): cada una resume a qué hora salís y llegás, cuánto tarda, cuánto se camina
   y en qué líneas. La elegida se abre paso a paso, con hora y parada de cada tramo; sin mapa se abren todas.
-- **Bocas de subte:** el botón "Bocas de subte" (apagado al abrir; recuerda la elección) muestra desde zoom 15 las 379 de la Ciudad (dataset "Bocas de Subte", CC BY 2.5 AR) con el
+- **Bocas de subte:** el botón "Bocas de subte" (apagado al abrir; recuerda la elección) muestra desde zoom 15 una por estación, y desde 17 las 379 (más lejos se tapan entre sí). Son datos de la Ciudad (dataset "Bocas de Subte", CC BY 2.5 AR), con el
   color y la letra de su línea, en un cartel con una escalera (`src/lib/map/entrance-icon.ts`) para que no se confundan con las paradas, que son círculos; las que son solo salida y la que figura cerrada van más claras. El archivo
   (`public/bocas/subte.json`, 67 KB) se pide recién al llegar a zoom 14,5, y el crédito a la Ciudad aparece solo
   mientras la capa se ve. Una pestaña de medios que no incluye Subte las oculta.
@@ -140,7 +146,7 @@ Decisiones:
   repite su semana tipo en todas las fechas. Un service_id pertenece a un día de la semana si corre en al
   menos la mitad de esas fechas (se mira el último año del calendario, que es lo que informa `projectedFrom`). Los de fechas sueltas, como el
   servicio de feriados de los colectivos, se descartan y se avisa. La vigencia queda `assumed` con
-  `projectedFrom`, y la app muestra "Horarios de referencia: se repiten los de … según el día de la semana".
+  `projectedFrom`, y la app muestra "Horarios de referencia (… a …). Pueden no coincidir con los actuales".
 - **Feriados:** un calendario proyectado no sabe nada de los feriados de este año. En un feriado nacional
   argentino corren los servicios de su patrón del domingo, como el "domingos y feriados" de las líneas
   del AMBA, y el aviso lo dice. Los feeds vigentes no se tocan: traen sus feriados en `calendar_dates`.
@@ -152,14 +158,22 @@ Decisiones:
   cualquier año; los días turísticos, los extraordinarios y los traslados por decreto se cargan a mano
   en la tabla `DECREED` desde argentina.gob.ar/jefatura/feriados-nacionales-<año> (hoy 2025 y 2026).
   Los días turísticos también usan el horario de domingo.
+- **La Plata sale de los feeds de la Ciudad** (`includeRoute` en `src/lib/connectors/laplata`): 58 ramales de colectivo de La
+  Plata, Berisso y Ensenada y los dos del Roca. Lo que usan solo las otras líneas no entra. No hay una descarga aparte: con
+  los feeds de AMBA bajados ya usa los reales. El 195 va como interurbano. Faltan la 508, la 518 y casi toda la Este, y la 129
+  termina en Florencio Varela en ese feed, así que queda afuera; la app avisa lo que falta (`coverageNote`).
 - **Reales o de ejemplo:** una región usa sus feeds reales solo si están todos bajados (nunca mezcla);
   si no, los de ejemplo, y `network.json` lleva `sample: true` para que la app lo diga.
 - **`frequencies.txt`:** un viaje con frecuencias se repite desde `start_time`, cada `headway_secs`, mientras
   no llegue a `end_time`; sus horarios en `stop_times` solo dan los tiempos entre paradas (así viene el subte).
 - **Andenes y estaciones:** un andén con `parent_station` cuenta como su estación, así se ve una sola
   "Catalinas" con las salidas de los dos sentidos.
-- **Nombres dañados:** cada feed puede corregir nombres de parada (`fixStopName`). El de colectivos de CABA
-  perdió la Ñ y el º ("SAENZ PE?A", "1? DE AGOSTO") y se reparan al ingerir.
+- **Nombres:** cada feed puede corregir los de paradas y líneas (`fixName`). El de colectivos perdió la Ñ y el º
+  ("SAENZ PE?A") y viene en mayúsculas; `src/lib/connectors/amba/stop-names.ts` lo arregla al ingerir. En CABA pone
+  número y apellido primero: "821 GARAY JUAN DE AV." pasa a "Av. Juan de Garay 821" si la calle está en
+  `streets.json`, y si no queda en ese orden. Esa tabla sale del callejero de la Ciudad, que separa el apellido
+  con una coma (`npm run calles:build`, CC BY 2.5 AR). Conserva las mismas palabras, así que buscar en el orden viejo
+  también la encuentra. Los ids no cambian.
 - Se descartan, con contador y aviso, paradas y puntos de recorrido con coordenadas inválidas.
 - Los recorridos se simplifican (Douglas-Peucker, 3 m): con los colectivos reales pasan de 884 mil a 226 mil puntos.
 - `network.json` (`format: 3`, `src/lib/model/network-file.ts`): las paradas van en columnas (tabla de
@@ -195,6 +209,15 @@ Decisiones:
 - **Palabras de tipo:** "línea", "ramal", "estación" y "parada" no se buscan; "subte", "tren" y
   "colectivo" (también "bondi" y "micro") tampoco, y además filtran por modo, aunque haya otra pestaña
   elegida: "subte d" busca "d" solo en el subte. Si la consulta es solo esa palabra, se busca tal cual.
+
+## Paradas cerca de mí
+
+- El botón pide la ubicación recién al tocarlo, lista las 10 paradas más cercanas en línea recta (hasta 1,5 km, según las
+  pestañas de medios), con sus líneas, y las encuadra en el mapa. El cálculo es del dispositivo (`src/lib/nearby`): la posición
+  no se manda ni se guarda, y se olvida al cerrar la lista. Los pedazos de mapa que se bajan sí muestran la zona que se mira.
+- "Salir de acá", en cada parada, la pone de origen del viaje sin abrirla: lo que guarda el planificador es la parada, no la posición.
+- Avisa si no hay permiso, si no hay señal, si la ubicación es aproximada y si está fuera de la región (y ofrece la otra, si
+  corresponde).
 
 ## Tiempo real (Fase 2)
 
@@ -372,7 +395,7 @@ npm run deploy         # imprime la URL https://transito-archivos.<cuenta>.worke
 **Para activarlo,** en el deploy de la app: `NEXT_PUBLIC_FILES_URL=<esa URL>` y un build nuevo. Desde ahí el
 mapa es el propio. Las salidas siguen en Supabase mientras exista `NEXT_PUBLIC_DEPARTURES_BASE_URL`, que
 tiene prioridad: al borrarla (y con otro build) pasan a R2. **Con las dos, la segunda es el respaldo:** si Supabase
-no responde o pasó su cupo, la app le pide los horarios al Worker (un 404 no cuenta: es una parada sin salidas).
+no responde en 10 s o pasó su cupo, la app le pide los horarios al Worker (un 404 no cuenta: es una parada sin salidas).
 Para que sirva, las salidas tienen que estar subidas a los dos lados. Para usar un dominio propio alcanza con
 cambiar `NEXT_PUBLIC_FILES_URL`. Si cambia el dominio de la app, hay que sumarlo a `ALLOWED_ORIGINS`.
 
@@ -412,11 +435,20 @@ NEXT_PUBLIC_FILES_URL=http://localhost:8788 npm run smoke    # suma las pruebas 
 - Cabeceras en `next.config.ts`: política de seguridad de contenido (con `'unsafe-inline'` en scripts,
   porque Next no usa nonces aquí), `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`,
   COOP y HSTS (solo en producción). `/admin` y `/api/admin` salen con `noindex`.
-- Cada lunes, `.github/workflows/bocas.yml` compara las bocas de subte con el archivo de la Ciudad y falla si cambió
-  (GitHub avisa por correo). No publica nada: hay que correr `npm run bocas:build`, revisar y commitear.
+- **Los tres workflows de GitHub corren solo a mano** (Actions → Run workflow): con el pago de la cuenta pendiente
+  GitHub no arranca ninguno. Al resolverlo, devolverles el disparo automático (`git log -p .github/workflows`) y correr
+  `npm run tareas:quitar`.
+- Mientras tanto, `npm run tareas:instalar` deja en esta Mac dos tareas de launchd (`scripts/mac-tareas.sh`): cada 6 horas
+  consulta los reportes y los horarios, para que Supabase no pause el proyecto, y los lunes compara la fecha de las bocas de
+  subte con la del archivo de la Ciudad. Si algo falla o cambió, muestra un aviso; el registro queda en
+  `~/Library/Logs/transito`. Si la Mac estaba dormida, corren al despertar. Para actualizar las bocas: `npm run bocas:build`,
+  revisar y commitear.
 - CI (`.github/workflows/ci.yml`): typecheck, lint, tests con dos zonas horarias, build, smoke (con los datos de ejemplo) y auditoría de
   dependencias. Las acciones están fijadas por SHA, con la versión en un comentario; Dependabot las
   propone una vez por mes.
+- **CI en esta computadora:** `npm run ci` corre los mismos pasos sobre un clon limpio del último commit (o de otro:
+  `npm run ci -- main`). Hay que correrlo antes de subir a `main`, que publica. Si se cambia `ci.yml`, cambiar
+  también `scripts/ci.mjs`.
 - `npm audit --omit=dev` da 0 vulnerabilidades. Next 16.5.0 ya trae `postcss` 8.5.23, así que no hace falta
   ningún `overrides`.
 - Next 16 compila con Turbopack, sin avisos en el build. `next.config.ts` saca de todas las funciones de
@@ -424,8 +456,8 @@ NEXT_PUBLIC_FILES_URL=http://localhost:8788 npm run smoke    # suma las pruebas 
 
 ## Próximos pasos
 
-1. Fuentes: credenciales de la API de Transporte BA (tiempo real y feeds vigentes) y feeds de La Plata
-   y Córdoba. Feriados: cargar los días turísticos de 2027 en `DECREED` cuando se publiquen.
+1. Fuentes: credenciales de la API de Transporte BA (tiempo real y feeds vigentes) y feed de Córdoba;
+   para La Plata, las líneas que faltan. Feriados: cargar los días turísticos de 2027 en `DECREED` cuando se publiquen.
 2. Despliegue: el proyecto de Supabase ya existe, con el bucket de salidas y las migraciones de
    reportes. Cada proyecto de Vercel tiene que configurarse como dice "Despliegue con datos reales".
    Si el CDN de la Ciudad falla durante el build, esa región cae a los datos de ejemplo (`--real` en

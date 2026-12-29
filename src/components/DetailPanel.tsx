@@ -3,9 +3,9 @@
 import { Star, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useStopArrivals, useStopDepartures } from "@/lib/data/queries";
-import { formatHeadsign, lineName, lineRoute, uniqueBy } from "@/lib/display";
+import { destinationOf, lineName, lineRoute, uniqueBy } from "@/lib/display";
 import { MODE_META } from "@/lib/model/modes";
-import type { NetworkBundle, Route } from "@/lib/model/types";
+import type { NetworkBundle } from "@/lib/model/types";
 import { classifyFreshness } from "@/lib/realtime/freshness";
 import { nextDepartures } from "@/lib/schedule/departures";
 import { dayDifference, formatClock, resolveTimeZone } from "@/lib/schedule/time";
@@ -14,6 +14,7 @@ import { useAppStore } from "@/lib/state/store";
 import FreshnessBadge from "./FreshnessBadge";
 import LineStops from "./LineStops";
 import PanelHeading from "./PanelHeading";
+import RouteChip from "./RouteChip";
 import StationEntrances from "./StationEntrances";
 import StopReports from "./StopReports";
 
@@ -24,17 +25,6 @@ function useNow(intervalMs = 30_000) {
     return () => clearInterval(t);
   }, [intervalMs]);
   return now;
-}
-
-function RouteChip({ route }: { route: Route }) {
-  return (
-    <span
-      className="inline-flex min-w-8 justify-center rounded-md px-1.5 py-0.5 text-xs font-bold forced-color-adjust-none"
-      style={{ background: route.color, color: route.textColor }}
-    >
-      {route.shortName || route.longName}
-    </span>
-  );
 }
 
 export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
@@ -159,7 +149,7 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
                 return (
                   <li key={`${d.routeId}-${d.at}-${i}`} className="flex items-center gap-3 py-2">
                     {r && <RouteChip route={r} />}
-                    <span className="min-w-0 flex-1 text-sm wrap-break-word">{formatHeadsign(d.headsign)}</span>
+                    <span className="min-w-0 flex-1 text-sm wrap-break-word">{destinationOf(r, d.headsign)}</span>
                     <span className="text-right text-sm tabular-nums">
                       {/* Beyond an hour the clock time reads better than a countdown. */}
                       {min < 60 && <span className="font-semibold">{min <= 0 ? "ahora" : `${min} min`}</span>}

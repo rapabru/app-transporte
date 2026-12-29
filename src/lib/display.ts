@@ -1,6 +1,6 @@
 // Small text helpers for what real feeds put on screen.
 
-import type { Mode, Route } from "@/lib/model/types";
+import type { Route } from "@/lib/model/types";
 
 /**
  * "a <destino>" for a departure. Some feeds already write the "a " (the CABA buses say
@@ -26,15 +26,9 @@ export function uniqueBy<T>(items: readonly T[], key: (item: T) => string): T[] 
   });
 }
 
-/**
- * Where a direction of a line goes. Half of the CABA bus headsigns name no destination ("Ramal A - IDA",
- * "B x 1 (ROJO)") and others put the branch first ("A - a Olivos"), so for a bus only what comes after
- * an "a" counts, and otherwise its last stop.
- */
-export function directionName(headsign: string, mode: Mode, lastStop: string): string {
-  const destination = /^(?:.* - )?(a\s.+)$/i.exec(headsign.trim())?.[1];
-  if (destination) return destination;
-  return (mode === "tren" || mode === "subte" ? formatHeadsign(headsign) : "") || `a ${lastStop}`;
+/** Where a departure or a direction of a line goes, as riders say it. */
+export function destinationOf(route: Pick<Route, "destinations"> | undefined, headsign: string): string {
+  return route?.destinations?.[headsign] ?? formatHeadsign(headsign);
 }
 
 /**
@@ -48,11 +42,22 @@ export function lineName({ mode, shortName, longName }: Pick<Route, "mode" | "sh
     const name = longName.includes(" / ") ? longName.split(" / ")[0] : short || longName;
     return /^tren\b/i.test(name) ? name : `Tren ${name}`;
   }
-  const branch = /^(\d+)\s*([a-zñ]\w*)$/i.exec(short);
+  const branch = branchOf(short);
   if (!branch) return `Línea ${short || longName}`;
+  return `Línea ${branch.number} · ramal ${branch.suffix.replace(/^R(?=\d)/, "")}`;
+}
+
+function branchOf(shortName: string): { number: string; suffix: string } | null {
+  const [, number, suffix] = /^(\d+)\s*([a-zñ]\w*)$/i.exec(shortName.trim()) ?? [];
   // The feed cannot write the Ñ in some names.
-  const suffix = branch[2] === "ENIE" ? "Ñ" : branch[2].replace(/^R(?=\d)/, "");
-  return `Línea ${branch[1]} · ramal ${suffix}`;
+  return number ? { number, suffix: suffix === "ENIE" ? "Ñ" : suffix } : null;
+}
+
+/** A line where there is little room: "60C" as buses show it, but "503 · R16", which run together reads as one code. */
+export function lineCode({ shortName, longName }: Pick<Route, "shortName" | "longName">): string {
+  const branch = branchOf(shortName);
+  if (!branch) return shortName || longName;
+  return branch.number + (branch.suffix.length > 1 ? " · " : "") + branch.suffix;
 }
 
 /** Where the line runs, when the feed says it in words: "Retiro - Constitución". Bus feeds only give a code. */

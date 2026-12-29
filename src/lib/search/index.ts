@@ -63,7 +63,7 @@ export function toSearchDocs(bundle: NetworkBundle): SearchDoc[] {
       id: s.id,
       kind: "stop",
       name: s.name,
-      detail: [...new Set(s.routeIds.map((id) => routeById.get(id)?.shortName ?? ""))].join(" "),
+      detail: [...new Set(s.routeIds.map((id) => routeById.get(id)?.shortName ?? ""))].join(", "),
       modes: s.modes,
     })),
   ];

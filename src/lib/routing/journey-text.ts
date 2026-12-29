@@ -1,3 +1,4 @@
+import { lineCode } from "@/lib/display";
 import { MODE_META } from "@/lib/model/modes";
 import type { Route } from "@/lib/model/types";
 import { DEFAULT_TIME_ZONE, formatClock } from "@/lib/schedule/time";
@@ -81,7 +82,7 @@ export interface DayNotices {
  */
 export function dayNotices(
   result: DatedJourneys,
-  routes: ReadonlyMap<string, Pick<Route, "mode" | "shortName">>,
+  routes: ReadonlyMap<string, Pick<Route, "mode" | "shortName" | "longName">>,
   nowMs: number,
   timeZone: string = DEFAULT_TIME_ZONE,
 ): DayNotices {
@@ -93,7 +94,7 @@ export function dayNotices(
     const leg = rides(journey).find(onNextDay);
     if (allNextDay || !leg) return null;
     const route = routes.get(leg.routeId);
-    const vehicle = route ? `el ${MODE_META[route.mode].label.toLowerCase()} ${route.shortName}` : "el primer tramo";
+    const vehicle = route ? `el ${MODE_META[route.mode].label.toLowerCase()} ${lineCode(route)}` : "el primer tramo";
     const at = formatClock(result.dayStart + leg.depart * 1000, timeZone);
     return `El viaje ${days[i] === "next" ? "empieza" : "sigue"} ${when}: ${vehicle} sale a las ${at}.`;
   });

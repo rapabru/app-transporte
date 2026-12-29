@@ -1,23 +1,12 @@
 import { repairAccents } from "@/lib/text/accents";
 import type { RegionConnector } from "../types";
+import { fixBusName } from "./stop-names";
 
 // Open data of the City of Buenos Aires (data.buenosaires.gob.ar). Every feed is old
 // (colectivos: 28/09-31/12/2019, trenes: 01/02-30/04/2020, subte: until 31/12/2021), so their
 // week pattern is projected onto today's dates and the app flags the timetable as approximate.
 const CDN = "https://cdn.buenosaires.gob.ar/datosabiertos/datasets";
 const PORTAL = `${CDN}/transporte-y-obras-publicas`;
-
-/**
- * The bus feed lost its non-ASCII letters to "?": "SAENZ PE?A", "1? DE AGOSTO", "PABELL?N".
- * Between letters it is always an Ñ, after a digit an ordinal º, and PABELLÓN is the one
- * accented exception (checked against every name in the 2019 feed).
- */
-export function fixCabaBusStopName(name: string): string {
-  return name
-    .replace(/PABELL\?N/g, "PABELLÓN")
-    .replace(/(?<=[A-Za-z])\?(?=[A-Za-z])/g, "Ñ")
-    .replace(/(?<=\d)\?/g, "º");
-}
 
 export const amba: RegionConnector = {
   id: "amba",
@@ -31,7 +20,7 @@ export const amba: RegionConnector = {
       download: `${PORTAL}/colectivos-gtfs/colectivos-gtfs.zip`,
       upstream: "https://data.buenosaires.gob.ar/dataset/colectivos-gtfs",
       expiredCalendar: "project",
-      fixName: fixCabaBusStopName,
+      fixName: fixBusName,
     },
     {
       id: "trenes",

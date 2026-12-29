@@ -28,9 +28,9 @@ const journey = (...legs: Leg[]): Journey => ({
 });
 
 const routes = new Map([
-  ["roca", { mode: "tren" as const, shortName: "Roca" }],
-  ["c", { mode: "subte" as const, shortName: "C" }],
-  ["60", { mode: "colectivo" as const, shortName: "60" }],
+  ["roca", { mode: "tren" as const, shortName: "Roca", longName: "" }],
+  ["c", { mode: "subte" as const, shortName: "C", longName: "" }],
+  ["60", { mode: "colectivo" as const, shortName: "60", longName: "" }],
 ]);
 
 // The 22:17 Roca and Thursday's first C, and Thursday's 04:23 Roca and the 05:42 C.

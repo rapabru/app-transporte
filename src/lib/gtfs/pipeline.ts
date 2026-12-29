@@ -8,6 +8,7 @@ import { join } from "node:path";
 import type { RegionConnector, StaticFeed } from "@/lib/connectors/types";
 import { splitShapes } from "@/lib/map/route-lines";
 import { encodeNetwork, encodeShapes } from "@/lib/model/network-file";
+import { lineDestinations } from "@/lib/lines/destinations";
 import { LineStopsBuilder } from "@/lib/lines/line-stops";
 import type { NetworkValidity, RegionId } from "@/lib/model/types";
 import { serializeRoutingBundle } from "@/lib/routing/build";
@@ -115,7 +116,33 @@ class FileSink {
   }
 }
 
-/** Streams one feed's files into a FeedBuilder, in dependency order. */
+interface FeedTarget {
+  connector: RegionConnector;
+  feed: StaticFeed;
+  timetable?: Timetable;
+}
+
+/** Streams the files of a feed's directory into one FeedBuilder per target, in dependency order. */
+async function loadFeedInto(targets: FeedTarget[], dir: string, onProgress?: ProgressHandler, today?: string): Promise<FeedData[]> {
+  const builders = targets.map(({ connector, feed, timetable }) => new FeedBuilder(connector, feed, timetable, today));
+  const label = targets.map(({ connector, feed }) => `${connector.id}/${feed.id}`).join(" y ");
+  for (const file of GTFS_FILES) {
+    const path = join(dir, `${file}.txt`);
+    if (existsSync(path)) {
+      const started = performance.now();
+      const handlers = builders.map((builder) => builder.handlerFor(file));
+      let rows = 0;
+      await forEachCsvRecordInFile(path, (row) => {
+        rows++;
+        for (const handle of handlers) handle(row);
+      });
+      onProgress?.(`${label}: ${file}.txt, ${count(rows)} filas en ${seconds(started)} s`, rows);
+    }
+    for (const builder of builders) builder.endFile(file);
+  }
+  return builders.map((builder) => builder.finish());
+}
+
 export async function loadFeedDir(
   connector: RegionConnector,
   feed: StaticFeed,
@@ -124,41 +151,59 @@ export async function loadFeedDir(
   onProgress?: ProgressHandler,
   today?: string,
 ): Promise<FeedData> {
-  const builder = new FeedBuilder(connector, feed, timetable, today);
-  for (const file of GTFS_FILES) {
-    const path = join(dir, `${file}.txt`);
-    if (existsSync(path)) {
-      const started = performance.now();
-      const handle = builder.handlerFor(file);
-      let rows = 0;
-      await forEachCsvRecordInFile(path, (row) => {
-        rows++;
-        handle(row);
-      });
-      onProgress?.(`${connector.id}/${feed.id}: ${file}.txt, ${count(rows)} filas en ${seconds(started)} s`, rows);
+  return (await loadFeedInto([{ connector, feed, timetable }], dir, onProgress, today))[0];
+}
+
+export interface LoadedRegion {
+  connector: RegionConnector;
+  timetable: Timetable;
+  feeds: FeedData[];
+}
+
+/**
+ * Reads every feed of `connectors`. A directory that several of them take next is read once for all:
+ * La Plata's lines come out of the 29 million rows of the AMBA buses. Each region still gets its feeds in its own order.
+ */
+export async function loadRegions(
+  connectors: RegionConnector[],
+  { gtfsRoot, onProgress, today }: Pick<IngestOptions, "gtfsRoot" | "onProgress" | "today">,
+): Promise<LoadedRegion[]> {
+  const regions = connectors.map((connector): LoadedRegion => ({ connector, timetable: new Timetable(), feeds: [] }));
+  const nextFeed = ({ connector, feeds }: LoadedRegion): StaticFeed | undefined => connector.feeds[feeds.length];
+  for (const region of regions) {
+    const { connector } = region;
+    if (connector.feeds.length === 0) throw new Error(`[${connector.id}] no hay feeds para ingerir (ver selectFeeds)`);
+    for (let feed = nextFeed(region); feed; feed = nextFeed(region)) {
+      const dir = join(gtfsRoot, feed.dir);
+      if (!existsSync(dir)) {
+        const hint = feed.download ? "npm run gtfs:fetch" : "npm run gtfs:sample";
+        throw new Error(`[${connector.id}/${feed.id}] no se encontró ${dir}; ejecutá ${hint}`);
+      }
+      const together = regions.filter((other) => nextFeed(other)?.dir === feed!.dir);
+      const targets = together.map((other) => ({ connector: other.connector, feed: nextFeed(other)!, timetable: other.timetable }));
+      const loaded = await loadFeedInto(targets, dir, onProgress, today);
+      together.forEach((other, i) => other.feeds.push(loaded[i]));
     }
-    builder.endFile(file);
   }
-  return builder.finish();
+  return regions;
 }
 
 /** Ingests every feed in `connector.feeds` and replaces `<outRoot>/<region>/`. */
 export async function ingestRegion(connector: RegionConnector, options: IngestOptions): Promise<RegionReport> {
-  const { gtfsRoot, outRoot, onProgress, today, sample, departures: writeDepartures = true } = options;
-  if (connector.feeds.length === 0) throw new Error(`[${connector.id}] no hay feeds para ingerir (ver selectFeeds)`);
-  const timetable = new Timetable();
-  const feeds: FeedData[] = [];
-  for (const feed of connector.feeds) {
-    const dir = join(gtfsRoot, feed.dir);
-    if (!existsSync(dir)) {
-      const hint = feed.download ? "npm run gtfs:fetch" : "npm run gtfs:sample";
-      throw new Error(`[${connector.id}/${feed.id}] no se encontró ${dir}; ejecutá ${hint}`);
-    }
-    feeds.push(await loadFeedDir(connector, feed, dir, timetable, onProgress, today));
-  }
+  return writeRegion((await loadRegions([connector], options))[0], options);
+}
+
+/** Replaces `<outRoot>/<region>/` with what was loaded. */
+export function writeRegion({ connector, timetable, feeds }: LoadedRegion, options: Omit<IngestOptions, "gtfsRoot" | "today">): RegionReport {
+  const { outRoot, onProgress, sample, departures: writeDepartures = true } = options;
 
   const { bundle } = mergeFeedData(connector.id, feeds);
   if (sample) bundle.sample = true;
+  const destinations = lineDestinations(timetable, bundle.routes, bundle.stops);
+  for (const route of bundle.routes) {
+    const shown = destinations.get(route.id);
+    if (shown) route.destinations = shown;
+  }
   const outDir = join(outRoot, connector.id);
   rmSync(outDir, { recursive: true, force: true });
   mkdirSync(writeDepartures ? join(outDir, "departures") : outDir, { recursive: true });

@@ -1,12 +1,15 @@
 // The subway entrances on the map: a sign of the line's colour (see entrance-icon.ts).
 
-import type { ExpressionSpecification, LayerSpecification } from "maplibre-gl";
+import type { ExpressionSpecification, FilterSpecification, LayerSpecification } from "maplibre-gl";
 import type { Entrance } from "@/lib/entrances/entrances";
 import type { Route } from "@/lib/model/types";
 import { signName } from "./entrance-icon";
 
 export const ENTRANCES_SOURCE = "entrances";
+/** One for each station and line. */
 export const ENTRANCES_MIN_ZOOM = 15;
+/** Every one. Any further out the signs cover each other: at 16, 296 of the 379 touch another one; at 17, 51. */
+export const ENTRANCES_ALL_ZOOM = 17;
 /** Loaded a little before they show, so they are there on arrival. */
 export const ENTRANCES_LOAD_ZOOM = 14.5;
 /** Where the switch keeps on this device that they are shown. */
@@ -38,20 +41,42 @@ export function entranceLook(line: Pick<Route, "color" | "textColor"> | undefine
 
 const signOf = (line: string, { color, text, ring }: EntranceLook) => signName(line, color, text, ring);
 
+/** The entrance that stands for each station and line: the most central of those that let people in, if there are any. */
+export function mainEntrances(entrances: Entrance[]): Set<string> {
+  const stations = new Map<string, Entrance[]>();
+  for (const e of entrances) {
+    const key = `${e.line}|${e.station}`;
+    stations.set(key, [...(stations.get(key) ?? []), e]);
+  }
+  return new Set([...stations.values()].map((all) => {
+    const usable = all.filter((e) => !e.exitOnly && !e.closed);
+    const mean = (of: "lon" | "lat") => all.reduce((sum, e) => sum + e[of], 0) / all.length;
+    const [lon, lat] = [mean("lon"), mean("lat")];
+    const away = (e: Entrance) => Math.hypot((e.lon - lon) * 0.82, e.lat - lat);
+    return (usable.length > 0 ? usable : all).reduce((best, e) => (away(e) < away(best) ? e : best)).id;
+  }));
+}
+
+/** The chosen one shows at any zoom that shows some. */
+export const entrancesFilter = (chosen: string): FilterSpecification => [
+  "any", [">=", ["zoom"], ENTRANCES_ALL_ZOOM], ["==", ["get", "main"], true], ["==", ["get", "id"], chosen],
+];
+
 export function entrancesGeoJson(entrances: Entrance[], routes: Route[]): GeoJSON.FeatureCollection {
   const lines = new Map(routes.filter((r) => r.mode === "subte").map((r) => [r.shortName, r]));
+  const main = mainEntrances(entrances);
   const isFaded = (e: Entrance) => !!(e.exitOnly || e.closed);
   return {
     type: "FeatureCollection",
     features: [...entrances].sort((a, b) => Number(isFaded(b)) - Number(isFaded(a))).map((e, order) => ({
       type: "Feature",
-      properties: { id: e.id, order, sign: signOf(e.line, entranceLook(lines.get(e.line), isFaded(e))) },
+      properties: { id: e.id, order, main: main.has(e.id), sign: signOf(e.line, entranceLook(lines.get(e.line), isFaded(e))) },
       geometry: { type: "Point", coordinates: [e.lon, e.lat] },
     })),
   };
 }
 
-const byZoom = (near: number, close: number): ExpressionSpecification => ["interpolate", ["linear"], ["zoom"], 15, near, 17, close];
+const byZoom = (near: number, close: number): ExpressionSpecification => ["interpolate", ["linear"], ["zoom"], ENTRANCES_ALL_ZOOM, near, ENTRANCES_ALL_ZOOM + 2, close];
 
 /** From the bottom up. Hidden until there is something to show: a source in use puts its credit on the map. */
 export function entranceLayers(): LayerSpecification[] {
@@ -69,6 +94,7 @@ export function entranceLayers(): LayerSpecification[] {
       ...common,
       id: "entrances",
       type: "symbol",
+      filter: entrancesFilter(""),
       layout: {
         visibility: "none",
         "icon-image": ["get", "sign"],

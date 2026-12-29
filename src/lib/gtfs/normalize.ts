@@ -207,6 +207,11 @@ export class FeedBuilder {
   private readonly routes: Route[] = [];
   private readonly routeModes: Mode[] = [];
   private readonly routeIndex = new Map<string, number>();
+  /** Raw ids that StaticFeed.includeRoute left out: skipping them is not a fault of the feed to warn about. */
+  private readonly otherRoutes = new Set<string>();
+  private readonly otherTrips = new Set<string>();
+  /** Raw ids of the shapes its trips run on; only filled when some routes are left out. */
+  private readonly usedShapes = new Set<string>();
 
   /** Raw trip_id -> index in the timetable. */
   private readonly tripIndex = new Map<string, number>();
@@ -310,6 +315,10 @@ export class FeedBuilder {
   private addRoute(r: Record<string, string>): void {
     this.rowsSeen.routes++;
     const raw = r as unknown as RawRoute;
+    if (this.feed.includeRoute && !this.feed.includeRoute(raw)) {
+      this.otherRoutes.add(r.route_id);
+      return;
+    }
     const gtfsType = Number(r.route_type);
     const mode = this.connector.classifyRoute?.(raw) ?? defaultMode(gtfsType);
     // A train with no colour in the feed would be drawn the same grey as the buses.
@@ -361,9 +370,11 @@ export class FeedBuilder {
     // leaving dangling route ids in stops and departures.
     const route = this.routeIndex.get(t.route_id);
     if (route === undefined) {
-      this.stats.tripsWithoutRoute++;
+      if (this.otherRoutes.has(t.route_id)) this.otherTrips.add(t.trip_id);
+      else this.stats.tripsWithoutRoute++;
       return;
     }
+    if (t.shape_id && this.otherRoutes.size > 0) this.usedShapes.add(t.shape_id);
     const index = this.timetable.addTrip({
       id: this.id(t.trip_id),
       routeId: this.id(t.route_id),
@@ -378,6 +389,7 @@ export class FeedBuilder {
 
   private addFrequency(f: Record<string, string>): void {
     this.rowsSeen.frequencies++;
+    if (this.otherTrips.has(f.trip_id)) return;
     const trip = this.tripIndex.get(f.trip_id);
     const start = parseGtfsTime(f.start_time);
     const end = parseGtfsTime(f.end_time);
@@ -427,7 +439,7 @@ export class FeedBuilder {
     if (!(departure <= MAX_COLUMN_VALUE)) return;
     const trip = this.tripIndex.get(st.trip_id);
     if (trip === undefined) {
-      this.stats.stopTimesWithoutTrip++;
+      if (!this.otherTrips.has(st.trip_id)) this.stats.stopTimesWithoutTrip++;
       return;
     }
     const sequence = parseInteger(st.stop_sequence);
@@ -479,6 +491,7 @@ export class FeedBuilder {
 
   private addShapePoint(r: Record<string, string>): void {
     this.rowsSeen.shapes++;
+    if (this.otherRoutes.size > 0 && !this.usedShapes.has(r.shape_id)) return;
     const lat = parseCoordinate(r.shape_pt_lat, 90);
     const lon = parseCoordinate(r.shape_pt_lon, 180);
     const seq = parseDecimal(r.shape_pt_sequence);
@@ -551,7 +564,7 @@ export class FeedBuilder {
     describeStats(this.stats, this.warnings);
 
     return {
-      agencies: this.agencies,
+      agencies: this.otherRoutes.size > 0 ? this.agencies.filter((a) => this.routes.some((r) => r.agencyId === a.id)) : this.agencies,
       routes: this.routes,
       stops,
       shapes,

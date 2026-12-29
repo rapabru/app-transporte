@@ -2,14 +2,11 @@
 // ("C. Pellegrini", "Carlos Pellegrini"), so they are matched by line and by distance.
 
 import type { Route, Stop } from "@/lib/model/types";
+import { metersBetween as meters } from "@/lib/nearby/nearby";
 import type { Entrance } from "./entrances";
 
 /** The farthest entrance is 186 m from its station, and the next station of its line is 420 m away or more. */
 const MAX_METERS = 300;
-
-type Place = Pick<Stop, "lon" | "lat">;
-const meters = (a: Place, b: Place) =>
-  Math.hypot((a.lon - b.lon) * 111_320 * Math.cos((a.lat * Math.PI) / 180), (a.lat - b.lat) * 111_320);
 
 function linesOf(stop: Stop, routes: Route[]): Set<string> {
   return new Set(routes.filter((r) => r.mode === "subte" && stop.routeIds.includes(r.id)).map((r) => r.shortName));

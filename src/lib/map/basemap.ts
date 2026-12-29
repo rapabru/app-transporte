@@ -39,7 +39,7 @@ export function basemapStyle(mapUrl: string, origin: string, name: BasemapName =
         type: "vector",
         url: `pmtiles://${mapUrl}`,
         attribution:
-          '<a href="https://protomaps.com" target="_blank">Protomaps</a> <a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap</a>',
+          '<a href="https://protomaps.com" target="_blank">Protomaps</a> <a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap</a> <a href="/licencias.txt" target="_blank">Licencias</a>',
       },
     },
     layers: themeLayers(BASEMAP_THEMES[name]),

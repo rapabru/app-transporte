@@ -2,6 +2,7 @@
 
 import { TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
+import { CONNECTORS } from "@/lib/connectors";
 import type { NetworkBundle } from "@/lib/model/types";
 import { DEFAULT_TIMEZONE, describeValidity, todayInZone } from "@/lib/pwa/validity";
 
@@ -15,14 +16,16 @@ function useNow(intervalMs = 60_000) {
   return now;
 }
 
-/** Warns when the loaded timetable has expired, has not started yet or has an unknown validity. */
+/** Warns when the loaded timetable has expired, has not started yet or has an unknown validity, and about the lines it lacks. */
 export default function FeedValidityBanner({ bundle }: { bundle: NetworkBundle | undefined }) {
   const now = useNow();
   if (!bundle) return null;
 
   // Service days belong to the agency's zone, not to wherever the device happens to be.
   const timeZone = bundle.agencies[0]?.timezone ?? DEFAULT_TIMEZONE;
-  const message = describeValidity(bundle.validity, todayInZone(now, timeZone));
+  const message = [describeValidity(bundle.validity, todayInZone(now, timeZone)), !bundle.sample && CONNECTORS[bundle.region].coverageNote]
+    .filter(Boolean)
+    .join(" ");
   if (!message) return null;
 
   return (

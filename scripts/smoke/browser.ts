@@ -71,7 +71,7 @@ export class Browser {
   readonly requests: string[] = [];
   /** Workers of the page, the service worker included. */
   private readonly workers = new Set<string>();
-  private answers: (method: string, url: string) => { status: number; body: unknown } = () => ({ status: 500, body: {} });
+  private answers: (method: string, url: string) => { status: number; body: unknown } | null = () => ({ status: 500, body: {} });
   private nextId = 0;
   private readonly pending = new Map<number, (m: CdpMessage) => void>();
 
@@ -134,7 +134,9 @@ export class Browser {
       if (type === "error") this.errors.push(args.map((a) => a.description ?? String(a.value)).join(" "));
     } else if (message.method === "Fetch.requestPaused") {
       const { requestId, request } = params as { requestId: string; request: { url: string; method: string } };
-      const { status, body } = this.answers(request.method, request.url);
+      const answer = this.answers(request.method, request.url);
+      if (!answer) return;
+      const { status, body } = answer;
       void this.send("Fetch.fulfillRequest", {
         requestId,
         responseCode: status,
@@ -178,7 +180,7 @@ export class Browser {
     else await this.send("Emulation.clearDeviceMetricsOverride");
   }
 
-  /** Answers the requests that match `pattern` in the server's place: this one has no database. */
+  /** Answers the requests that match `pattern` in the server's place: this one has no database. With null, they wait forever. */
   async answer(pattern: string, answers: Browser["answers"]) {
     this.answers = answers;
     await this.send("Fetch.enable", { patterns: [{ urlPattern: pattern }] });
@@ -196,6 +198,13 @@ export class Browser {
   /** What has the focus: its text or, without any, its label. */
   focused(): Promise<string> {
     return this.eval<string>(`(() => { const e = document.activeElement; return e === document.body ? "" : (e.innerText?.replace(/\\s+/g, " ").trim() || e.ariaLabel || e.tagName); })()`);
+  }
+
+  /** Puts the device somewhere; null is a rider who says no. */
+  async locate(at: { lat: number; lon: number; accuracy?: number } | null) {
+    const { origin } = new URL(await this.eval<string>("location.href"));
+    await this.send("Browser.setPermission", { origin, permission: { name: "geolocation" }, setting: at ? "granted" : "denied" });
+    if (at) await this.send("Emulation.setGeolocationOverride", { latitude: at.lat, longitude: at.lon, accuracy: at.accuracy ?? 20 });
   }
 
   /** Presses Tab until the focus is on something that matches. */

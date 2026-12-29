@@ -1,8 +1,13 @@
 import { create } from "zustand";
 import type { Mode, RegionId } from "@/lib/model/types";
+import type { Position } from "@/lib/nearby/position";
 import type { Journey } from "@/lib/routing/types";
 
-export type Selection = { kind: "stop" | "route" | "entrance"; id: string } | null;
+export type Selection =
+  | { kind: "stop" | "route" | "entrance"; id: string }
+  /** The stops around the rider. The position lives only as long as this is open; null until the device gives it. */
+  | { kind: "nearby"; at: Position | null }
+  | null;
 
 export interface PlanState {
   from: string | null;

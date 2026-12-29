@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { Entrance } from "@/lib/entrances/entrances";
 import type { Route } from "@/lib/model/types";
 import { SIGN } from "./entrance-icon";
-import { ENTRANCES_LOAD_ZOOM, ENTRANCES_MIN_ZOOM, ENTRANCES_SOURCE, entranceLayers, entrancesGeoJson } from "./entrance-layer";
+import { ENTRANCES_LOAD_ZOOM, ENTRANCES_MIN_ZOOM, ENTRANCES_SOURCE, entranceLayers, entrancesGeoJson, mainEntrances } from "./entrance-layer";
 
 const entrance = (more: Partial<Entrance>): Entrance => ({
   id: "1", line: "C", station: "Retiro", to: "a Constitución", address: "Ramos Mejía 1300", neighborhood: "Retiro", lon: -58.37, lat: -34.59, ...more,
@@ -15,7 +15,7 @@ const properties = (more: Partial<Entrance>) => entrancesGeoJson([entrance(more)
 
 describe("entrancesGeoJson", () => {
   it("takes the colours of the subway line, not of a bus with the same name", () => {
-    expect(properties({})).toEqual({ id: "1", order: 0, sign: "boca|C|#0000FF|#FFFFFF|#0f172a" });
+    expect(properties({})).toEqual({ id: "1", order: 0, main: true, sign: "boca|C|#0000FF|#FFFFFF|#0f172a" });
   });
 
   it("fades what nobody can go in by", () => {
@@ -30,6 +30,16 @@ describe("entrancesGeoJson", () => {
 
   it("still draws a line that the network does not have", () => {
     expect(properties({ line: "F" })).toMatchObject({ sign: "boca|F|#475569|#ffffff|#0f172a" });
+  });
+});
+
+describe("mainEntrances", () => {
+  it("takes the most central one of each station and line that lets people in", () => {
+    const all = [
+      entrance({ id: "north", lat: -34.58 }), entrance({ id: "middle", lat: -34.591 }), entrance({ id: "south", lat: -34.6 }),
+      entrance({ id: "exit", lat: -34.59, exitOnly: true }), entrance({ id: "other line", line: "E" }), entrance({ id: "closed", station: "Otra", closed: true }),
+    ];
+    expect([...mainEntrances(all)]).toEqual(["middle", "other line", "closed"]);
   });
 });
 
@@ -53,6 +63,6 @@ describe("entranceLayers", () => {
     const layout = layers.find((l) => l.id === "entrances")!.layout as { "icon-size": never };
     const size = createPropertyExpression(layout["icon-size"], "icon-size", latest.layout_symbol["icon-size"] as never);
     if (size.result !== "success") throw new Error("icon-size");
-    expect(size.value.evaluate({ zoom: 15 }) * Math.min(SIGN.width, SIGN.height)).toBeGreaterThanOrEqual(24);
+    expect(size.value.evaluate({ zoom: ENTRANCES_MIN_ZOOM }) * Math.min(SIGN.width, SIGN.height)).toBeGreaterThanOrEqual(24);
   });
 });

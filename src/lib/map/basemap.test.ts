@@ -15,6 +15,12 @@ describe("basemapStyle", () => {
     expect(JSON.stringify(style.sources)).toContain("openstreetmap.org/copyright");
   });
 
+  it("links to the licences of what it is made of", () => {
+    expect(JSON.stringify(style.sources)).toContain("/licencias.txt");
+    const licences = readFileSync(publicFile("https://app.test/licencias.txt"), "utf8");
+    for (const what of ["OpenStreetMap", "ESA WorldCover", "CC BY 4.0", "Copyright (c) 2017 Mapzen", "Protomaps LLC", "OFL.txt"]) expect(licences).toContain(what);
+  });
+
   it("asks for names in Spanish first", () => {
     const names = style.layers.filter((l) => l.type === "symbol" && JSON.stringify(l.layout?.["text-field"] ?? "").includes("name"));
     expect(names.length).toBeGreaterThan(5);

@@ -1,3 +1,4 @@
+import { PATIENCE_MS } from "../../src/lib/data/json";
 import { BASEMAP_THEMES, DEFAULT_BASEMAP } from "../../src/lib/map/basemap-themes";
 import { Browser, check, sleep, SOFTWARE_WEBGL2, until } from "./browser";
 import { click, CONSTITUCION, DEPARTURES_URL, FILES_URL, LA_PLATA, planTrip, REAL_FEED, RETIRO_C, search, step, TRIP_DRAWN } from "./steps";
@@ -79,7 +80,7 @@ export async function basemapChecks(url: string) {
         check(!(await openStop("La Plata", LA_PLATA)).includes("No se pudieron cargar"), "no cargó los horarios");
         check(asked(`${FILES_URL}/data/amba/departures/`) > 0, "no le pidió los horarios al Worker");
         check(!browser.requests.some((r) => r.startsWith(url) && r.includes("/departures/")), "le pidió los horarios a la app");
-        if (REAL_FEED) check((await openStop("somellera 533", /^SOMELLERA 533/i)).includes("es el final del recorrido"), "una parada sin archivo no lo dice");
+        if (REAL_FEED) check((await openStop("somellera 533", /^Somellera 533/)).includes("es el final del recorrido"), "una parada sin archivo no lo dice");
       });
     } else {
       await step(browser, "horarios con dos direcciones: usa la primera y, si no responde, la otra", async () => {
@@ -91,7 +92,21 @@ export async function basemapChecks(url: string) {
         check(asked(`${FILES_URL}/data/`) === 1, "no le pidió los horarios a la otra");
         await browser.send("Network.setBlockedURLs", { urls: [`${DEPARTURES_URL}/*`, `${FILES_URL}/data/*`] });
         check((await openStop("Retiro", RETIRO_C)).includes("No se pudieron cargar los horarios"), "sin ninguna de las dos no avisa");
+        await browser.send("Network.setBlockedURLs", { urls: [] });
         ignoreBlocked();
+      });
+      await step(browser, "horarios con dos direcciones: si la primera se queda colgada, usa la otra", async () => {
+        await browser.open(url);
+        browser.requests.length = 0;
+        await browser.answer(`${DEPARTURES_URL}/*`, () => null);
+        const start = Date.now();
+        check(!(await openStop("La Plata", LA_PLATA)).includes("No se pudieron cargar"), "no cargó los horarios");
+        const waited = Date.now() - start;
+        check(asked(DEPARTURES_URL!) === 1 && asked(`${FILES_URL}/data/`) === 1, "no le pidió a las dos, una vez a cada una");
+        check(waited >= PATIENCE_MS, `no esperó a la primera: ${waited} ms`);
+        await browser.send("Fetch.disable");
+        ignoreBlocked();
+        return `horarios a los ${(waited / 1000).toFixed(1)} s`;
       });
     }
     await step(browser, "mapa propio cortado a mitad de uso: sigue el público, con el viaje dibujado", async () => {
