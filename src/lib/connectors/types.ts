@@ -17,6 +17,8 @@ export interface StaticFeed {
    * Without it an expired feed simply has no service today.
    */
   expiredCalendar?: "project";
+  /** The feed only knows which stops each line makes, in order: its times mean nothing. The region goes without a timetable. */
+  noTimetable?: true;
   /** The lines to take from a feed that covers more than the region. Everything only the others use is left out too. */
   includeRoute?(route: RawRoute): boolean;
   /** Repairs the names of stops and lines that the feed got wrong (lost characters or accents, for instance). */

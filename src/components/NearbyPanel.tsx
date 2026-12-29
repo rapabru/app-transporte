@@ -142,17 +142,19 @@ function Panel({ bundle }: { bundle: NetworkBundle }) {
                     {lines.length > CHIPS && <span className="text-xs text-slate-600">y {lines.length - CHIPS} más</span>}
                   </span>
                 </button>
-                <button
-                  onClick={() => {
-                    setPlanStop("from", stop.id);
-                    // Closed, the search is at hand to choose where to go.
-                    select(null);
-                  }}
-                  aria-label={`Salir de acá: ${stop.name}`}
-                  className="shrink-0 rounded-lg bg-slate-100 px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-200"
-                >
-                  Salir de acá
-                </button>
+                {!bundle.noTimetable && (
+                  <button
+                    onClick={() => {
+                      setPlanStop("from", stop.id);
+                      // Closed, the search is at hand to choose where to go.
+                      select(null);
+                    }}
+                    aria-label={`Salir de acá: ${stop.name}`}
+                    className="shrink-0 rounded-lg bg-slate-100 px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-200"
+                  >
+                    Salir de acá
+                  </button>
+                )}
               </li>
             );
           })}

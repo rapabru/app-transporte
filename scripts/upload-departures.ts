@@ -168,12 +168,13 @@ async function main() {
 
   for (const region of regions) {
     const dir = join(dataRoot, region, "departures");
-    if (!existsSync(dir)) {
+    const network = JSON.parse(readFileSync(join(dataRoot, region, "network.json"), "utf8")) as { sample?: boolean; noTimetable?: boolean };
+    if (!existsSync(dir) && !network.noTimetable) {
       throw new Error(`public/data/${region} no tiene departures/: corré npm run gtfs:ingest (sin --build)`);
     }
-    const network = JSON.parse(readFileSync(join(dataRoot, region, "network.json"), "utf8")) as { sample?: boolean };
     const local: Manifest = { version: 1, files: {} };
-    for (const name of readdirSync(dir)) {
+    // Without a timetable there is nothing to upload, but what it had before still has to go.
+    for (const name of network.noTimetable ? [] : readdirSync(dir)) {
       if (!name.endsWith(".json")) continue;
       local.files[name] = createHash("sha1").update(readFileSync(join(dir, name))).digest("hex").slice(0, 16);
     }

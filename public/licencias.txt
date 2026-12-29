@@ -9,6 +9,8 @@ El archivo del mapa también trae:
   © ESA WorldCover project / Contains modified Copernicus Sentinel data processed by ESA WorldCover consortium
   https://esa-worldcover.org - https://creativecommons.org/licenses/by/4.0/
 
+Recorridos y paradas de Córdoba: © colaboradores de OpenStreetMap, con licencia ODbL 1.0.
+
 Bocas de subte: Gobierno de la Ciudad de Buenos Aires, con licencia CC BY 2.5 AR. Se corrigieron los nombres.
 https://data.buenosaires.gob.ar/dataset/bocas-subte - https://creativecommons.org/licenses/by/2.5/ar/
 

@@ -23,7 +23,7 @@ export default function FeedValidityBanner({ bundle }: { bundle: NetworkBundle |
 
   // Service days belong to the agency's zone, not to wherever the device happens to be.
   const timeZone = bundle.agencies[0]?.timezone ?? DEFAULT_TIMEZONE;
-  const message = [describeValidity(bundle.validity, todayInZone(now, timeZone)), !bundle.sample && CONNECTORS[bundle.region].coverageNote]
+  const message = [!bundle.noTimetable && describeValidity(bundle.validity, todayInZone(now, timeZone)), !bundle.sample && CONNECTORS[bundle.region].coverageNote]
     .filter(Boolean)
     .join(" ");
   if (!message) return null;

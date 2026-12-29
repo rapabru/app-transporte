@@ -162,6 +162,9 @@ Decisiones:
   Plata, Berisso y Ensenada y los dos del Roca. Lo que usan solo las otras líneas no entra. No hay una descarga aparte: con
   los feeds de AMBA bajados ya usa los reales. El 195 va como interurbano. Faltan la 508, la 518 y casi toda la Este, y la 129
   termina en Florencio Varela en ese feed, así que queda afuera; la app avisa lo que falta (`coverageNote`).
+- **Córdoba, sin horarios** (`noTimetable`): no hay un GTFS público de la ciudad. `npm run cordoba:build` baja de OpenStreetMap (ODbL)
+  sus 72 líneas y 5.115 paradas a `data/gtfs/cordoba/osm`; la app muestra recorridos y paradas, dice que no hay horarios y apaga el
+  planificador en esa región. Esa carpeta se versiona, así el build no depende de que OpenStreetMap responda: para actualizarla, correr el comando y commitear.
 - **Reales o de ejemplo:** una región usa sus feeds reales solo si están todos bajados (nunca mezcla);
   si no, los de ejemplo, y `network.json` lleva `sample: true` para que la app lo diga.
 - **`frequencies.txt`:** un viaje con frecuencias se repite desde `start_time`, cada `headway_secs`, mientras
