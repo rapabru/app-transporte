@@ -145,7 +145,7 @@ Decisiones:
   repite su semana tipo en todas las fechas. Un service_id pertenece a un día de la semana si corre en al
   menos la mitad de esas fechas (se mira el último año del calendario, que es lo que informa `projectedFrom`). Los de fechas sueltas, como el
   servicio de feriados de los colectivos, se descartan y se avisa. La vigencia queda `assumed` con
-  `projectedFrom`, y la app muestra "Horarios de referencia (… a …). Pueden no coincidir con los actuales.".
+  `projectedFrom`, y la app muestra "Horarios de referencia (… a …). Pueden no coincidir con los actuales".
 - **Feriados:** un calendario proyectado no sabe nada de los feriados de este año. En un feriado nacional
   argentino corren los servicios de su patrón del domingo, como el "domingos y feriados" de las líneas
   del AMBA, y el aviso lo dice. Los feeds vigentes no se tocan: traen sus feriados en `calendar_dates`.
