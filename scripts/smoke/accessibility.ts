@@ -258,6 +258,14 @@ async function keyboardChecks(url: string) {
       await until("abre la parada", async () => (await text()).includes("PRÓXIMAS SALIDAS"));
       await browser.press("Escape");
       await focusIs(SEARCH, "al cerrar la parada");
+      await browser.tabTo(/^Paradas cerca de mí$/);
+      await browser.press("Enter");
+      await until("lista las paradas", () => browser.eval<boolean>(`!!document.querySelector("section li button")`));
+      await browser.tabTo(/^Salir de acá$/);
+      await browser.press("Enter");
+      await until("pide el destino", async () => (await text()).includes("Cómo llegar. Elegí el destino"));
+      await focusIs(SEARCH, "al elegir el origen");
+      await browser.press("Escape");
     });
     await step(browser, "con el teclado solo: mandar un reporte, con un envío que falla", async () => {
       await find("La Plata", LA_PLATA);

@@ -43,7 +43,7 @@ export default function NearbyPanel({ bundle }: { bundle: NetworkBundle }) {
 }
 
 function Panel({ bundle }: { bundle: NetworkBundle }) {
-  const { selection, select, modes, setRegion } = useAppStore();
+  const { selection, select, modes, setRegion, setPlanStop } = useAppStore();
   const at = selection?.kind === "nearby" ? selection.at : null;
   const [problem, setProblem] = useState<PositionProblem | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -125,10 +125,10 @@ function Panel({ bundle }: { bundle: NetworkBundle }) {
               (r) => `${r.mode}|${r.shortName || r.longName}`,
             );
             return (
-              <li key={stop.id}>
+              <li key={stop.id} className="flex items-center gap-2">
                 <button
                   onClick={() => select({ kind: "stop", id: stop.id })}
-                  className="flex w-full flex-col gap-1 rounded-lg py-2 text-left hover:bg-slate-50"
+                  className="flex min-w-0 flex-1 flex-col gap-1 rounded-lg py-2 text-left hover:bg-slate-50"
                 >
                   <span className="flex w-full items-baseline justify-between gap-2 text-sm">
                     <span className="min-w-0 font-medium wrap-break-word">{stop.name}</span>
@@ -141,6 +141,17 @@ function Panel({ bundle }: { bundle: NetworkBundle }) {
                     ))}
                     {lines.length > CHIPS && <span className="text-xs text-slate-600">y {lines.length - CHIPS} más</span>}
                   </span>
+                </button>
+                <button
+                  onClick={() => {
+                    setPlanStop("from", stop.id);
+                    // Closed, the search is at hand to choose where to go.
+                    select(null);
+                  }}
+                  aria-label={`Salir de acá: ${stop.name}`}
+                  className="shrink-0 rounded-lg bg-slate-100 px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-200"
+                >
+                  Salir de acá
                 </button>
               </li>
             );
