@@ -41,11 +41,11 @@ describe("entranceLayers", () => {
     expect(validateStyleMin({ version: 8, sources: { [ENTRANCES_SOURCE]: source }, layers } as StyleSpecification)).toEqual([]);
   });
 
-  it("starts at zoom 15, hidden until the data is here, which is asked for a little before", () => {
+  it("starts at zoom 17, hidden until the data is here, which is asked for a little before", () => {
     for (const layer of layers) {
       expect(layer).toMatchObject({ minzoom: ENTRANCES_MIN_ZOOM, layout: { visibility: "none" } });
     }
-    expect(ENTRANCES_MIN_ZOOM).toBe(15);
+    expect(ENTRANCES_MIN_ZOOM).toBe(17);
     expect(ENTRANCES_LOAD_ZOOM).toBeLessThan(ENTRANCES_MIN_ZOOM);
   });
 
@@ -53,6 +53,6 @@ describe("entranceLayers", () => {
     const layout = layers.find((l) => l.id === "entrances")!.layout as { "icon-size": never };
     const size = createPropertyExpression(layout["icon-size"], "icon-size", latest.layout_symbol["icon-size"] as never);
     if (size.result !== "success") throw new Error("icon-size");
-    expect(size.value.evaluate({ zoom: 15 }) * Math.min(SIGN.width, SIGN.height)).toBeGreaterThanOrEqual(24);
+    expect(size.value.evaluate({ zoom: ENTRANCES_MIN_ZOOM }) * Math.min(SIGN.width, SIGN.height)).toBeGreaterThanOrEqual(24);
   });
 });

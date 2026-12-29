@@ -5,9 +5,9 @@ import { decodeNetwork, type NetworkFile } from "../../src/lib/model/network-fil
 import { Browser, check, sleep, SOFTWARE_WEBGL2, until } from "./browser";
 import { click, search, step } from "./steps";
 
-/** Pixels from one place to another on the map at zoom 15. */
-function pixelsAtZoom15(from: { lon: number; lat: number }, to: { lon: number; lat: number }) {
-  const world = 512 * 2 ** 15;
+/** Pixels from one place to another on the map at zoom 17. */
+function pixelsAtZoom17(from: { lon: number; lat: number }, to: { lon: number; lat: number }) {
+  const world = 512 * 2 ** 17;
   const x = (lon: number) => ((lon + 180) / 360) * world;
   const y = (lat: number) => ((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * world;
   return { x: x(to.lon) - x(from.lon), y: y(to.lat) - y(from.lat) };
@@ -76,10 +76,13 @@ export async function entranceChecks(url: string) {
       await browser.open(url);
       await until("sigue prendido al volver", async () => (await pressed()) === "true");
       await openStation();
-      // The flight to the station ends at zoom 14, one press away from the entrances.
+      // The flight to the station ends at zoom 14, three presses away from the entrances.
       await browser.mapStill();
       await browser.eval(`document.querySelector('section [aria-label="Cerrar"]').click()`);
-      await browser.eval(`document.querySelector('[aria-label="Acercar"]').click()`);
+      for (let i = 0; i < 3; i++) {
+        await browser.eval(`document.querySelector('[aria-label="Acercar"]').click()`);
+        await browser.mapStill();
+      }
       await until("avisa que fallaron, y ya no reintenta sola", async () => {
         if (!(await browser.text()).includes(FAILED)) return false;
         await sleep(2000);
@@ -95,7 +98,7 @@ export async function entranceChecks(url: string) {
     });
     await step(browser, "bocas de subte: tocar una en el mapa abre su panel", async () => {
       const middle = await browser.eval<{ x: number; y: number }>(`(() => { const r = document.querySelector(".maplibregl-canvas").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
-      const away = pixelsAtZoom15(station!, entrance!);
+      const away = pixelsAtZoom17(station!, entrance!);
       const at = { x: middle.x + away.x, y: middle.y + away.y, button: "left", clickCount: 1 };
       const text = await until("se abre el panel", async () => {
         await browser.send("Input.dispatchMouseEvent", { ...at, type: "mousePressed" });

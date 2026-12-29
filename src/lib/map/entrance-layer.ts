@@ -6,9 +6,10 @@ import type { Route } from "@/lib/model/types";
 import { signName } from "./entrance-icon";
 
 export const ENTRANCES_SOURCE = "entrances";
-export const ENTRANCES_MIN_ZOOM = 15;
+/** Any further out the signs cover each other: at 16, 296 of the 379 touch another one; at 17, 51. */
+export const ENTRANCES_MIN_ZOOM = 17;
 /** Loaded a little before they show, so they are there on arrival. */
-export const ENTRANCES_LOAD_ZOOM = 14.5;
+export const ENTRANCES_LOAD_ZOOM = 16.5;
 /** Where the switch keeps on this device that they are shown. */
 export const ENTRANCES_STORAGE_KEY = "mapa-bocas";
 export const ENTRANCES_CREDIT =
@@ -51,7 +52,7 @@ export function entrancesGeoJson(entrances: Entrance[], routes: Route[]): GeoJSO
   };
 }
 
-const byZoom = (near: number, close: number): ExpressionSpecification => ["interpolate", ["linear"], ["zoom"], 15, near, 17, close];
+const byZoom = (near: number, close: number): ExpressionSpecification => ["interpolate", ["linear"], ["zoom"], ENTRANCES_MIN_ZOOM, near, ENTRANCES_MIN_ZOOM + 2, close];
 
 /** From the bottom up. Hidden until there is something to show: a source in use puts its credit on the map. */
 export function entranceLayers(): LayerSpecification[] {

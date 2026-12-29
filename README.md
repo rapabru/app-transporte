@@ -118,9 +118,9 @@ Decisiones:
   dibujan una sola vez (en AMBA, 220 mil tramos de colectivo -> 61 mil).
 - **Opciones de viaje** (`JourneyCard.tsx`): cada una resume a qué hora salís y llegás, cuánto tarda, cuánto se camina
   y en qué líneas. La elegida se abre paso a paso, con hora y parada de cada tramo; sin mapa se abren todas.
-- **Bocas de subte:** el botón "Bocas de subte" (apagado al abrir; recuerda la elección) muestra desde zoom 15 las 379 de la Ciudad (dataset "Bocas de Subte", CC BY 2.5 AR) con el
+- **Bocas de subte:** el botón "Bocas de subte" (apagado al abrir; recuerda la elección) muestra desde zoom 17 (más lejos se tapan entre sí) las 379 de la Ciudad (dataset "Bocas de Subte", CC BY 2.5 AR) con el
   color y la letra de su línea, en un cartel con una escalera (`src/lib/map/entrance-icon.ts`) para que no se confundan con las paradas, que son círculos; las que son solo salida y la que figura cerrada van más claras. El archivo
-  (`public/bocas/subte.json`, 67 KB) se pide recién al llegar a zoom 14,5, y el crédito a la Ciudad aparece solo
+  (`public/bocas/subte.json`, 67 KB) se pide recién al llegar a zoom 16,5, y el crédito a la Ciudad aparece solo
   mientras la capa se ve. Una pestaña de medios que no incluye Subte las oculta.
   Al tocar una se abre su panel (`EntrancePanel.tsx`): línea, estación, hacia dónde van los trenes, dirección,
   con qué líneas combina, ascensor, escalera mecánica, rampa, salvaescaleras (hay uno solo) y si cierra el fin de semana. En el mapa solo se llega con puntero, así que
