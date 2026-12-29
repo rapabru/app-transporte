@@ -10,15 +10,15 @@ describe("describeValidity", () => {
 
   it("presents a projected timetable as a reference, with the dates it repeats", () => {
     expect(describeValidity(projected, "20261110")).toBe(
-      "Horarios de referencia: se repiten los de 28/09/2019 a 30/04/2020 según el día de la semana. " +
-        "Pueden no coincidir con el servicio actual.",
+      "Horarios de referencia (28/09/2019 a 30/04/2020). " +
+        "Pueden no coincidir con los actuales.",
     );
   });
 
   it("says that a projected timetable runs its Sunday on a national holiday", () => {
     expect(describeValidity(projected, "20261123")).toBe(
-      "Horarios de referencia: se repiten los de 28/09/2019 a 30/04/2020 según el día de la semana. " +
-        "Hoy es feriado: se usa el horario de domingo. Pueden no coincidir con el servicio actual.",
+      "Horarios de referencia (28/09/2019 a 30/04/2020). " +
+        "Hoy es feriado: se usa el horario de domingo. Pueden no coincidir con los actuales.",
     );
     expect(describeValidity(projected, "20261207")).toMatch(
       /Hoy es día no laborable con fines turísticos: se usa el horario de domingo\./,

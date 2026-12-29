@@ -94,7 +94,7 @@ export async function nearbyChecks(url: string) {
     await step(browser, "La Plata: avisa de qué año son los horarios y qué falta, y planea un viaje dentro de la ciudad", async () => {
       await browser.open(url);
       await chooseRegion(browser, "laplata");
-      await until("avisa", async () => /2019 a 30\/04\/2020.*Faltan la 129, la 508/.test(await text()));
+      await until("avisa", async () => /2019 a 30\/04\/2020\).*Faltan la 129, la 508/.test(await text()));
       check(!(await text()).includes("Datos de ejemplo"), "dice que son datos de ejemplo");
       await pickStop(browser, "avenida 7 calle 607", /^Avenida 7 y Calle 607/, "Salir de acá");
       await pickStop(browser, "avenida 44 calle 6", /^Avenida 44 y Calle 6 /, "Llegar acá");

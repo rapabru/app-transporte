@@ -26,8 +26,9 @@ export const laplata: RegionConnector = {
   feeds: [fromAmba("colectivos", BUS_LINES), fromAmba("trenes", /^Roca \/ .*La Plata/)],
   sampleFeeds: [{ id: "sample", dir: "laplata/sample" }],
   attribution: amba.attribution,
-  // Compared with the lines of the city in OpenStreetMap.
-  coverageNote: "Faltan la 129, la 508, la 518 y casi toda la Este (503): solo están sus ramales 16, 61 y 80.",
+  // Compared with the lines of the city in OpenStreetMap. Of the Este there are the branches 16, 61 and 80.
+  // Short: with the dates of the timetable it has to fit in four lines on a phone.
+  coverageNote: "Faltan la 129, la 508, la 518 y casi toda la Este (503).",
   classifyRoute: (route) =>
     (route.agency_id && INTERURBAN_AGENCIES.has(route.agency_id)) || INTERURBAN_LINES.has(route.route_long_name ?? "")
       ? "interurbano"
