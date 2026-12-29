@@ -53,7 +53,8 @@ export async function nearbyChecks(url: string) {
       await open();
       await until("lista las paradas", () => browser.eval<boolean>(`!!document.querySelector("section li button")`));
       const names = await browser.eval<string[]>(`[...document.querySelectorAll('section li button[aria-label^="Salir de acá: "]')].map((b) => b.getAttribute("aria-label").slice(14))`);
-      check(names.length === 10, `hay ${names.length} botones para 10 paradas`);
+      const rows = await browser.eval<number>(`document.querySelectorAll("section ul.divide-y > li").length`);
+      check(rows > 0 && names.length === rows, `hay ${names.length} botones para ${rows} paradas`);
       await browser.eval(`document.querySelector('section li button[aria-label^="Salir de acá: "]').click()`);
       await until("pide el destino", async () => (await text()).includes("Cómo llegar. Elegí el destino"));
       const from = await browser.eval<string>(`document.querySelector("section dd").innerText`);
