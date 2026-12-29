@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { NetworkBundle } from "@/lib/model/types";
-import { DENSE_NETWORK_STOPS, drawnModes, mergeLines, routeLines, splitShapes } from "./route-lines";
+import { DENSE_NETWORK_STOPS, drawnModes, mergeLines, routeLines, splitShapes, stretchesByUse } from "./route-lines";
 
 type Point = [number, number];
 const [A, B, C, D, E]: Point[] = [[0, 0], [1, 0], [2, 0], [3, 0], [2, 1]];
@@ -66,6 +66,16 @@ describe("splitShapes", () => {
   it("does not split a small network", () => {
     const whole = network(3);
     expect(splitShapes(whole)).toEqual({ bundle: whole, later: [] });
+  });
+});
+
+describe("stretchesByUse", () => {
+  it("tells the streets apart by the lines on them, whichever way they run, and counts the branches of a line once", () => {
+    const drawing = (line: string, ...points: Point[]) => ({ line, points });
+    const byUse = stretchesByUse([drawing("60", A, B, C, D), drawing("60", A, B), drawing("152", C, B), ...["1", "2", "3", "4"].map((l) => drawing(l, D, C))]);
+    expect(stretches(byUse.get(1)!)).toEqual(stretches([[A, B]]));
+    expect(stretches(byUse.get(2)!)).toEqual(stretches([[B, C]]));
+    expect(stretches(byUse.get(3)!)).toEqual(stretches([[C, D]]));
   });
 });
 

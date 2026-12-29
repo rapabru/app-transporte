@@ -10,7 +10,7 @@ import { basemapStyle, OWN_BASEMAP_URL, withOverlays } from "@/lib/map/basemap";
 import { MAP_STYLE, watchBasemap } from "@/lib/map/basemap-fallback";
 import { BASEMAP_STORAGE_KEY, BASEMAP_THEMES, type BasemapName, type BasemapTheme, basemapNamed, NORMAL_BASEMAP } from "@/lib/map/basemap-themes";
 import { basemapSwitch, buttonRow, entrancesSwitch, SPANISH } from "@/lib/map/controls";
-import { ENTRANCES_LOAD_ZOOM, ENTRANCES_MIN_ZOOM, ENTRANCES_SOURCE, ENTRANCES_STORAGE_KEY, entranceLayers, entrancesGeoJson } from "@/lib/map/entrance-layer";
+import { ENTRANCES_ALL_ZOOM, ENTRANCES_LOAD_ZOOM, ENTRANCES_MIN_ZOOM, ENTRANCES_SOURCE, ENTRANCES_STORAGE_KEY, entranceLayers, entrancesFilter, entrancesGeoJson } from "@/lib/map/entrance-layer";
 import { frame, pointsOf } from "@/lib/map/frame";
 import {
   addNetworkLayers,
@@ -19,7 +19,7 @@ import {
   MAJOR_STOPS,
   MINOR_STOPS,
   MINOR_STOPS_MIN_ZOOM,
-  ROUTE_WIDTH,
+  routeWidth,
   selectedRouteGeoJson,
   selectOnClick,
   stopsGeoJson,
@@ -176,9 +176,10 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
     if (!map || !ready) return;
     const id = selection?.kind === "entrance" ? selection.id : "";
     map.setFilter("entrances-selected", ["==", ["get", "id"], id]);
+    map.setFilter("entrances", entrancesFilter(id));
     const entrance = id && entrances?.entrances.find((e) => e.id === id);
     // At the zoom it is seen: in the middle of a phone's screen its own panel would cover it.
-    if (entrance) frame(map, [[entrance.lon, entrance.lat]], { maxZoom: Math.max(map.getZoom(), ENTRANCES_MIN_ZOOM) });
+    if (entrance) frame(map, [[entrance.lon, entrance.lat]], { maxZoom: Math.max(map.getZoom(), ENTRANCES_ALL_ZOOM) });
   }, [selection, entrances, ready]);
 
   const here = selection?.kind === "nearby" ? selection.at : null;
@@ -227,9 +228,8 @@ export default function TransitMap({ bundle }: { bundle?: NetworkBundle }) {
   const highlighting = selection?.kind === "route" || !!trip;
   useEffect(() => {
     if (!ready) return;
-    const width = highlighting ? 2 : ROUTE_WIDTH;
-    mapRef.current?.setPaintProperty("routes", "line-width", width);
-    mapRef.current?.setPaintProperty("routes-edge", "line-width", width + LINE_EDGE);
+    mapRef.current?.setPaintProperty("routes", "line-width", routeWidth({ receding: highlighting }));
+    mapRef.current?.setPaintProperty("routes-edge", "line-width", routeWidth({ receding: highlighting, edge: LINE_EDGE }));
   }, [highlighting, ready]);
 
   // MapLibre sets `position: relative` on its container, so position a wrapper instead.

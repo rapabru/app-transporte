@@ -10,7 +10,26 @@ import { MAJOR_MODES } from "./route-lines";
 
 export const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 
-export const ROUTE_WIDTH = 4;
+const ROUTE_WIDTH = 4;
+/** From here on the buses are drawn like the rest. Any further out their streets run into each other. */
+const BUSES_FULL_ZOOM = 15;
+
+/** Only the buses carry `use`, which goes from 1 to 3. */
+const byUse = (one: number, some: number, many: number, rest: number): ExpressionSpecification => ["match", ["get", "use"], 1, one, 2, some, 3, many, rest];
+
+/** Thin from afar, more so where fewer lines run. `receding` is for when something else is highlighted; `edge`, what goes around. */
+export function routeWidth({ receding = false, edge = 0 } = {}): ExpressionSpecification {
+  const [full, k] = receding ? [2, 0.5] : [ROUTE_WIDTH, 1];
+  const at = (one: number, some: number, many: number) => byUse(one * k + edge, some * k + edge, many * k + edge, full + edge);
+  return ["interpolate", ["linear"], ["zoom"], 10, at(0.5, 0.9, 1.6), 13, at(1.2, 2, 3), BUSES_FULL_ZOOM, at(ROUTE_WIDTH, ROUTE_WIDTH, ROUTE_WIDTH)];
+}
+
+const routeOpacity = (full: number): ExpressionSpecification => [
+  "interpolate", ["linear"], ["zoom"],
+  10, byUse(0.35, 0.6, 0.9, full), 13, byUse(0.55, 0.8, 1, full), BUSES_FULL_ZOOM, full,
+];
+/** An edge around a thin line is all that would be seen. */
+const EDGE_OPACITY: ExpressionSpecification = ["interpolate", ["linear"], ["zoom"], 14, byUse(0, 0, 0, 1), BUSES_FULL_ZOOM, 1];
 /** How much wider than its line an edge is, on a basemap that needs one. */
 export const LINE_EDGE = 1.5;
 const STOP_LAYERS = ["stops", "stops-minor"] as const;
@@ -19,7 +38,6 @@ export const MINOR_STOPS: ExpressionSpecification = ["==", ["get", "major"], 0];
 export const MINOR_STOPS_MIN_ZOOM = 14;
 
 const EDGE_LAYERS = ["routes-edge", "route-selected-edge", "trip-walk-edge"];
-const LINE_LAYERS = ["routes", "route-selected"];
 
 /** The look of the lines over a basemap: the edge around them shows on the dark one only. */
 export function withLook(style: StyleSpecification, name: BasemapName): StyleSpecification {
@@ -28,7 +46,9 @@ export function withLook(style: StyleSpecification, name: BasemapName): StyleSpe
   const layers = style.layers.map((layer) => {
     if (EDGE_LAYERS.includes(layer.id))
       return { ...layer, layout: { ...layer.layout, visibility: shown ? "visible" : "none" }, paint: { ...layer.paint, "line-color": lineEdge ?? "#ffffff" } } as LayerSpecification;
-    if (LINE_LAYERS.includes(layer.id)) return { ...layer, paint: { ...layer.paint, "line-opacity": shown ? 1 : 0.85 } } as LayerSpecification;
+    const opacity = shown ? 1 : 0.85;
+    if (layer.id === "routes") return { ...layer, paint: { ...layer.paint, "line-opacity": routeOpacity(opacity) } } as LayerSpecification;
+    if (layer.id === "route-selected") return { ...layer, paint: { ...layer.paint, "line-opacity": opacity } } as LayerSpecification;
     return layer;
   });
   return { ...style, layers };
@@ -76,7 +96,7 @@ export function addNetworkLayers(map: Map, { clearStations, lineEdge }: Partial<
   map.addSource("stops", { type: "geojson", data: EMPTY });
   map.addSource(ENTRANCES_SOURCE, { type: "geojson", data: EMPTY, attribution: ENTRANCES_CREDIT });
   const shown = lineEdge !== undefined;
-  const edge = (id: string, source: string, width: number) => {
+  const edge = (id: string, source: string, width: number | ExpressionSpecification) => {
     map.addLayer({
       id,
       type: "line",
@@ -85,13 +105,14 @@ export function addNetworkLayers(map: Map, { clearStations, lineEdge }: Partial<
       paint: { "line-color": lineEdge ?? "#ffffff", "line-width": width },
     });
   };
-  edge("routes-edge", "routes", ROUTE_WIDTH + LINE_EDGE);
+  edge("routes-edge", "routes", routeWidth({ edge: LINE_EDGE }));
+  map.setPaintProperty("routes-edge", "line-opacity", EDGE_OPACITY);
   map.addLayer({
     id: "routes",
     type: "line",
     source: "routes",
     layout: { "line-cap": "round", "line-join": "round" },
-    paint: { "line-color": ["get", "color"], "line-width": ROUTE_WIDTH, "line-opacity": shown ? 1 : 0.85 },
+    paint: { "line-color": ["get", "color"], "line-width": routeWidth(), "line-opacity": routeOpacity(shown ? 1 : 0.85) },
   });
   edge("route-selected-edge", "route-selected", 7 + LINE_EDGE);
   map.addLayer({

@@ -75,29 +75,53 @@ export function splitShapes(bundle: NetworkBundle): { bundle: NetworkBundle; lat
   return { bundle: { ...bundle, shapes: bundle.shapes.filter((shape) => now.has(shape.id)), moreShapes: true }, later };
 }
 
-/** Lines to draw per mode, merged by colour. Each mode is worked out the first time it is asked for. */
+const BUSES: ReadonlySet<Mode> = new Set<Mode>(["colectivo", "interurbano"]);
+/** How much a street is used, by the lines that share it: one, two or three, four or more. */
+export const usageOf = (lines: number) => (lines >= 4 ? 3 : lines >= 2 ? 2 : 1);
+
+/** The drawing cut into stretches of two points, by how much each is used. `lines` gives the line of each drawing: its branches are one. */
+export function stretchesByUse(drawings: { line: string; points: Point[] }[]): Map<number, Point[][]> {
+  const stretches = new Map<string, { points: Point[]; lines: Set<string> }>();
+  for (const { line, points } of drawings) {
+    for (let i = 1; i < points.length; i++) {
+      const [a, b] = [points[i - 1].join(), points[i].join()];
+      const key = a < b ? `${a} ${b}` : `${b} ${a}`;
+      const stretch = stretches.get(key);
+      if (stretch) stretch.lines.add(line);
+      else stretches.set(key, { points: [points[i - 1], points[i]], lines: new Set([line]) });
+    }
+  }
+  const byUse = new Map<number, Point[][]>([[1, []], [2, []], [3, []]]);
+  for (const { points, lines } of stretches.values()) byUse.get(usageOf(lines.size))!.push(points);
+  return byUse;
+}
+
+/** Lines to draw per mode, merged by colour; those of the buses, also by how much each street is used. Each mode is worked out the first time it is asked for. */
 export function routeLines(routes: Route[], allShapes: Shape[]): (modes: Mode[]) => GeoJSON.FeatureCollection {
   const shapes = new Map(allShapes.map((s) => [s.id, s.coordinates]));
   const byMode = new Map<Mode, GeoJSON.Feature[]>();
   const featuresOf = (mode: Mode) => {
     let features = byMode.get(mode);
     if (!features) {
-      const byColor = new Map<string, Point[][]>();
+      const byColor = new Map<string, { line: string; points: Point[] }[]>();
       for (const route of routes) {
         if (route.mode !== mode) continue;
         const lines = byColor.get(route.color) ?? [];
         for (const id of route.shapeIds) {
           const line = shapes.get(id);
-          if (line) lines.push(line);
+          if (line) lines.push({ line: route.longName || route.id, points: line });
         }
         byColor.set(route.color, lines);
       }
+      const feature = (properties: { color: string; use?: number }) => (coordinates: Point[]) => ({
+        type: "Feature" as const,
+        properties,
+        geometry: { type: "LineString" as const, coordinates },
+      });
       features = [...byColor].flatMap(([color, lines]) =>
-        mergeLines(lines).map((coordinates) => ({
-          type: "Feature" as const,
-          properties: { color },
-          geometry: { type: "LineString" as const, coordinates },
-        })),
+        BUSES.has(mode)
+          ? [...stretchesByUse(lines)].flatMap(([use, stretches]) => mergeLines(stretches).map(feature({ color, use })))
+          : mergeLines(lines.map(({ points }) => points)).map(feature({ color })),
       );
       byMode.set(mode, features);
     }
