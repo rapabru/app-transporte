@@ -1,6 +1,6 @@
 {
-  "name": "Tránsito",
-  "short_name": "Tránsito",
+  "name": "TransportAPP",
+  "short_name": "TransportAPP",
   "description": "Transporte público multimodal en AMBA, La Plata y Córdoba.",
   "lang": "es-AR",
   "start_url": "/",

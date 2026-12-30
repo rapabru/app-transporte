@@ -76,7 +76,7 @@ export default function TransitApp() {
 
   return (
     <main ref={main} className="relative h-dvh w-full overflow-hidden short:h-auto short:overflow-visible bg-slate-100 text-slate-900">
-      <h1 tabIndex={-1} className="sr-only">Tránsito: transporte público en {CONNECTORS[region].label}</h1>
+      <h1 tabIndex={-1} className="sr-only">TransportAPP: transporte público en {CONNECTORS[region].label}</h1>
       {/* The controls come first in the DOM so keyboard users reach them before the map's many tab stops. */}
       <div
         // On a phone it takes the whole width: it stops above the map's buttons and credits (up to three lines), which a long

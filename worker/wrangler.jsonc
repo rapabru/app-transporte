@@ -9,6 +9,6 @@
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "transito" }],
   "vars": {
     // Origins of the app, separated by commas. localhost is always allowed.
-    "ALLOWED_ORIGINS": "https://app-transporte-eight.vercel.app"
+    "ALLOWED_ORIGINS": "https://app-transporte-eight.vercel.app,https://apptransportar.vercel.app"
   }
 }

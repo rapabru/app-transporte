@@ -2,13 +2,13 @@
 
 <img src="docs/img/icono.svg" width="96" alt="">
 
-# Tránsito
+# TransportAPP
 
 **Subte, tren y colectivo en un solo mapa, para CABA/AMBA, La Plata y Córdoba.**
 
 Buscá una parada, planeá un viaje y mirá las próximas salidas. También sin conexión.
 
-[**Abrir la app →**](https://app-transporte-eight.vercel.app)
+[**Abrir la app →**](https://apptransportar.vercel.app)
 
 [Qué hace](#qué-hace) · [Datos](#qué-datos-usa) · [Cómo funciona](#cómo-funciona) · [Probarla](#cómo-probarla) · [Colaborar](#colaborar)
 
@@ -22,7 +22,7 @@ Buscá una parada, planeá un viaje y mirá las próximas salidas. También sin 
 
 <br>
 
-Moverse por Buenos Aires es combinar: un colectivo hasta la estación, el tren, dos paradas de subte. Tránsito junta todo eso en un
+Moverse por Buenos Aires es combinar: un colectivo hasta la estación, el tren, dos paradas de subte. TransportAPP junta todo eso en un
 solo mapa y te dice cómo llegar, desde el navegador del celular, sin cuenta ni instalación.
 
 Está hecha para usarse en la calle: abre rápido, busca mientras escribís, funciona cuando se corta la señal y no manda tu
@@ -177,4 +177,4 @@ Los datos tienen la suya. Horarios y bocas de subte: [Gobierno de la Ciudad de B
 recorridos de Córdoba: © colaboradores de [OpenStreetMap](https://www.openstreetmap.org/copyright), con estilos de
 [Protomaps](https://protomaps.com). El detalle está en [`public/licencias.txt`](public/licencias.txt).
 
-<sub>Tránsito es un proyecto independiente: no es una app oficial de ninguna empresa de transporte ni del Gobierno.</sub>
+<sub>TransportAPP es un proyecto independiente: no es una app oficial de ninguna empresa de transporte ni del Gobierno.</sub>

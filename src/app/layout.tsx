@@ -10,7 +10,7 @@ const geistSans = Geist({
 });
 
 export const metadata: Metadata = {
-  title: "Tránsito: subte, tren y colectivos",
+  title: "TransportAPP: subte, tren y colectivos",
   description: "Transporte público multimodal en AMBA, La Plata y Córdoba.",
   manifest: "/manifest.webmanifest",
   icons: {

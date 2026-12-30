@@ -27,7 +27,7 @@ fail() {
   log "FALLA: $1"
   # An alert and not a notification: macOS drops those of osascript unless Script Editor is allowed to show them. It
   # closes itself before the next run, which launchd would skip while this one is still waiting.
-  osascript -e 'on run argv' -e 'display alert "Tránsito: " & (item 2 of argv) message (item 1 of argv) as critical giving up after 18000' \
+  osascript -e 'on run argv' -e 'display alert "TransportAPP: " & (item 2 of argv) message (item 1 of argv) as critical giving up after 18000' \
     -e 'end run' "$1" "$2" >/dev/null || log "No se pudo mostrar el aviso"
   exit 1
 }
