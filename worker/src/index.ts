@@ -2,7 +2,7 @@
 // (maps/*.pmtiles, read by ranges) and the scheduled departures (data/<region>/departures/*.json).
 // Anything else in the bucket answers 404, so it can also hold files that are not published.
 //
-// Deployed apart from the app (see "Archivos en Cloudflare R2" in the README). It holds no keys:
+// Deployed apart from the app (see "Archivos en Cloudflare R2" in docs/despliegue.md). It holds no keys:
 // the bucket is a binding, and ALLOWED_ORIGINS a plain variable, both in wrangler.jsonc.
 
 // The few parts of the Workers runtime used here. Its own type package redefines the DOM types the
