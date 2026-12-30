@@ -35,10 +35,8 @@ Los tests no dependen de la zona horaria del proceso (se corren en CI con UTC y 
 - Cabeceras en `next.config.ts`: política de seguridad de contenido (con `'unsafe-inline'` en scripts,
   porque Next no usa nonces aquí), `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`,
   COOP y HSTS (solo en producción). `/admin` y `/api/admin` salen con `noindex`.
-- **Los tres workflows de GitHub corren solo a mano** (Actions → Run workflow): con el pago de la cuenta pendiente
-  GitHub no arranca ninguno. Al resolverlo, devolverles el disparo automático (`git log -p .github/workflows`) y correr
-  `npm run tareas:quitar`.
-- Mientras tanto, `npm run tareas:instalar` deja en esta Mac dos tareas de launchd (`scripts/mac-tareas.sh`): cada 6 horas
+- **Los tres workflows de GitHub corren solo a mano** (Actions → Run workflow).
+- `npm run tareas:instalar` deja en una Mac dos tareas de launchd (`scripts/mac-tareas.sh`): cada 6 horas
   consulta los reportes y los horarios, para que Supabase no pause el proyecto, y los lunes compara la fecha de las bocas de
   subte con la del archivo de la Ciudad. Si algo falla o cambió, muestra un aviso; el registro queda en
   `~/Library/Logs/transito`. Si la Mac estaba dormida, corren al despertar. Para actualizar las bocas: `npm run bocas:build`,
@@ -46,7 +44,7 @@ Los tests no dependen de la zona horaria del proceso (se corren en CI con UTC y 
 - CI (`.github/workflows/ci.yml`): typecheck, lint, tests con dos zonas horarias, build, smoke (con los datos de ejemplo) y auditoría de
   dependencias. Las acciones están fijadas por SHA, con la versión en un comentario; Dependabot las
   propone una vez por mes.
-- **CI en esta computadora:** `npm run ci` corre los mismos pasos sobre un clon limpio del último commit (o de otro:
+- **CI en tu computadora:** `npm run ci` corre los mismos pasos sobre un clon limpio del último commit (o de otro:
   `npm run ci -- main`). Hay que correrlo antes de subir a `main`, que publica. Si se cambia `ci.yml`, cambiar
   también `scripts/ci.mjs`.
 - `npm audit --omit=dev` da 0 vulnerabilidades. Next 16.5.0 ya trae `postcss` 8.5.23, así que no hace falta
