@@ -1,0 +1,5 @@
+agency_id,agency_name,agency_url,agency_timezone
+coniferal,Coniferal,https://www.openstreetmap.org/copyright,America/Argentina/Cordoba
+sibus,SIbus,https://www.openstreetmap.org/copyright,America/Argentina/Cordoba
+tamse,Tamse,https://www.openstreetmap.org/copyright,America/Argentina/Cordoba
+solbus,SolBus,https://www.openstreetmap.org/copyright,America/Argentina/Cordoba

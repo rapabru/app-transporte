@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -65,6 +65,22 @@ describe("loadRegions", () => {
   });
 });
 
+describe("a feed without a timetable", () => {
+  const out = mkdtempSync(join(tmpdir(), "transito-no-timetable-"));
+  afterAll(() => rmSync(out, { recursive: true, force: true }));
+
+  it("leaves the lines and their stops, says so, and writes no departures", async () => {
+    const feeds = [{ ...cordoba.sampleFeeds[0], noTimetable: true as const }];
+    await ingestRegion({ ...cordoba, feeds }, { gtfsRoot: join(process.cwd(), "data", "gtfs"), outRoot: out });
+    const dir = join(out, "cordoba");
+    const network = decodeNetwork(JSON.parse(readFileSync(join(dir, "network.json"), "utf8")) as NetworkFile);
+    expect(network.noTimetable).toBe(true);
+    expect(network.stops.length).toBeGreaterThan(5);
+    expect(existsSync(join(dir, "departures"))).toBe(false);
+    expect(existsSync(join(dir, "lines", dataFileName(network.routes[0].id)))).toBe(true);
+  });
+});
+
 describe("selectFeeds", () => {
   const root = mkdtempSync(join(tmpdir(), "transito-feeds-"));
   afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -91,7 +107,7 @@ describe("selectFeeds", () => {
   });
 
   it("uses the samples of regions without real feeds", () => {
-    expect(selectFeeds(cordoba, root, "real")).toEqual({ feeds: cordoba.sampleFeeds, kind: "sample", missing: [] });
+    expect(selectFeeds({ ...cordoba, feeds: [] }, root, "real")).toEqual({ feeds: cordoba.sampleFeeds, kind: "sample", missing: [] });
   });
 
   it("takes the lines of La Plata from the feeds that AMBA downloads", () => {

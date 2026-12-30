@@ -240,6 +240,7 @@ export function decodeNetwork(file: NetworkFile): NetworkBundle {
     region: file.region,
     generatedAt: file.generatedAt,
     ...(file.sample === undefined ? {} : { sample: file.sample }),
+    ...(file.noTimetable === undefined ? {} : { noTimetable: file.noTimetable }),
     ...(file.validity === undefined ? {} : { validity: file.validity }),
     agencies: file.agencies,
     routes: file.routes,

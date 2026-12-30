@@ -7,7 +7,7 @@
 // SMOKE_SHOTS=<dir> saves a screenshot per check. The night trips need the real AMBA feed.
 //
 // The checks of our own basemap need the files Worker running, and the same NEXT_PUBLIC_FILES_URL
-// for the build and for this script (see "Archivos en Cloudflare R2" in the README).
+// for the build and for this script (see "Archivos en Cloudflare R2" in docs/despliegue.md).
 
 import { accessibilityChecks } from "./smoke/accessibility";
 import { check, freePort, startApp, stop } from "./smoke/browser";

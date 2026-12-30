@@ -141,6 +141,8 @@ export interface NetworkBundle {
   generatedAt: string;
   /** True when the bundle was built from the generated sample feeds, not from real data. */
   sample?: boolean;
+  /** There are lines and stops, but no departures and no journeys to plan. */
+  noTimetable?: true;
   /** Absent in bundles generated before validity tracking existed. */
   validity?: NetworkValidity;
   agencies: Agency[];

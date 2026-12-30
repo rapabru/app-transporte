@@ -195,10 +195,13 @@ export async function ingestRegion(connector: RegionConnector, options: IngestOp
 
 /** Replaces `<outRoot>/<region>/` with what was loaded. */
 export function writeRegion({ connector, timetable, feeds }: LoadedRegion, options: Omit<IngestOptions, "gtfsRoot" | "today">): RegionReport {
-  const { outRoot, onProgress, sample, departures: writeDepartures = true } = options;
+  const { outRoot, onProgress, sample } = options;
+  const noTimetable = connector.feeds.some((feed) => feed.noTimetable);
+  const writeDepartures = !noTimetable && (options.departures ?? true);
 
   const { bundle } = mergeFeedData(connector.id, feeds);
   if (sample) bundle.sample = true;
+  if (noTimetable) bundle.noTimetable = true;
   const destinations = lineDestinations(timetable, bundle.routes, bundle.stops);
   for (const route of bundle.routes) {
     const shown = destinations.get(route.id);

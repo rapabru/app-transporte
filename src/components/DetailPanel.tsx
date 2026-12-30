@@ -32,7 +32,7 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
   const routeById = useMemo(() => new Map(bundle.routes.map((r) => [r.id, r])), [bundle]);
   const stop = selection?.kind === "stop" ? bundle.stops.find((s) => s.id === selection.id) : undefined;
   const route = selection?.kind === "route" ? routeById.get(selection.id) : undefined;
-  const departures = useStopDepartures(region, stop?.id ?? null);
+  const departures = useStopDepartures(region, bundle.noTimetable ? null : (stop?.id ?? null));
   const arrivals = useStopArrivals(region, stop?.id ?? null);
   const now = useNow();
   const favorites = useFavorites();
@@ -105,7 +105,14 @@ export default function DetailPanel({ bundle }: { bundle: NetworkBundle }) {
         </>
       )}
 
-      {stop && (
+      {stop && bundle.noTimetable && (
+        <>
+          <p className="text-sm text-slate-500">Sin horarios cargados.</p>
+          <StopReports key={stop.id} region={region} stopId={stop.id} />
+        </>
+      )}
+
+      {stop && !bundle.noTimetable && (
         <>
           <div className="mb-3 flex gap-2">
             <button

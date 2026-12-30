@@ -1,0 +1,73 @@
+route_id,agency_id,route_short_name,route_long_name,route_type,route_color,route_text_color
+65,coniferal,65,Patricios - San Roque,3,FF8100,ffffff
+61,coniferal,61,Yapeyú - Smata,3,FF8100,ffffff
+62,coniferal,62,Nuestro Hogar II - Residencial San Roque,3,FF8100,ffffff
+64,coniferal,64,Estación Flores - Yapeyú,3,FF8100,ffffff
+67,coniferal,67,Ciudad Universitaria - Escuela de Aviación,3,FF8100,ffffff
+63,coniferal,63,Patricios - René Favaloro,3,FF8100,ffffff
+60,coniferal,60,Patricios Oeste - Carrara de Horizonte,3,FF8100,ffffff
+66,coniferal,66,Ciudad Universitaria - Arenales,3,FF8100,ffffff
+11,coniferal,11,Villa Allende Parque - Villa Bustos,3,FF8100,ffffff
+17,coniferal,17,Ituzaingó - Nueva Esperanza,3,FF8100,ffffff
+84,sibus,84,José Ignacio Díaz - Centro,3,FE27FF,ffffff
+14,coniferal,14,Policial - 1º de mayo,3,FF8100,ffffff
+13,coniferal,13,Ciudad Universitaria - Villa Rivera Indarte,3,FF8100,ffffff
+16,coniferal,16,Ciudad Universitaria - 25 de Mayo,3,FF8100,ffffff
+15,coniferal,15,Villa Allende Parque - Ampliación Ferreyra,3,FF8100,ffffff
+10,coniferal,10,Ituzaingó Anexo - Lasalle,3,FF8100,ffffff
+12,coniferal,12,Ituzaingó - Policial,3,FF8100,ffffff
+601,tamse,601,Coronel San Carlos - Zumarán,3,0099CB,ffffff
+c,tamse,C,Ameghino - Plaza Lavalle,11,0099CB,ffffff
+52,sibus,52,Villa Retiro - Cabildo,3,FE27FF,ffffff
+40,coniferal,40,20 de junio - Liceo Tercera Sección,3,FF8100,ffffff
+b,tamse,B,Avenida Colón - Pueyrredón,11,0099CB,ffffff
+600,tamse,600,Coronel San Carlos - Los Paraísos,3,0099CB,ffffff
+33,sibus,33,Santa Isabel - Centro,3,FE27FF,ffffff
+34,sibus,34,Univ. de Horizonte II-UCC - Centro,3,FE27FF,ffffff
+54,sibus,54,El Chingolo - Polo Sanitario,3,FE27FF,ffffff
+43,coniferal,43,20 de junio - Polo Sanitario,3,FF8100,ffffff
+30,sibus,30,Univ. Católica - Juan B. Justo,3,FE27FF,ffffff
+68,coniferal,68,La Floresta - Centro,3,FF8100,ffffff
+53,sibus,53,El Chingolo - Cabildo,3,FE27FF,ffffff
+42,coniferal,42,Patricios Oeste - Parque República,3,FF8100,ffffff
+a,tamse,A,Mariano Fragueiro - Plaza de las Américas,11,0099CB,ffffff
+18,coniferal,18,Ciudad Universitaria - Saldán,3,FF8100,ffffff
+44,coniferal,44,Patricios Oeste - Villa Unión,3,FF8100,ffffff
+32,sibus,32,Santa Isabel - Villa Alicia Risler,3,FE27FF,ffffff
+20,tamse,20,Cerveros - Santa Cecilia,3,0099CB,ffffff
+22,tamse,22,Marqués de Sobremonte - Kennedy,3,0099CB,ffffff
+74,solbus,74,Balcones del Chateau - Colonia Lola por Villa Urquiza,3,D93062,ffffff
+71,solbus,71,Villa Belgrano - Rotonda Cabo Farina,3,D93062,ffffff
+24,tamse,24,Marqués de Sobremonte - San Antonio,3,0099CB,ffffff
+25,coniferal,25,Universidad Siglo 21 - Fincas del Sur,3,FF8100,ffffff
+26,tamse,26,Cabo Farina - Los Boulevares,3,0099CB,ffffff
+28,tamse,28,Marqués de Sobremonte - San Pablo,3,0099CB,ffffff
+29,tamse,29,Bower - Villa Rivadavia,3,0099CB,ffffff
+19,coniferal,19,Ciudad Universitaria - Villa Warcalde,3,FF8100,ffffff
+23,tamse,23,San Pablo - Boulevares de Horizonte,3,0099CB,ffffff
+70,solbus,70,Valle Escondido - Colonia Lola,3,D93062,ffffff
+aerobus,tamse,Aerobus,Nueva Terminal de Ómnibus - Aeropuerto Internacional Ingeniero Ambrosio Taravella,3,3ebbfc,ffffff
+75,solbus,75,Chateau Carreras - Campo de la Rivera,3,D93062,ffffff
+31,sibus,31,Manantiales II - Polo Sanitario,3,FE27FF,ffffff
+35,sibus,35,UCC - Cabildo a Marquez,3,FE27FF,ffffff
+36,sibus,36,El Chingolo - Villa El Libertador,3,FE27FF,ffffff
+50,sibus,50,Mosconi - Villa El Libertador,3,FE27FF,ffffff
+51,sibus,51,Hogar III x Villa Angelelli - Centro,3,FE27FF,ffffff
+b80,sibus,B80,Villa Coronel Olmedo - Cárcano-Polo Sanitario-Terminal de Ómnibus,3,FE27FF,ffffff
+82,sibus,82,Ampliación Ferreyra - Rincón Bonito,3,FE27FF,ffffff
+81,sibus,81,Coronel Olmedo - Chateau Carrerras,3,FE27FF,ffffff
+80,sibus,80,Coronel Olmedo - Cerro de Las Rosas,3,FE27FF,ffffff
+83,sibus,83,José Ignacio Díaz - Alto Alberdi,3,FE27FF,ffffff
+85,sibus,85,Coronel Olmedo - Centro,3,FE27FF,ffffff
+72,solbus,72,Balcones del Chateau - Colonia Lola,3,D93062,ffffff
+73,solbus,73,Mirizzi - Polo 52,3,D93062,ffffff
+45,coniferal,45,20 de junio - Universidad Tecnológica Nacional,3,FF8100,ffffff
+41,coniferal,41,Ciudad Universitaria - Guiñazú,3,FF8100,ffffff
+b60,coniferal,B60,Yofre Norte - El Quebrachal,3,FF8100,ffffff
+21,coniferal,21,Universidad Siglo 21 - UTN,3,FF8100,ffffff
+27,tamse,27,San Pablo - Autódromo,3,0099CB,ffffff
+36a,sibus,36A,Congreso - Mariano Fragueiro,3,FE27FF,ffffff
+81b,sibus,81B,Pueyrredón - Argüello,3,FE27FF,ffffff
+10c,coniferal,10C,Ituzaingó Anexo - Pronta Atención Ruta 20,3,FF8100,ffffff
+b10,coniferal,B10,Quinta Capillita - Emanuel II,3,FF8100,ffffff
+76,solbus,76,Balcones del Chateau - UTN,3,D93062,ffffff

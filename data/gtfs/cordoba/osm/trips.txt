@@ -1,0 +1,151 @@
+route_id,service_id,trip_id,trip_headsign,direction_id,shape_id
+65,sin-horario,1421729,a San Roque,0,1421729
+61,sin-horario,1433084,a Smata,0,1433084
+62,sin-horario,1436625,a Residencial San Roque,0,1436625
+64,sin-horario,1436647,a Yapeyú,0,1436647
+67,sin-horario,1436648,a Escuela de Aviación,0,1436648
+63,sin-horario,1436650,a René Favaloro,0,1436650
+60,sin-horario,1436651,a Carrara de Horizonte,0,1436651
+66,sin-horario,1436652,a Arenales,0,1436652
+11,sin-horario,1455615,a Villa Bustos,0,1455615
+17,sin-horario,1455616,a Nueva Esperanza,0,1455616
+84,sin-horario,1455618,a Centro,0,1455618
+14,sin-horario,1455619,a 1º de mayo,0,1455619
+13,sin-horario,1455623,a Villa Rivera Indarte,0,1455623
+16,sin-horario,1455626,a 25 de Mayo,0,1455626
+15,sin-horario,1455628,a Ampliación Ferreyra,0,1455628
+10,sin-horario,1455631,a Lasalle,0,1455631
+12,sin-horario,1455634,a Policial,0,1455634
+601,sin-horario,1577251,a Zumarán,0,1577251
+c,sin-horario,1577252,a Plaza Lavalle,0,1577252
+52,sin-horario,1577254,a Cabildo,0,1577254
+40,sin-horario,1577258,a Liceo Tercera Sección,0,1577258
+b,sin-horario,1577259,a Pueyrredón,0,1577259
+600,sin-horario,1577265,a Los Paraísos,0,1577265
+33,sin-horario,1577268,a Centro,0,1577268
+34,sin-horario,1577269,a Centro,0,1577269
+54,sin-horario,1577274,a Polo Sanitario,0,1577274
+43,sin-horario,1577280,a Polo Sanitario,0,1577280
+30,sin-horario,1577281,a Juan B. Justo,0,1577281
+68,sin-horario,1577283,a Centro,0,1577283
+53,sin-horario,1577286,a Cabildo,0,1577286
+42,sin-horario,1577293,a Parque República,0,1577293
+a,sin-horario,1577294,a Plaza de las Américas,0,1577294
+18,sin-horario,1577296,a Saldán,0,1577296
+44,sin-horario,1577303,a Villa Unión,0,1577303
+32,sin-horario,1577305,a Villa Alicia Risler,0,1577305
+20,sin-horario,1906631,a Santa Cecilia,0,1906631
+22,sin-horario,1906747,a Kennedy,0,1906747
+74,sin-horario,1910130,a Colonia Lola por Villa Urquiza,0,1910130
+71,sin-horario,1926942,a Rotonda Cabo Farina,0,1926942
+24,sin-horario,1928169,a San Antonio,0,1928169
+25,sin-horario,1928185,a Fincas del Sur,0,1928185
+26,sin-horario,1928196,a Los Boulevares,0,1928196
+28,sin-horario,1928433,a San Pablo,0,1928433
+29,sin-horario,1928493,a Villa Rivadavia,0,1928493
+19,sin-horario,2234021,a Villa Warcalde,0,2234021
+23,sin-horario,5543524,a Boulevares de Horizonte,0,5543524
+70,sin-horario,6119910,a Colonia Lola,0,6119910
+aerobus,sin-horario,10695795,a Aeropuerto Internacional Ingeniero Ambrosio Taravella,0,10695795
+75,sin-horario,15882082,a Campo de la Rivera,0,15882082
+31,sin-horario,20428613,a Polo Sanitario,0,20428613
+35,sin-horario,20435769,a Cabildo a Marquez,0,20435769
+36,sin-horario,20588768,a Villa El Libertador,0,20588768
+50,sin-horario,20608992,a Villa El Libertador,0,20608992
+51,sin-horario,20613256,a Centro,0,20613256
+b80,sin-horario,20658480,a Cárcano-Polo Sanitario-Terminal de Ómnibus,0,20658480
+82,sin-horario,20664142,a Rincón Bonito,0,20664142
+81,sin-horario,20666227,a Chateau Carrerras,0,20666227
+80,sin-horario,20673153,a Cerro de Las Rosas,0,20673153
+80,sin-horario,20673777,a IPEF,0,20673777
+83,sin-horario,20673909,a Alto Alberdi,0,20673909
+85,sin-horario,20677190,a Centro,0,20677190
+72,sin-horario,20686681,a Colonia Lola,0,20686681
+73,sin-horario,20690249,a Polo 52,0,20690249
+45,sin-horario,20701601,a Universidad Tecnológica Nacional,0,20701601
+43,sin-horario,20703883,a Ciudad Universitaria,0,20703883
+41,sin-horario,20712244,a Guiñazú,0,20712244
+b60,sin-horario,20777575,a El Quebrachal,0,20777575
+21,sin-horario,20786216,a UTN,0,20786216
+26,sin-horario,20818890,a Los Cortaderos,0,20818890
+27,sin-horario,20826665,a Autódromo,0,20826665
+36a,sin-horario,21006500,a Mariano Fragueiro,0,21006500
+81b,sin-horario,21007057,a Argüello,0,21007057
+10c,sin-horario,21011914,a Pronta Atención Ruta 20,0,21011914
+b10,sin-horario,21014558,a Emanuel II,0,21014558
+76,sin-horario,21180589,a UTN,0,21180589
+65,sin-horario,1431548,a Patricios,1,1431548
+61,sin-horario,1433126,a Yapeyú,1,1433126
+62,sin-horario,1436624,a Nuestro Hogar II,1,1436624
+67,sin-horario,1436645,a Ciudad Universitaria,1,1436645
+64,sin-horario,1436646,a Estación Flores,1,1436646
+63,sin-horario,1436649,a Patricios,1,1436649
+66,sin-horario,1436653,a Ciudad Universitaria,1,1436653
+60,sin-horario,1436654,a Patricios Oeste,1,1436654
+14,sin-horario,1455617,a Policial,1,1455617
+16,sin-horario,1455622,a Ciudad Universitaria,1,1455622
+10,sin-horario,1455624,a Ituzaingó Anexo,1,1455624
+15,sin-horario,1455625,a Villa Allende Parque,1,1455625
+13,sin-horario,1455627,a Ciudad Universitaria,1,1455627
+17,sin-horario,1455630,a Ituzaingó,1,1455630
+12,sin-horario,1455632,a Ituzaingó,1,1455632
+11,sin-horario,1455633,a Villa Allende Parque,1,1455633
+42,sin-horario,1577255,a Patricios Oeste,1,1577255
+601,sin-horario,1577257,a Coronel San Carlos,1,1577257
+54,sin-horario,1577260,a El Chingolo,1,1577260
+44,sin-horario,1577262,a Patricios Oeste,1,1577262
+18,sin-horario,1577266,a Ciudad Universitaria,1,1577266
+30,sin-horario,1577270,a Univ. Católica,1,1577270
+600,sin-horario,1577272,a Coronel San Carlos,1,1577272
+34,sin-horario,1577273,a Univ. de Horizonte II-UCC,1,1577273
+b,sin-horario,1577277,a Avenida Colón,1,1577277
+40,sin-horario,1577284,a 20 de junio,1,1577284
+32,sin-horario,1577290,a Santa Isabel,1,1577290
+a,sin-horario,1577292,a Mariano Fragueiro,1,1577292
+43,sin-horario,1577295,a 20 de junio,1,1577295
+c,sin-horario,1577297,a Ameghino,1,1577297
+68,sin-horario,1577300,a La Floresta,1,1577300
+53,sin-horario,1577301,a El Chingolo,1,1577301
+50,sin-horario,1577302,a Mosconi,1,1577302
+52,sin-horario,1577304,a Villa Retiro,1,1577304
+20,sin-horario,1906644,a Cerveros,1,1906644
+22,sin-horario,1906840,a Marqués de Sobremonte,1,1906840
+74,sin-horario,1910128,a Balcones del Chateau por Villa Urquiza,1,1910128
+71,sin-horario,1927533,a Villa Belgrano,1,1927533
+24,sin-horario,1928170,a Marqués de Sobremonte,1,1928170
+25,sin-horario,1928184,a Universidad Siglo 21,1,1928184
+26,sin-horario,1928197,a Cabo Farina,1,1928197
+27,sin-horario,1928224,a San Pablo,1,1928224
+28,sin-horario,1928434,a Marqués de Sobremonte,1,1928434
+29,sin-horario,1928494,a Bower,1,1928494
+23,sin-horario,5543523,a San Pablo,1,5543523
+19,sin-horario,5808391,a Ciudad Universitaria,1,5808391
+70,sin-horario,6119479,a Valle Escondido,1,6119479
+85,sin-horario,10105577,a Coronel Olmedo,1,10105577
+31,sin-horario,20428614,a Manantiales II,1,20428614
+33,sin-horario,20431557,a Santa Isabel,1,20431557
+35,sin-horario,20435954,a Cabildo/UCC,1,20435954
+36,sin-horario,20589622,a El Chingolo,1,20589622
+51,sin-horario,20613257,a Hogar III x Villa Angelelli,1,20613257
+b80,sin-horario,20658481,a Villa Coronel Olmedo,1,20658481
+84,sin-horario,20658554,a José Ignacio Díaz,1,20658554
+82,sin-horario,20664143,a Ampliación Ferreyra,1,20664143
+81,sin-horario,20666331,a Coronel Olmedo,1,20666331
+80,sin-horario,20673608,a Coronel Olmedo,1,20673608
+80,sin-horario,20673776,a Coronel Olmedo,1,20673776
+83,sin-horario,20673910,a José Ignacio Díaz,1,20673910
+72,sin-horario,20686680,a Balcones del Chateau,1,20686680
+73,sin-horario,20690328,a Mirizzi,1,20690328
+75,sin-horario,20690813,a Chateau Carreras,1,20690813
+45,sin-horario,20701602,a 20 de junio,1,20701602
+43,sin-horario,20703884,a 20 de junio,1,20703884
+41,sin-horario,20712245,a Ciudad Universitaria,1,20712245
+aerobus,sin-horario,20738158,a Nueva Terminal de Ómnibus,1,20738158
+b60,sin-horario,20777576,a Yofre Norte,1,20777576
+21,sin-horario,20786217,a Universidad Siglo 21,1,20786217
+26,sin-horario,20818891,a Cabo Farina,1,20818891
+36a,sin-horario,21006501,a Congreso,1,21006501
+81b,sin-horario,21007058,a Pueyrredón,1,21007058
+10c,sin-horario,21011915,a Ituzaingó Anexo,1,21011915
+b10,sin-horario,21014559,a Quinta Capillita,1,21014559
+76,sin-horario,21180590,a Balcones del Chateau,1,21180590

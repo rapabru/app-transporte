@@ -86,7 +86,7 @@ export default function RoutePlanner({ bundle }: { bundle: NetworkBundle }) {
         {status}
       </p>
       {/* The card exists only while a plan is open, so its departure choice and clock start over with each plan. */}
-      {(plan.from || plan.to) && <PlannerCard bundle={bundle} onStatus={setStatus} />}
+      {!bundle.noTimetable && (plan.from || plan.to) && <PlannerCard bundle={bundle} onStatus={setStatus} />}
     </>
   );
 }
